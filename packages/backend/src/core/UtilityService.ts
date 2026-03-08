@@ -25,8 +25,12 @@ export class UtilityService {
 	}
 
 	@bindThis
-	public getFullApAccount(username: string, host: string | null): string {
-		return host ? `${username}@${this.toPuny(host)}` : `${username}@${this.toPuny(this.config.host)}`;
+	public getFullApAccount(user: { username: string, host: string | null, acct?: string | null }): string {
+		if (user.acct) {
+			return user.acct;
+		}
+
+		return user.host ? `${user.username}@${this.toPuny(user.host)}` : `${user.username}@${this.toPuny(this.config.host)}`;
 	}
 
 	@bindThis
