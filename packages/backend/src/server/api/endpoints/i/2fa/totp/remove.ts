@@ -72,7 +72,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				twoFactorTempSecret: null,
 				twoFactorBackupSecret: null,
 				twoFactorEnabled: false,
-				usePasswordLessLogin: false,
 			});
 
 			// Publish meUpdated event
