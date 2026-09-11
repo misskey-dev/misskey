@@ -13,7 +13,7 @@ import type { CaptchaService } from '@/core/CaptchaService.js';
 import type { TotpService } from '@/core/TotpService.js';
 import type { WebAuthnService } from '@/core/WebAuthnService.js';
 import type { RateLimiterService } from '@/server/api/RateLimiterService.js';
-import type { SigninService } from '@/server/api/SigninService.js';
+import type { SigninService } from '@/server/auth/SigninService.js';
 import type { MiMeta, SigninsRepository, UserProfilesRepository, UserSecurityKeysRepository, UsersRepository } from '@/models/_.js';
 import type { MiLocalUser } from '@/models/User.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
