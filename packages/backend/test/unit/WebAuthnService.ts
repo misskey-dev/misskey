@@ -83,11 +83,11 @@ describe('WebAuthnService', () => {
 		});
 	});
 
-	describe('verifySignInWithPasskeyAuthentication', () => {
+	describe('verifyAnonymousAuthentication', () => {
 		test('id がない応答は鍵を参照せずに拒否する', async () => {
 			const { service, userSecurityKeysRepository } = createService(keys);
 
-			await expect(service.verifySignInWithPasskeyAuthentication('context', {} as AuthenticationResponseJSON)).rejects.toThrow(IdentifiableError);
+			await expect(service.verifyAnonymousAuthentication('signin-flow-id', {} as AuthenticationResponseJSON)).rejects.toThrow(IdentifiableError);
 			expect(userSecurityKeysRepository.findOneBy).not.toHaveBeenCalled();
 			expect(userSecurityKeysRepository.update).not.toHaveBeenCalled();
 		});
