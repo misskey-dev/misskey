@@ -10,7 +10,7 @@ import type { Config } from '@/config.js';
 import type { IdService } from '@/core/IdService.js';
 import type { LoggerService } from '@/core/LoggerService.js';
 import type { CaptchaService } from '@/core/CaptchaService.js';
-import type { UserAuthService } from '@/core/UserAuthService.js';
+import type { TotpService } from '@/core/TotpService.js';
 import type { WebAuthnService } from '@/core/WebAuthnService.js';
 import type { RateLimiterService } from '@/server/api/RateLimiterService.js';
 import type { SigninService } from '@/server/api/SigninService.js';
@@ -64,7 +64,7 @@ describe('SigninApiService', () => {
 			{} as IdService,
 			{} as RateLimiterService,
 			{} as SigninService,
-			{} as UserAuthService,
+			{} as TotpService,
 			{} as WebAuthnService,
 			{} as CaptchaService,
 		);

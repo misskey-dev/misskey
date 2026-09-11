@@ -11,7 +11,7 @@ import { DI } from '@/di-symbols.js';
 import type { MiUserProfile, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 
 @Injectable()
-export class UserAuthService {
+export class TotpService {
 	constructor(
 		@Inject(DI.redis)
 		private redisClient: Redis.Redis,
