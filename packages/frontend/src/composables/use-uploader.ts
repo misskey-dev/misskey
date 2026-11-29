@@ -220,7 +220,6 @@ export function useUploader(options: {
 			}, {
 				type: 'switch',
 				text: i18n.ts.sensitive,
-				caption: isSensitiveForced() ? i18n.ts._uploader.alwaysMarkedAsSensitive : null,
 				icon: 'ti ti-eye-exclamation',
 				disabled: isSensitiveForced(),
 				ref: computed({
