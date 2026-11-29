@@ -4,7 +4,7 @@
 -
 
 ### Client
--
+- Fix: WebPに対応していないブラウザ（Safariなど）で画像を圧縮すると、PNGがJPEGに変換されてしまう問題を修正
 
 ### Server
 -
