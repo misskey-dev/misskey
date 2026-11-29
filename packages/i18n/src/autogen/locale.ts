@@ -12946,6 +12946,10 @@ export interface Locale extends ILocale {
          * ファイルはまだアップロードされていません。このダイアログで、アップロード前の確認・リネーム・圧縮・クロッピングなどが行えます。準備が出来たら、「アップロード」ボタンを押してアップロードを開始できます。
          */
         "tip": string;
+        /**
+         * ドライブの設定により、常にセンシティブとしてマークされます
+         */
+        "alwaysMarkedAsSensitive": string;
     };
     "_clientPerformanceIssueTip": {
         /**
