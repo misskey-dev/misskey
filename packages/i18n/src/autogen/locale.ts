@@ -12779,11 +12779,11 @@ export interface Locale extends ILocale {
          */
         "description": string;
         /**
-         * 開始日（この日の0時から、端末の現地時刻）
+         * 開始日（この日の0時から、サーバの現地時刻）
          */
         "sinceDate": string;
         /**
-         * 終了日（この日の0時より前まで、端末の現地時刻）
+         * 終了日（この日の0時より前まで、サーバの現地時刻）
          */
         "untilDate": string;
         /**
