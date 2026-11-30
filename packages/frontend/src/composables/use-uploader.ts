@@ -724,12 +724,16 @@ export function useUploader(options: {
 			});
 		}
 
+		item.compressedSize = null;
+		item.suffix = '';
+
 		const compressionSettings = getCompressionSettings(item.compressionLevel);
 		const needsCompress = item.compressionLevel !== 0 && compressionSettings && IMAGE_EDITING_SUPPORTED_TYPES.includes(preprocessedFile.type) && !(await isAnimated(preprocessedFile));
 
 		if (needsCompress) {
+			const fallbackMimeType = item.file.type === 'image/png' ? 'image/png' : 'image/jpeg';
 			const config = {
-				mimeType: (isWebpSupported() ? 'image/webp' : 'image/jpeg') as 'image/webp' | 'image/jpeg',
+				mimeType: (isWebpSupported() ? 'image/webp' : fallbackMimeType) as keyof typeof mimeTypeMap,
 				maxWidth: compressionSettings.maxWidth,
 				maxHeight: compressionSettings.maxHeight,
 				quality: isWebpSupported() ? 0.85 : 0.8,
@@ -747,9 +751,6 @@ export function useUploader(options: {
 			} catch (err) {
 				console.error('Failed to resize image', err);
 			}
-		} else {
-			item.compressedSize = null;
-			item.suffix = '';
 		}
 
 		imageBitmap.close();
