@@ -4,10 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div class="_panel" :class="$style.root">
-	<MkA :class="$style.link" :to="to">{{ list.name }} <slot name="suffix"></slot></MkA>
-	<MkAvatars v-if="list.userIds != null" :class="$style.avatars" :userIds="list.userIds" :limit="limit"/>
-</div>
+<MkA class="_panel" :class="$style.root" :to="to">
+	<div :class="$style.name">{{ list.name }} <slot name="suffix"></slot></div>
+	<MkAvatars v-if="list.userIds != null" :userIds="list.userIds" :limit="limit" :link="false"/>
+</MkA>
 </template>
 
 <script lang="ts" setup>
@@ -23,7 +23,6 @@ defineProps<{
 
 <style lang="scss" module>
 .root {
-	position: relative;
 	display: block;
 	padding: 16px;
 	border: solid 1px var(--MI_THEME-divider);
@@ -35,25 +34,7 @@ defineProps<{
 	}
 }
 
-.link {
-	display: block;
+.name {
 	margin-bottom: 4px;
-
-	&::after {
-		content: '';
-		position: absolute;
-		inset: 0;
-	}
-}
-
-.avatars {
-	position: relative;
-	z-index: 1;
-	pointer-events: none;
-
-	/* アバター以外へのクリックはリストへのリンクに通す */
-	:global(a) {
-		pointer-events: auto;
-	}
 }
 </style>
