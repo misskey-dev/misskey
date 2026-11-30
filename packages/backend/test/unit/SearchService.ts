@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
+import { QueueEvents, Worker } from 'bullmq';
 import { MeilisearchApiError } from 'meilisearch';
 import type { Index, Meilisearch } from 'meilisearch';
 import { type Config, loadConfig } from '@/config.js';
@@ -22,6 +23,8 @@ import { QueryService } from '@/core/QueryService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { QueueLoggerService } from '@/queue/QueueLoggerService.js';
+import { baseQueueOptions, baseWorkerOptions, QUEUE } from '@/queue/const.js';
+import type { SearchIndexMaintenanceJobData } from '@/queue/types.js';
 import { SearchIndexMaintenanceQueue } from '@/queue/SearchIndexMaintenanceQueue.js';
 import { SearchIndexMaintenanceProcessorService } from '@/queue/processors/SearchIndexMaintenanceProcessorService.js';
 import ResetIndexEndpoint from '@/server/api/endpoints/admin/search/reset.js';
@@ -628,7 +631,7 @@ describe('SearchService', () => {
 			return { taskUid, indexedCount };
 		};
 
-		test('backfills the selected period across batches and preserves indexed notes outside it', async () => {
+		test('指定期間を複数バッチで再インデックスし、期間外の登録済みノートを保持する', async () => {
 			const user = await createUser(ctx);
 			const sinceDate = Date.now() - 10_000;
 			const untilDate = sinceDate + 1000;
@@ -649,7 +652,31 @@ describe('SearchService', () => {
 			expect(documents.results.map(doc => doc.id).sort()).toEqual([...ids, existing.id, cwOnly.id].sort());
 		});
 
-		test('removes backfilled search documents whose notes were deleted during the batch', async () => {
+		test('開始時点で未来だった終了日時も初回の検索から適用する', async () => {
+			const user = await createUser(ctx);
+			const untilDate = Date.now() - 10_000;
+			const unindexed = { ...ctx, indexer: undefined };
+			const included = await createNote(unindexed, user, {}, untilDate - 1);
+			await createNote(unindexed, user, {}, untilDate);
+			await createNote(unindexed, user, {}, untilDate + 1);
+
+			// Simulate the clock crossing the boundary between starting the job and querying PostgreSQL.
+			vi.spyOn(Date, 'now').mockReturnValueOnce(untilDate - 1);
+			await ctx.service.reIndexNotes({ untilDate, runMutation });
+
+			expect((await meilisearchIndex.getDocuments()).results.map(doc => doc.id)).toEqual([included.id]);
+		});
+
+		test('ノートIDで表せる範囲より先の終了日時でも対象のノートを再インデックスできる', async () => {
+			const user = await createUser(ctx);
+			const note = await createNote({ ...ctx, indexer: undefined }, user);
+
+			await ctx.service.reIndexNotes({ untilDate: 8_640_000_000_000_000, runMutation });
+
+			expect((await meilisearchIndex.getDocuments()).results.map(doc => doc.id)).toEqual([note.id]);
+		});
+
+		test('バッチ処理中に削除されたノートを検索インデックスから取り除く', async () => {
 			const user = await createUser(ctx);
 			const note = await createNote({ ...ctx, indexer: undefined }, user);
 			const indexedCount = vi.fn();
@@ -668,7 +695,7 @@ describe('SearchService', () => {
 			expect(indexedCount).toHaveBeenCalledExactlyOnceWith(0);
 		});
 
-		test('keeps local notes and filters remote notes to the configured hosts', async () => {
+		test('ローカルノートを登録し、リモートノートは設定で許可されたホストだけを登録する', async () => {
 			const scopedSearch = new SearchService(
 				{ ...meiliConfig, meilisearch: { ...meiliConfig.meilisearch!, scope: ['allowed.example'] } },
 				meilisearch,
@@ -692,7 +719,7 @@ describe('SearchService', () => {
 			expect(docs.results.map(doc => doc.id).sort()).toEqual([localNote.id, includedNote.id].sort());
 		});
 
-		test('clears only note search documents and preserves settings and source notes', async () => {
+		test('ノートの検索ドキュメントだけを全件削除し、設定と元のノートを保持する', async () => {
 			const user = await createUser(ctx);
 			const note = await createNote(ctx, user);
 			const settings = await meilisearchIndex.getSettings();
@@ -704,7 +731,80 @@ describe('SearchService', () => {
 			expect(await meilisearchIndex.getSettings()).toEqual(settings);
 		});
 
-		test('reports a failed Meilisearch task and does not advance progress', async () => {
+		test('全件削除後も元のノートや別のインデックスが残り、再インデックスで検索結果が復元される', async () => {
+			const author = await createUser(ctx);
+			const publicNote = await createNote(ctx, author, { text: 'recoveryprobe public' });
+			const homeNote = await createNote(ctx, author, { text: null, cw: 'recoveryprobe home', visibility: 'home' });
+			await createNote(ctx, author, { text: 'recoveryprobe followers', visibility: 'followers' });
+
+			const runId = `test-search-recovery-${randomUUID()}`;
+			const queueConfig = {
+				...meiliConfig,
+				redisForJobQueue: { ...meiliConfig.redisForJobQueue, prefix: runId },
+			};
+			const maintenance = new SearchIndexMaintenanceQueue(queueConfig);
+			const processor = new SearchIndexMaintenanceProcessorService(
+				ctx.service, maintenance, ctx.app.get(ModerationLogService),
+				new QueueLoggerService(ctx.app.get(LoggerService)),
+			);
+			const queueName = QUEUE.SEARCH_INDEX_MAINTENANCE;
+			const events = new QueueEvents(queueName, baseQueueOptions(queueConfig, queueName));
+			const worker = new Worker<SearchIndexMaintenanceJobData>(
+				queueName,
+				(job, _token, signal) => processor.process(job, signal),
+				baseWorkerOptions(queueConfig, queueName),
+			);
+			const unrelatedIndex = meilisearch.index(`${meiliConfig.meilisearch!.index}---${runId}`);
+			const readDocuments = async (index: Index) => (await index.getDocuments()).results
+				.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+			const readSourceNotes = () => ctx.notesRepository.find({ order: { id: 'ASC' } });
+
+			try {
+				await Promise.all([events.waitUntilReady(), worker.waitUntilReady()]);
+				// Another index sharing the configured prefix and a document ID must be untouched.
+				await ctx.service.waitForMeilisearchTask((await unrelatedIndex.addDocuments([
+					{ id: publicNote.id, text: 'unrelated' },
+				], { primaryKey: 'id' })).taskUid);
+				const originalDocuments = await readDocuments(meilisearchIndex);
+				const originalIndex = await meilisearch.getRawIndex(meilisearchIndex.uid);
+				const originalSettings = await meilisearchIndex.getSettings();
+				const unrelatedDocuments = await readDocuments(unrelatedIndex);
+				const sourceNotes = await readSourceNotes();
+				const expectedIds = [publicNote.id, homeNote.id].sort();
+				expect(originalDocuments.map(document => document.id).sort()).toEqual(expectedIds);
+
+				const reset = await maintenance.enqueue({ operation: 'reset' }, null);
+				const resetJob = await maintenance.queue.getJob(reset.jobId);
+				expect(await resetJob?.waitUntilFinished(events, 10_000)).toContain('Cleared the Meilisearch note index');
+				expect(await readDocuments(meilisearchIndex)).toEqual([]);
+				expect(await ctx.service.searchNote('recoveryprobe', author, {}, { limit: 10 })).toEqual([]);
+				expect(await meilisearch.getRawIndex(meilisearchIndex.uid)).toMatchObject({
+					createdAt: originalIndex.createdAt,
+					primaryKey: originalIndex.primaryKey,
+				});
+				expect(await meilisearchIndex.getSettings()).toEqual(originalSettings);
+				expect(await readDocuments(unrelatedIndex)).toEqual(unrelatedDocuments);
+				expect(await readSourceNotes()).toEqual(sourceNotes);
+
+				const reindex = await maintenance.enqueue({ operation: 'reindex' }, null);
+				const reindexJob = await maintenance.queue.getJob(reindex.jobId);
+				expect(await reindexJob?.waitUntilFinished(events, 10_000)).toEqual('Re-indexed 2 notes.');
+				const restored = await ctx.service.searchNote('recoveryprobe', author, {}, { limit: 10 });
+				expect(restored.map(note => note.id).sort()).toEqual(expectedIds);
+				expect(await readDocuments(meilisearchIndex)).toEqual(originalDocuments);
+				expect(await meilisearchIndex.getSettings()).toEqual(originalSettings);
+				expect(await readDocuments(unrelatedIndex)).toEqual(unrelatedDocuments);
+				expect(await readSourceNotes()).toEqual(sourceNotes);
+				expect(await maintenance.getPendingMutation()).toBeNull();
+			} finally {
+				await Promise.all([worker.close(true), events.close()]);
+				await maintenance.queue.obliterate({ force: true });
+				await maintenance.queue.close();
+				await ctx.service.waitForMeilisearchTask((await unrelatedIndex.delete()).taskUid);
+			}
+		});
+
+		test('Meilisearchのタスクが失敗した場合はエラーを返し、進捗を更新しない', async () => {
 			const user = await createUser(ctx);
 			await createNote(ctx, user);
 			const onBatch = vi.fn();
@@ -718,7 +818,7 @@ describe('SearchService', () => {
 			expect(onBatch).not.toHaveBeenCalled();
 		});
 
-		test('retries transient task-status errors while waiting for the same task', async () => {
+		test('タスクの状態取得が一時的に失敗した場合は、同じタスクIDで再試行する', async () => {
 			const task = await meilisearchIndex.updateSettings(meilisearchSettings);
 			const getTask = vi.spyOn(meilisearch.tasks, 'getTask')
 				.mockRejectedValueOnce(new MeilisearchApiError(new Response(null, { status: 502 })));
@@ -729,7 +829,7 @@ describe('SearchService', () => {
 			expect(getTask.mock.calls.every(([uid]) => uid === task.taskUid)).toBe(true);
 		});
 
-		test('accepts only one simultaneous request across the CLI and admin API', async () => {
+		test('CLIと管理者APIから同時に要求されても、ジョブを1件だけ受け付ける', async () => {
 			const user = await createUser(ctx);
 			const queue = ctx.app.get(QueueService);
 			const endpoint = new ResetIndexEndpoint(queue);
@@ -752,7 +852,7 @@ describe('SearchService', () => {
 			}
 		});
 
-		test('does not replay a reset after losing the submission response and can resume a known task', async () => {
+		test('リセット要求の応答を受け取れなかった場合は再送を防ぎ、タスクIDが判明すれば処理を再開できる', async () => {
 			const maintenance = ctx.app.get(SearchIndexMaintenanceQueue);
 			const { jobId } = await maintenance.enqueue({ operation: 'reset' }, null);
 			const submit = vi.fn().mockRejectedValue(new Error('Missing response'));
@@ -784,7 +884,7 @@ describe('SearchService', () => {
 			}
 		});
 
-		test('a recovered reindex cleanup cannot be reported as the new reset', async () => {
+		test('再インデックスの後処理を引き継いでも、新しいリセットの完了とは判定しない', async () => {
 			const maintenance = ctx.app.get(SearchIndexMaintenanceQueue);
 			const { jobId } = await maintenance.enqueue({ operation: 'reset' }, null);
 			const client = await maintenance.queue.getBackend().client;
@@ -810,7 +910,7 @@ describe('SearchService', () => {
 			}
 		});
 
-		test('a replacement worker removes stale documents from a previously submitted reindex batch', async () => {
+		test('後任のワーカーが、前のバッチで再登録された削除済みノートを検索インデックスから取り除く', async () => {
 			const user = await createUser(ctx);
 			const deleted = await createNote({ ...ctx, indexer: undefined }, user);
 			const maintenance = ctx.app.get(SearchIndexMaintenanceQueue);
@@ -842,7 +942,67 @@ describe('SearchService', () => {
 			}
 		});
 
-		test('CLI reset submits a job without initializing search settings or connecting to PostgreSQL', async () => {
+		test('後処理の予約直後にキャンセルされたジョブが終了しても次のジョブで後処理を再開できる', async () => {
+			const user = await createUser(ctx);
+			const note = await createNote(ctx, user);
+			const maintenance = ctx.app.get(SearchIndexMaintenanceQueue);
+			const processor = new SearchIndexMaintenanceProcessorService(ctx.service, maintenance, ctx.app.get(ModerationLogService), new QueueLoggerService(ctx.app.get(LoggerService)));
+			const { jobId } = await maintenance.enqueue({ operation: 'reindex' }, null);
+			const client = await maintenance.queue.getBackend().client;
+			const lockKey = maintenance.queue.toKey(`${jobId}:lock`);
+			const controller = new AbortController();
+			let resumedJobId: string | undefined;
+
+			try {
+				const job = (await maintenance.queue.getJob(jobId))!;
+				job.token = 'first-worker';
+				await client.set(lockKey, job.token);
+				const mutation = await maintenance.beginMutation(job, [note.id]);
+				await ctx.notesRepository.delete(note.id);
+				const task = await meilisearchIndex.addDocuments([{ id: note.id, text: note.text }], { primaryKey: 'id' });
+				await maintenance.recordTask(mutation, task.taskUid);
+
+				const beginCleanup = maintenance.beginCleanup.bind(maintenance);
+				vi.spyOn(maintenance, 'beginCleanup').mockImplementationOnce(async (...args) => {
+					const cleanup = await beginCleanup(...args);
+					await client.del(lockKey);
+					controller.abort(new Error('Lost the job lock'));
+					return cleanup;
+				});
+
+				await expect(processor.process(job, controller.signal)).rejects.toThrow('Lost the job lock');
+				expect((await meilisearchIndex.getDocuments()).results.map(doc => doc.id)).toEqual([note.id]);
+				// The old reservation must no longer be able to release the recovered batch.
+				await maintenance.releaseMutation(mutation);
+				expect(await maintenance.getPendingMutation()).toMatchObject({
+					jobId, taskUid: task.taskUid, noteIds: [note.id], cleanup: false,
+				});
+
+				const getTask = meilisearch.tasks.getTask.bind(meilisearch.tasks);
+				vi.spyOn(meilisearch.tasks, 'getTask').mockImplementation(async (taskUid, options) => {
+					if (taskUid === task.taskUid) throw new MeilisearchApiError(new Response(null, { status: 404 }));
+					return await getTask(taskUid, options);
+				});
+
+				await maintenance.queue.remove(jobId);
+				({ jobId: resumedJobId } = await maintenance.enqueue({ operation: 'reindex' }, null));
+				const resumed = (await maintenance.queue.getJob(resumedJobId))!;
+				resumed.token = 'replacement-worker';
+				await client.set(maintenance.queue.toKey(`${resumedJobId}:lock`), resumed.token);
+				await expect(processor.process(resumed)).resolves.toContain('Re-indexed 0 notes');
+				expect((await meilisearchIndex.getDocuments()).results).toEqual([]);
+				expect(await maintenance.getPendingMutation()).toBeNull();
+			} finally {
+				await client.del(lockKey, maintenance.queue.toKey('pending-mutation'));
+				await maintenance.queue.remove(jobId);
+				if (resumedJobId != null) {
+					await client.del(maintenance.queue.toKey(`${resumedJobId}:lock`));
+					await maintenance.queue.remove(resumedJobId);
+				}
+			}
+		});
+
+		test('CLIのリセットは検索インデックス設定の初期化やPostgreSQLへの接続を行わずにジョブを登録する', async () => {
 			const instance = `test-cli-${randomUUID()}`;
 			const redis = { ...meiliConfig.redisForJobQueue, prefix: instance };
 			const meilisearchConfig = { ...meiliConfig.meilisearch!, index: instance };
@@ -874,7 +1034,7 @@ describe('SearchService', () => {
 			}
 		});
 
-		test('CLI terminates on bootstrap failure despite unavailable Redis', async () => {
+		test('Redisが利用できない状態でも、起動に失敗したCLIはエラー終了する', async () => {
 			const tempDir = await mkdtemp(join(tmpdir(), 'misskey-meilisearch-cli-'));
 			try {
 				const configPath = join(tempDir, 'config.yml');
@@ -906,7 +1066,7 @@ describe('SearchService', () => {
 			}
 		});
 
-		test('CLI exits when Redis accepts the connection but does not reply', async () => {
+		test('Redisが接続を受け付けても応答しない場合、CLIはエラー終了する', async () => {
 			let acceptedConnection = false;
 			const sockets = new Set<Socket>();
 			const silentServer = createServer(socket => {
