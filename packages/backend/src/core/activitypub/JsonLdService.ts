@@ -7,7 +7,7 @@ import * as crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import { Injectable } from '@nestjs/common';
 import { RsaKeyPair } from 'slacc';
-import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { discardResponseBody, HttpRequestService } from '@/core/HttpRequestService.js';
 import { bindThis } from '@/decorators.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
 import { CONTEXT, PRELOADED_CONTEXTS } from './misc/contexts.js';
@@ -224,6 +224,7 @@ export class JsonLd {
 			},
 		).then(res => {
 			if (!res.ok) {
+				discardResponseBody(res);
 				throw new Error(`${res.status} ${res.statusText}`);
 			} else {
 				return res.json();
