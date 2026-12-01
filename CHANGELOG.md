@@ -10,10 +10,17 @@
 - Fix: ドライブの設定で「常にセンシティブとしてマーク」が有効な場合、アップロード前の画面でもセンシティブがオンとして表示されるように
 - Fix: リストの管理ページでユーザーアイコンを押すと遷移が二重に発生する問題を修正
 - Fix: WebPに対応していないブラウザ（Safariなど）で画像を圧縮すると、PNGがJPEGに変換されてしまう問題を修正
+- Fix: メディアプロキシが別ドメインのとき、ウォーターマークの画像レイヤーが表示されない問題を修正  
+  (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1543)
+- Fix: アニメーションを減らす設定のときの画像ビューアーの挙動を改善
+- Fix: 予約投稿を保存したあと投稿ダイアログが閉じない問題を修正  
+  (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1508)
 
 ### Server
 - Fix: フォロワー限定ノートへのリアクション等の更新が、メンション先・返信先のユーザーにリアルタイムで届かない問題を修正  
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1520)
+- Fix: DBレプリケーションを利用している環境で一部の操作が失敗することがある問題を修正  
+  (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1565)
 
 
 ## 2026.11.1
