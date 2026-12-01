@@ -731,9 +731,8 @@ export function useUploader(options: {
 		const needsCompress = item.compressionLevel !== 0 && compressionSettings && IMAGE_EDITING_SUPPORTED_TYPES.includes(preprocessedFile.type) && !(await isAnimated(preprocessedFile));
 
 		if (needsCompress) {
-			const fallbackMimeType = item.file.type === 'image/png' ? 'image/png' : 'image/jpeg';
 			const config = {
-				mimeType: (isWebpSupported() ? 'image/webp' : fallbackMimeType) as keyof typeof mimeTypeMap,
+				mimeType: (isWebpSupported() ? 'image/webp' : 'image/jpeg') as 'image/webp' | 'image/jpeg',
 				maxWidth: compressionSettings.maxWidth,
 				maxHeight: compressionSettings.maxHeight,
 				quality: isWebpSupported() ? 0.85 : 0.8,
