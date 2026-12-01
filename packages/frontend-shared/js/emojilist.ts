@@ -5,15 +5,6 @@
 
 export const unicodeEmojiCategories = ['face', 'people', 'animals_and_nature', 'food_and_drink', 'activity', 'travel_and_places', 'objects', 'symbols', 'flags'] as const;
 
-/**
- * 特殊ケース対応用のUnicode絵文字の正規化
- * key → value に変換する。
- */
-const unicodeConvertTable: Record<string, string> = {
-	// eye in speech bubble (Twemojiのバグで、異体字セレクタが抜けていた) を正規化。
-	'\u{1f441}\u{200d}\u{1f5e8}': '\u{1f441}\u{fe0f}\u200d\u{1f5e8}\u{fe0f}',
-};
-
 export type UnicodeEmojiDef = {
 	name: string;
 	char: string;
@@ -21,6 +12,22 @@ export type UnicodeEmojiDef = {
 };
 
 import _emojilist from '@misskey-dev/emoji-data/emojilist.json';
+import { legacyUnicodeEmojiAliases } from '@misskey-dev/emoji-data/aliases';
+
+/**
+ * 過去に正規形 (fully-qualified) 以外の形で保存・送受信されてきた Unicode 絵文字の別名 → 正規形
+ * (例: Twemoji の都合で fe0f なしの形で保存された eye in speech bubble)
+ */
+const canonicalByLegacyAlias = new Map<string, string>(
+	Object.entries(legacyUnicodeEmojiAliases).flatMap(([canonical, aliases]) => aliases.map(alias => [alias, canonical] as const)),
+);
+
+/**
+ * 過去の別名で表された Unicode 絵文字を正規形に変換します。
+ */
+export function canonicalizeUnicodeEmoji(char: string): string {
+	return canonicalByLegacyAlias.get(char) ?? char;
+}
 
 export const emojilist: UnicodeEmojiDef[] = _emojilist.map(x => ({
 	name: x[1] as string,
@@ -47,7 +54,8 @@ for (let i = 0; i < emojilist.length; i++) {
 
 export const emojiCharByCategory = _charGroupByCategory;
 
-export function getUnicodeEmojiOrNull(char: string): UnicodeEmojiDef | null {
+export function getUnicodeEmojiOrNull(_char: string): UnicodeEmojiDef | null {
+	const char = canonicalizeUnicodeEmoji(_char);
 	// Colorize it because emojilist.json assumes that
 	return unicodeEmojisMap.get(forceColorizeEmoji(char))
 		// カラースタイル絵文字がjsonに無い場合はテキストスタイル絵文字にフォールバックする
@@ -61,15 +69,13 @@ export function getUnicodeEmoji(char: string): UnicodeEmojiDef | string {
 	return getUnicodeEmojiOrNull(char) ?? char;
 }
 
-export function isSupportedEmoji(char: string): boolean {
-	const _char = unicodeConvertTable[char] ?? char;
-	return unicodeEmojisMap.has(forceColorizeEmoji(_char)) || unicodeEmojisMap.has(_char);
+export function isSupportedEmoji(_char: string): boolean {
+	const char = canonicalizeUnicodeEmoji(_char);
+	return unicodeEmojisMap.has(forceColorizeEmoji(char)) || unicodeEmojisMap.has(char);
 }
 
-// @ts-ignore
-window.isSupportedEmoji = isSupportedEmoji;
-
-export function getEmojiName(char: string): string {
+export function getEmojiName(_char: string): string {
+	const char = canonicalizeUnicodeEmoji(_char);
 	// Colorize it because emojilist.json assumes that
 	const idx = _indexByChar.get(forceColorizeEmoji(char)) ?? _indexByChar.get(char);
 	if (idx === undefined) {
@@ -104,16 +110,17 @@ function forceColorizeEmoji(char: string) {
 	}
 }
 
-export function normalizeEmojiOrReaction(emoji: string) {
-	let normalized = emoji.replace(/^:(\w+):$/, ':$1@.:');
+/**
+ * リアクションを backend が保存・配信するのと同じ形に揃えます。
+ * - ローカルのカスタム絵文字のホストを `@.` にする
+ * - 過去の別名で表された Unicode 絵文字を正規形にする
+ * - 合字を含まない Unicode 絵文字の異体字セレクタを除去する
+ */
+export function normalizeEmojiOrReaction(reaction: string): string {
+	if (reaction.startsWith(':')) return reaction.replace(/^:(\w+):$/, ':$1@.:');
 
-	if (unicodeConvertTable[normalized]) {
-		normalized = unicodeConvertTable[normalized];
-	} else {
-		normalized = normalized.match('\u200d') ? normalized : normalized.replace(/\ufe0f/g, '');
-	}
-
-	return normalized;
+	const unicode = canonicalizeUnicodeEmoji(reaction);
+	return unicode.includes('\u200d') ? unicode : unicode.replace(/\ufe0f/g, '');
 }
 
 export interface CustomEmojiFolderTree {

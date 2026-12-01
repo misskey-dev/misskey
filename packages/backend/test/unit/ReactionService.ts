@@ -79,6 +79,18 @@ describe('ReactionService', () => {
 			assert.strictEqual(reactionService.normalize('㊗'), '㊗');
 		});
 
+		test('fe0f なしの eye in speech bubble は fully-qualified にする', () => {
+			assert.strictEqual(reactionService.normalize('\u{1F441}\u{200D}\u{1F5E8}'), '\u{1F441}\u{FE0F}\u{200D}\u{1F5E8}\u{FE0F}');
+		});
+
+		test('minimally-qualified の eye in speech bubble は fully-qualified にする', () => {
+			assert.strictEqual(reactionService.normalize('\u{1F441}\u{FE0F}\u{200D}\u{1F5E8}'), '\u{1F441}\u{FE0F}\u{200D}\u{1F5E8}\u{FE0F}');
+		});
+
+		test('fully-qualified の eye in speech bubble はそのまま', () => {
+			assert.strictEqual(reactionService.normalize('\u{1F441}\u{FE0F}\u{200D}\u{1F5E8}\u{FE0F}'), '\u{1F441}\u{FE0F}\u{200D}\u{1F5E8}\u{FE0F}');
+		});
+
 		test('fallback - null', () => {
 			assert.strictEqual(reactionService.normalize(null), '❤');
 		});
@@ -117,6 +129,12 @@ describe('ReactionService', () => {
 		test('host部分が省略されたレガシーなカスタム絵文字リアクションを変換する', () => {
 			const input = { ':custom_emoji:': 1 };
 			const output = { ':custom_emoji@.:': 1 };
+			assert.deepStrictEqual(reactionService.convertLegacyReactions(input), output);
+		});
+
+		test('過去の別名で保存された Unicode 絵文字リアクションを正規形にして足し合わせる', () => {
+			const input = { '\u{1F441}\u{200D}\u{1F5E8}': 1, '\u{1F441}\u{FE0F}\u{200D}\u{1F5E8}\u{FE0F}': 2 };
+			const output = { '\u{1F441}\u{FE0F}\u{200D}\u{1F5E8}\u{FE0F}': 3 };
 			assert.deepStrictEqual(reactionService.convertLegacyReactions(input), output);
 		});
 
