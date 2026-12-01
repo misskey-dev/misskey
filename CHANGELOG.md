@@ -12,9 +12,11 @@
 - Fix: WebPに対応していないブラウザ（Safariなど）で画像を圧縮すると、PNGがJPEGに変換されてしまう問題を修正
 - Fix: メディアプロキシが別ドメインのとき、ウォーターマークの画像レイヤーが表示されない問題を修正  
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1543)
+- Fix: アニメーションを減らす設定のときの画像ビューアーの挙動を改善
 
 ### Server
--
+- Fix: DBレプリケーションを利用している環境で一部の操作が失敗することがある問題を修正  
+  (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1565)
 
 
 ## 2026.11.1
