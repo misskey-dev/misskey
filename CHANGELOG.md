@@ -12,7 +12,7 @@
 - Fix: WebPに対応していないブラウザ（Safariなど）で画像を圧縮すると、PNGがJPEGに変換されてしまう問題を修正
 
 ### Server
--
+- Enhance: Preserve formatting and language hints in federated code blocks.
 
 
 ## 2026.11.1
