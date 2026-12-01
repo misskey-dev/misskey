@@ -36,7 +36,7 @@
 		"chartjs-adapter-date-fns": "3.0.0",
 		"chartjs-chart-matrix": "3.1.0",
 		"chartjs-plugin-gradient": "0.8.0",
-		"chartjs-plugin-zoom": "2.2.0",
+		"chartjs-plugin-zoom": "3.0.2",
 		"compare-versions": "6.1.1",
 		"cropperjs": "2.3.1",
 		"date-fns": "4.4.0",
