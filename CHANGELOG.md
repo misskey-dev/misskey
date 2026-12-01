@@ -1,4 +1,4 @@
-## Unreleased
+## 2026.12.0
 
 ### General
 -
