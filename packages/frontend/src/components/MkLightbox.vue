@@ -113,7 +113,7 @@ let currentScrollLeft = contentsOffset.value;
 
 function onResize() {
 	screenWidth.value = window.innerWidth;
-	scrollToCurrentIndex();
+	scrollToCurrentIndex(prefer.s.animation);
 }
 
 window.addEventListener('resize', onResize, { passive: true });
@@ -128,11 +128,11 @@ function onHorizontalSwipe(offset: number) {
 	}
 }
 
-function scrollToCurrentIndex() {
+function scrollToCurrentIndex(withAnimation = true) {
 	const targetOffset = currentIndex.value * -screenWidth.value;
 	currentScrollLeft = targetOffset;
 
-	if (!prefer.s.animation || contentsOffset.value === targetOffset) {
+	if (!withAnimation || contentsOffset.value === targetOffset) {
 		enableSlideTransition.value = false;
 		contentsOffset.value = targetOffset;
 		return;
