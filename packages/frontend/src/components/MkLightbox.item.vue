@@ -200,11 +200,11 @@ export function calculateSourceTransform({
 
 <script lang="ts" setup>
 import { computed, nextTick, ref, useTemplateRef, markRaw, watch, provide, onBeforeUnmount, defineAsyncComponent } from 'vue';
-import MkBlurhash from '@/components/MkBlurhash.vue';
 import XControl from './MkLightbox.item.controls.vue';
-import type XAudioVisualizer__TypeReferenceOnly from './MkLightbox.item.audio-visualizer.vue';
 import XFileInfo from './MkLightbox.item.fileinfo.vue';
+import type XAudioVisualizer__TypeReferenceOnly from './MkLightbox.item.audio-visualizer.vue';
 import type { MenuItem } from '@/types/menu.js';
+import MkBlurhash from '@/components/MkBlurhash.vue';
 import { DI } from '@/di.js';
 import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
@@ -305,7 +305,7 @@ const contentHideFileText = computed(() => {
 const videoAspectRatio = ref<number | null>(
 	props.content.width != null && props.content.height != null && props.content.width > 0 && props.content.height > 0
 		? props.content.width / props.content.height
-		: null
+		: null,
 );
 
 function onVideoLoadedMetadata() {
@@ -550,6 +550,8 @@ const AXIS_SWIPE_HYSTERISIS = 10;
 const MIN_VELOCITY_TO_SWIPE = 0.5;
 /**縦スワイプで閉じるのに必要な移動量の、ビューポート高の1/3に対する比 */
 const MIN_RATIO_TO_CLOSE = 0.4;
+/** 等倍からのピンチで閉じる表示倍率 */
+const PINCH_CLOSE_SCALE = 0.6;
 /** 横スワイプで前後のコンテンツに移動するのに必要な移動量 (px) */
 const HORIZONTAL_SWIPE_DISTANCE_THRESHOLD = 150;
 /** 速度を平均する時間窓 (ms) */
@@ -571,6 +573,8 @@ let swipeOrigin = { x: 0, y: 0 };
 
 const pointerEventCache = new Map<number, PointerEvent>();
 let pointerVec = { x: 0, y: 0 };
+let pinchStartScale: number | null = null;
+let prevTwoTouchPointsDistance = 0;
 
 // 単発のpointermoveの増分から速度を求めると、表示のリフレッシュレートを超える頻度で
 // pointermoveを発火する環境では値が暴れるため、直近VELOCITY_WINDOW msの平均を取る
@@ -648,6 +652,12 @@ function onPointerdown(ev: PointerEvent) {
 	pointerEventCache.set(ev.pointerId, ev);
 	mainEl.value.setPointerCapture(ev.pointerId);
 
+	if (pointerEventCache.size === 2) {
+		const [a, b] = pointerEventCache.values();
+		prevTwoTouchPointsDistance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+		pinchStartScale = transform.value.scale;
+	}
+
 	isDragging = true;
 	isClick = pointerEventCache.size === 1;
 	clickAction = resolveClickAction(ev.target);
@@ -674,12 +684,10 @@ function onPointerdown(ev: PointerEvent) {
 	}
 }
 
-let prevTwoTouchPointsDistance = 0;
-
 function onPointermove(ev: PointerEvent) {
 	const currentTime = ev.timeStamp;
 
-	if (pointerEventCache.size === 0) {
+	if (!pointerEventCache.has(ev.pointerId)) {
 		return;
 	}
 
@@ -691,8 +699,7 @@ function onPointermove(ev: PointerEvent) {
 		isVerticalSwiping = false;
 		isHorizontalSwiping = false;
 		isClick = false;
-		const a = Array.from(pointerEventCache.values())[0];
-		const b = Array.from(pointerEventCache.values())[1];
+		const [a, b] = pointerEventCache.values();
 		const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
 		if (prevTwoTouchPointsDistance > 0) {
 			const delta = distance - prevTwoTouchPointsDistance;
@@ -759,11 +766,12 @@ function onPointermove(ev: PointerEvent) {
 }
 
 function onPointerup(ev: PointerEvent) {
-	if (mainEl.value == null) return;
+	if (mainEl.value == null || !pointerEventCache.delete(ev.pointerId)) return;
 	isBackgroundTap = isBackgroundTap && isOutsideContent(ev.clientX, ev.clientY);
-	pointerEventCache.delete(ev.pointerId);
 	mainEl.value.releasePointerCapture(ev.pointerId);
 	prevTwoTouchPointsDistance = 0;
+	if (pointerEventCache.size > 1) return;
+
 	isDragging = false;
 	if (currentPointerId === ev.pointerId) {
 		currentPointerId = null;
@@ -803,6 +811,15 @@ function onPointerup(ev: PointerEvent) {
 	isVerticalSwiping = false;
 	isHorizontalSwiping = false;
 
+	const shouldCloseByPinch = pinchStartScale === 1 && transform.value.scale <= PINCH_CLOSE_SCALE;
+	pinchStartScale = null;
+	if (shouldCloseByPinch) {
+		// 閉じるアニメーション中は残った指の操作も終了済みとして扱う
+		pointerEventCache.clear();
+		closeThis();
+		return;
+	}
+
 	onZoomGestureEnd();
 }
 
@@ -822,8 +839,10 @@ const doubleTapDetector = makeDoubleTapDetector((ev) => {
 function cancelPointerGesture() {
 	const wasVerticalSwiping = isVerticalSwiping;
 	const wasHorizontalSwiping = isHorizontalSwiping;
+	const wasPinching = pinchStartScale != null;
 
 	pointerEventCache.clear();
+	pinchStartScale = null;
 	prevTwoTouchPointsDistance = 0;
 	currentPointerId = null;
 	isDragging = false;
@@ -839,6 +858,7 @@ function cancelPointerGesture() {
 	doubleTapDetector.reset();
 
 	if (wasVerticalSwiping) resetToNeutral();
+	if (wasPinching) onZoomGestureEnd();
 	if (wasHorizontalSwiping) emit('cancelHorizontalSwipe');
 }
 
