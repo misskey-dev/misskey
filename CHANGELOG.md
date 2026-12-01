@@ -12,7 +12,8 @@
 - Fix: WebPに対応していないブラウザ（Safariなど）で画像を圧縮すると、PNGがJPEGに変換されてしまう問題を修正
 
 ### Server
--
+- Fix: フォロワー限定ノートへのリアクション等の更新が、メンション先・返信先のユーザーにリアルタイムで届かない問題を修正  
+  (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1520)
 
 
 ## 2026.11.1
