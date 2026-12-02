@@ -22,6 +22,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 </div>
 </template>
 
+<script lang="ts">
+// 同じスクロールコンテナを共有している MkPullToRefresh の数 (インスタンス間で共有する)
+const mountedCountByScrollEl = new WeakMap<HTMLElement, number>();
+</script>
+
 <script lang="ts" setup>
 import { onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
 import { getScrollContainer } from '@@/js/scroll.js';
@@ -45,6 +50,8 @@ let startScreenY: number | null = null;
 
 const rootEl = useTemplateRef('rootEl');
 let scrollEl: HTMLElement | null = null;
+// touch-action の pan-down 非対応ブラウザでは style を読み戻しても判定できないため、ロック状態を別に持つ
+let isScrollLocked: boolean | null = null;
 
 const props = withDefaults(defineProps<{
 	refresher: () => Promise<void>;
@@ -71,12 +78,29 @@ function lockDownScroll() {
 	if (scrollEl == null) return;
 	scrollEl.style.touchAction = 'pan-x pan-down pinch-zoom';
 	scrollEl.style.overscrollBehavior = 'auto none';
+	isScrollLocked = true;
 }
 
 function unlockDownScroll() {
 	if (scrollEl == null) return;
 	scrollEl.style.touchAction = 'auto';
 	scrollEl.style.overscrollBehavior = 'auto contain';
+	isScrollLocked = false;
+}
+
+/**
+ * スクロール位置に応じてロック状態を同期する
+ *
+ * touch-action はタッチ開始時点の値で確定するため、MkPullToRefresh の外側から始まったタッチでも
+ * 上方向へスクロールできるよう、スクロールのたびにロック状態を更新しておく
+ */
+function syncScrollLock() {
+	if (scrollEl == null) return;
+	if (scrollEl.scrollTop === 0) {
+		if (isScrollLocked !== true) lockDownScroll();
+	} else {
+		if (isScrollLocked !== false) unlockDownScroll();
+	}
 }
 
 function moveStartByMouse(event: MouseEvent) {
@@ -178,15 +202,6 @@ function onPullRelease() {
 	}
 }
 
-function toggleScrollLockOnTouchEnd() {
-	const scrollPos = scrollEl!.scrollTop;
-	if (scrollPos === 0) {
-		lockDownScroll();
-	} else {
-		unlockDownScroll();
-	}
-}
-
 function moving(event: MouseEvent | TouchEvent) {
 	if ((scrollEl?.scrollTop ?? 0) > SCROLL_STOP + pullDistance.value || isHorizontalSwipeSwiping.value) {
 		pullDistance.value = 0;
@@ -223,17 +238,29 @@ function refreshFinished() {
 onMounted(() => {
 	if (rootEl.value == null) return;
 	scrollEl = getScrollContainer(rootEl.value);
-	lockDownScroll();
+	if (scrollEl != null) {
+		mountedCountByScrollEl.set(scrollEl, (mountedCountByScrollEl.get(scrollEl) ?? 0) + 1);
+		scrollEl.addEventListener('scroll', syncScrollLock, { passive: true });
+	}
+	syncScrollLock();
 	rootEl.value.addEventListener('mousedown', moveStartByMouse, { passive: false }); // preventDefaultするため
 	rootEl.value.addEventListener('touchstart', moveStartByTouch, { passive: true });
-	rootEl.value.addEventListener('touchend', toggleScrollLockOnTouchEnd, { passive: true });
 });
 
 onUnmounted(() => {
-	unlockDownScroll();
+	if (scrollEl != null) {
+		scrollEl.removeEventListener('scroll', syncScrollLock);
+		const count = (mountedCountByScrollEl.get(scrollEl) ?? 1) - 1;
+		if (count > 0) {
+			// 同じスクロールコンテナを使う他の MkPullToRefresh が残っているので、ロック状態はそちらに任せる
+			mountedCountByScrollEl.set(scrollEl, count);
+		} else {
+			mountedCountByScrollEl.delete(scrollEl);
+			unlockDownScroll();
+		}
+	}
 	if (rootEl.value) rootEl.value.removeEventListener('mousedown', moveStartByMouse);
 	if (rootEl.value) rootEl.value.removeEventListener('touchstart', moveStartByTouch);
-	if (rootEl.value) rootEl.value.removeEventListener('touchend', toggleScrollLockOnTouchEnd);
 });
 </script>
 
