@@ -20,6 +20,7 @@
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1520)
 - Fix: DBレプリケーションを利用している環境で一部の操作が失敗することがある問題を修正  
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1565)
+- Fix: リモートユーザーの「コンテンツの表示にログインを必須にする」などの設定が連合先で反映されない問題を修正
 
 
 ## 2026.11.1
