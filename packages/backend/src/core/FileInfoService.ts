@@ -66,6 +66,8 @@ export class FileInfoService {
 	@bindThis
 	public async getFileInfo(path: string, opts: {
 		fileName?: string | null;
+		/** 呼び出し元で計算済みのMD5。指定するとハッシュを再計算しない */
+		precomputedMd5?: string;
 		skipSensitiveDetection: boolean;
 		sensitiveThreshold?: number;
 		sensitiveThresholdForPorn?: number;
@@ -74,7 +76,7 @@ export class FileInfoService {
 		const warnings = [] as string[];
 
 		const size = await this.getFileSize(path);
-		const md5 = await this.calcHash(path);
+		const md5 = opts.precomputedMd5 ?? await this.calcHash(path);
 
 		let type = await this.detectType(path);
 
@@ -462,7 +464,7 @@ export class FileInfoService {
 	 * Calculate MD5 hash
 	 */
 	@bindThis
-	private async calcHash(path: string): Promise<string> {
+	public async calcHash(path: string): Promise<string> {
 		const hash = crypto.createHash('md5').setEncoding('hex');
 		await stream.pipeline(fs.createReadStream(path), hash);
 		return hash.read();

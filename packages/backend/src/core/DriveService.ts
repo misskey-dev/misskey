@@ -458,6 +458,40 @@ export class DriveService {
 		requestHeaders = null,
 		ext = null,
 	}: AddFileArgs): Promise<MiDriveFile> {
+		const folder = folderId
+			? await this.driveFoldersRepository.findOneBy({
+				id: folderId,
+				userId: user ? user.id : IsNull(),
+			})
+			: null;
+		if (folderId && folder == null) {
+			throw new IdentifiableError('b9adda75-abe9-4c6d-bf12-b5575833960d', 'No such folder.');
+		}
+
+		// 同じファイルが既にある場合は、種別判定・メタデータ取得・センシティブ判定などの重い検査を行わずにそれを返すため、
+		// ハッシュだけを先に計算して照合する
+		let md5: string | undefined;
+		if (user && !force) {
+			md5 = await this.fileInfoService.calcHash(path);
+
+			// Check if there is a file with the same hash
+			const matched = await this.driveFilesRepository.findOneBy({
+				md5,
+				userId: user.id,
+			});
+
+			if (matched) {
+				this.registerLogger.info(`file with same hash is found: ${matched.id}`);
+				if (sensitive && !matched.isSensitive) {
+					// The file is federated as sensitive for this time, but was federated as non-sensitive before.
+					// Therefore, update the file to sensitive.
+					await this.driveFilesRepository.update({ id: matched.id }, { isSensitive: true });
+					matched.isSensitive = true;
+				}
+				return matched;
+			}
+		}
+
 		let skipNsfwCheck = false;
 		const userRoleNSFW = user && (await this.roleService.getUserPolicies(user.id)).alwaysMarkNsfw;
 		if (user == null) {
@@ -471,6 +505,7 @@ export class DriveService {
 
 		const info = await this.fileInfoService.getFileInfo(path, {
 			fileName: name,
+			precomputedMd5: md5,
 			skipSensitiveDetection: skipNsfwCheck,
 			sensitiveThreshold: // 感度が高いほどしきい値は低くすることになる
 				this.meta.sensitiveMediaDetectionSensitivity === 'veryHigh' ? 0.1 :
@@ -495,35 +530,6 @@ export class DriveService {
 			(name && this.driveFileEntityService.validateFileName(name)) ? name : 'untitled',
 			ext ?? info.type.ext,
 		);
-
-		const folder = folderId
-			? await this.driveFoldersRepository.findOneBy({
-				id: folderId,
-				userId: user ? user.id : IsNull(),
-			})
-			: null;
-		if (folderId && folder == null) {
-			throw new IdentifiableError('b9adda75-abe9-4c6d-bf12-b5575833960d', 'No such folder.');
-		}
-
-		if (user && !force) {
-		// Check if there is a file with the same hash
-			const matched = await this.driveFilesRepository.findOneBy({
-				md5: info.md5,
-				userId: user.id,
-			});
-
-			if (matched) {
-				this.registerLogger.info(`file with same hash is found: ${matched.id}`);
-				if (sensitive && !matched.isSensitive) {
-					// The file is federated as sensitive for this time, but was federated as non-sensitive before.
-					// Therefore, update the file to sensitive.
-					await this.driveFilesRepository.update({ id: matched.id }, { isSensitive: true });
-					matched.isSensitive = true;
-				}
-				return matched;
-			}
-		}
 
 		this.registerLogger.debug(`ADD DRIVE FILE: user ${user?.id ?? 'not set'}, name ${detectedName}, tmp ${path}`);
 
