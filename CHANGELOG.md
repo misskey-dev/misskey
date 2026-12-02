@@ -27,6 +27,7 @@
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1520)
 - Fix: DBレプリケーションを利用している環境で一部の操作が失敗することがある問題を修正  
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1565)
+- Fix: 「もうすぐ誕生日のユーザー」の表示が年をまたぐ場合にソートがおかしくなる問題を修正
 
 
 ## 2026.11.1
