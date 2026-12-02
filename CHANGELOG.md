@@ -27,6 +27,7 @@
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1520)
 - Fix: DBレプリケーションを利用している環境で一部の操作が失敗することがある問題を修正  
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1565)
+- Fix: リレーとして追加したURLとリレーが提示するURLでホスト名の大文字小文字が異なる場合に承認を受け付けられない問題を修正
 
 
 ## 2026.11.1
