@@ -27,9 +27,9 @@ import type { FastifyRequest, FastifyReply } from 'fastify';
 import type { OnApplicationShutdown } from '@nestjs/common';
 import type { IEndpointMeta, IEndpoint } from './endpoints.js';
 
-/** IPの記録済みかどうかを覚えておくユーザー数の上限。超えたら古いものから忘れる */
+/** IPの記録済みかどうかを覚えておくユーザー数の上限 */
 const MAX_USER_IP_HISTORIES = 20_000;
-/** 1ユーザーあたりに覚えておくIP数の上限。超えたら古いものから忘れる */
+/** 1ユーザーあたりに覚えておくIP数の上限 */
 const MAX_IPS_PER_USER = 32;
 
 const accessDenied = {
@@ -336,8 +336,8 @@ export class ApiCallService implements OnApplicationShutdown {
 		let ips = this.userIpHistories.get(user.id);
 		if (ips?.has(ip)) return;
 
-		// 1時間ごとに全て忘れるが、その間もアクティブなユーザー数やIP数に比例して増え続けないよう上限を設ける。
-		// 忘れたIPは次のアクセスで再度INSERTされるが、(userId, ip) のユニーク制約とorIgnoreにより記録内容は変わらない
+		// 1時間ごとに全てクリアするが、その間もアクティブなユーザー数やIP数に比例して増え続けないよう上限を設ける。
+		// (userId, ip) のユニーク制約とorIgnoreにより記録内容は重複しない
 		if (ips == null) {
 			if (this.userIpHistories.size >= MAX_USER_IP_HISTORIES) {
 				const oldest = this.userIpHistories.keys().next();
