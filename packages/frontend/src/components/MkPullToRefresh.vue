@@ -25,6 +25,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts">
 // 同じスクロールコンテナを共有している MkPullToRefresh の数 (インスタンス間で共有する)
 const mountedCountByScrollEl = new WeakMap<HTMLElement, number>();
+// スクロールコンテナごとのロック状態 (インスタンス間で共有する)
+// touch-action の pan-down 非対応ブラウザでは style を読み戻しても判定できないため、別に持つ
+const scrollLockedByScrollEl = new WeakMap<HTMLElement, boolean>();
 </script>
 
 <script lang="ts" setup>
@@ -50,8 +53,6 @@ let startScreenY: number | null = null;
 
 const rootEl = useTemplateRef('rootEl');
 let scrollEl: HTMLElement | null = null;
-// touch-action の pan-down 非対応ブラウザでは style を読み戻しても判定できないため、ロック状態を別に持つ
-let isScrollLocked: boolean | null = null;
 
 const props = withDefaults(defineProps<{
 	refresher: () => Promise<void>;
@@ -78,14 +79,14 @@ function lockDownScroll() {
 	if (scrollEl == null) return;
 	scrollEl.style.touchAction = 'pan-x pan-down pinch-zoom';
 	scrollEl.style.overscrollBehavior = 'auto none';
-	isScrollLocked = true;
+	scrollLockedByScrollEl.set(scrollEl, true);
 }
 
 function unlockDownScroll() {
 	if (scrollEl == null) return;
 	scrollEl.style.touchAction = 'auto';
 	scrollEl.style.overscrollBehavior = 'auto contain';
-	isScrollLocked = false;
+	scrollLockedByScrollEl.set(scrollEl, false);
 }
 
 /**
@@ -96,10 +97,11 @@ function unlockDownScroll() {
  */
 function syncScrollLock() {
 	if (scrollEl == null) return;
+	const isLocked = scrollLockedByScrollEl.get(scrollEl);
 	if (scrollEl.scrollTop === 0) {
-		if (isScrollLocked !== true) lockDownScroll();
+		if (isLocked !== true) lockDownScroll();
 	} else {
-		if (isScrollLocked !== false) unlockDownScroll();
+		if (isLocked !== false) unlockDownScroll();
 	}
 }
 
@@ -257,6 +259,7 @@ onUnmounted(() => {
 		} else {
 			mountedCountByScrollEl.delete(scrollEl);
 			unlockDownScroll();
+			scrollLockedByScrollEl.delete(scrollEl);
 		}
 	}
 	if (rootEl.value) rootEl.value.removeEventListener('mousedown', moveStartByMouse);
