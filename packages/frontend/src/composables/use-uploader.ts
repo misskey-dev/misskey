@@ -131,6 +131,10 @@ export function useUploader(options: {
 
 	const items = ref<UploaderItem[]>([]);
 
+	function isSensitiveForced(): boolean {
+		return $i.alwaysMarkNsfw === true || $i.policies.alwaysMarkNsfw === true;
+	}
+
 	function initializeFile(file: File) {
 		const id = genId();
 		const filename = file.name ?? 'untitled';
@@ -153,6 +157,7 @@ export function useUploader(options: {
 			watermarkPreset,
 			watermarkLayers: watermarkPreset?.layers ?? null,
 			imageFrameParams: null,
+			isSensitive: isSensitiveForced(),
 			file: markRaw(file),
 			objectUrl,
 		});
@@ -216,9 +221,13 @@ export function useUploader(options: {
 				type: 'switch',
 				text: i18n.ts.sensitive,
 				icon: 'ti ti-eye-exclamation',
+				disabled: isSensitiveForced(),
 				ref: computed({
-					get: () => item.isSensitive ?? false,
-					set: (value) => item.isSensitive = value,
+					get: () => isSensitiveForced() || (item.isSensitive ?? false),
+					set: (value) => {
+						if (isSensitiveForced()) return;
+						item.isSensitive = value;
+					},
 				}),
 			}, {
 				text: i18n.ts.describeFile,
@@ -561,7 +570,7 @@ export function useUploader(options: {
 		const { filePromise, abort } = uploadFile(item.preprocessedFile ?? item.file, {
 			name: getUploadName(item),
 			folderId: options.folderId === undefined ? prefer.s.uploadFolder : options.folderId,
-			isSensitive: item.isSensitive ?? false,
+			isSensitive: isSensitiveForced() || (item.isSensitive ?? false),
 			caption: item.caption ?? null,
 			onProgress: (progress) => {
 				if (item.progress == null) {
@@ -715,6 +724,9 @@ export function useUploader(options: {
 			});
 		}
 
+		item.compressedSize = null;
+		item.suffix = '';
+
 		const compressionSettings = getCompressionSettings(item.compressionLevel);
 		const needsCompress = item.compressionLevel !== 0 && compressionSettings && IMAGE_EDITING_SUPPORTED_TYPES.includes(preprocessedFile.type) && !(await isAnimated(preprocessedFile));
 
@@ -738,9 +750,6 @@ export function useUploader(options: {
 			} catch (err) {
 				console.error('Failed to resize image', err);
 			}
-		} else {
-			item.compressedSize = null;
-			item.suffix = '';
 		}
 
 		imageBitmap.close();

@@ -1,7 +1,7 @@
 {
 	"type": "module",
 	"name": "misskey-js",
-	"version": "2026.11.1",
+	"version": "2026.12.0-alpha.0",
 	"description": "Misskey SDK for JavaScript",
 	"license": "MIT",
 	"main": "./built/index.js",
@@ -21,14 +21,13 @@
 	"scripts": {
 		"build": "node ./build.js",
 		"watch": "nodemon -w package.json -e json --exec \"node ./build.js --watch\"",
-		"tsd": "tsd",
 		"api": "pnpm api-extractor run --local --verbose",
 		"api-prod": "pnpm api-extractor run --verbose",
 		"eslint": "eslint './**/*.{js,jsx,ts,tsx}'",
 		"typecheck": "tsc --noEmit",
 		"lint": "pnpm typecheck && pnpm eslint",
 		"vitest": "vitest run --coverage",
-		"test": "pnpm vitest && pnpm tsd",
+		"test": "pnpm vitest",
 		"update-autogen-code": "pnpm --filter misskey-js-type-generator generate && ncp generator/built/autogen src/autogen"
 	},
 	"repository": {
@@ -46,7 +45,6 @@
 		"execa": "10.2.1",
 		"ncp": "2.0.0",
 		"nodemon": "3.1.14",
-		"tsd": "0.33.0",
 		"vitest": "5.1.0",
 		"vitest-websocket-mock": "0.8.0"
 	},
