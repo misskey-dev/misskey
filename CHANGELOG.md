@@ -14,6 +14,8 @@
 - Fix: アニメーションを減らす設定のときの画像ビューアーの挙動を改善
 - Fix: 予約投稿を保存したあと投稿ダイアログが閉じない問題を修正  
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1508)
+- Fix: ページネーションで無限に再読み込みが行われることがある問題を修正  
+  (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1571)
 
 ### Server
 - Fix: フォロワー限定ノートへのリアクション等の更新が、メンション先・返信先のユーザーにリアルタイムで届かない問題を修正  
