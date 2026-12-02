@@ -18,10 +18,12 @@
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1571)
 
 ### Server
+- Feat: サードパーティクライアントでもWeb Pushを購読できるように
 - Fix: フォロワー限定ノートへのリアクション等の更新が、メンション先・返信先のユーザーにリアルタイムで届かない問題を修正  
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1520)
 - Fix: DBレプリケーションを利用している環境で一部の操作が失敗することがある問題を修正  
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1565)
+- Fix: MiAuth以外の経路でアクセストークンが発行された際に、アクセストークン発行の通知が発行されない問題を修正
 
 
 ## 2026.11.1
