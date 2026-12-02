@@ -66,8 +66,12 @@ export class DeleteAccountService {
 			// 知り得る全SharedInboxにDelete配信
 			const content = this.apRendererService.addContext(this.apRendererService.renderDelete(this.userEntityService.genLocalUserUri(user.id), user));
 
+			// 配送先の取得に失敗した場合は、リモートに削除を通知できないまま削除が進まないよう、そのまま呼び出し元に返す
+			// (まだ isDeleted を立てていないので、再試行できる)
+			const sharedInboxes = await this.apDeliverManagerService.getAllKnownSharedInboxes();
+
 			// Delete の配送はベストエフォートなので、配送ジョブの登録に失敗してもアカウントの削除は続ける
-			await this.apDeliverManagerService.deliverToAllKnownSharedInboxes(user, content).catch(err => {
+			await this.apDeliverManagerService.deliverToSharedInboxes(user, content, sharedInboxes).catch(err => {
 				this.logger.error(`Failed to enqueue Delete activity deliveries for ${user.id}`, { err });
 			});
 

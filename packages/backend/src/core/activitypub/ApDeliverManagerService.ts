@@ -221,18 +221,39 @@ export class ApDeliverManagerService {
 	 */
 	@bindThis
 	public async deliverToAllKnownSharedInboxes(actor: { id: MiLocalUser['id']; host: null; }, activity: IActivity): Promise<void> {
+		const sharedInboxes = await this.getAllKnownSharedInboxes();
+		await this.deliverToSharedInboxes(actor, activity, sharedInboxes);
+	}
+
+	/**
+	 * Get all known shared inboxes
+	 * (shared inboxes of remote users that have a follow relationship with any local user)
+	 */
+	@bindThis
+	public async getAllKnownSharedInboxes(): Promise<string[]> {
 		// following はサーバー全体で非常に大きくなりうる一方、sharedInbox の種類は高々リモートサーバーの数なので、
 		// 重複除去は DB 側で行い、アプリ側には一意な sharedInbox だけを取り出す。
-		const sharedInboxes = await this.followingsRepository.createQueryBuilder('following')
+		const rows = await this.followingsRepository.createQueryBuilder('following')
 			.select('COALESCE(following.followerSharedInbox, following.followeeSharedInbox)', 'inbox')
 			.distinct(true)
 			.where('following.followerSharedInbox IS NOT NULL')
 			.orWhere('following.followeeSharedInbox IS NOT NULL')
 			.getRawMany<{ inbox: string; }>();
 
+		return rows.map(({ inbox }) => inbox);
+	}
+
+	/**
+	 * Deliver activity to the given shared inboxes
+	 * @param actor
+	 * @param activity Activity
+	 * @param sharedInboxes Shared inbox URLs
+	 */
+	@bindThis
+	public async deliverToSharedInboxes(actor: { id: MiLocalUser['id']; host: null; }, activity: IActivity, sharedInboxes: string[]): Promise<void> {
 		if (sharedInboxes.length === 0) return;
 
-		const inboxes = new Map(sharedInboxes.map(({ inbox }) => [inbox, true]));
+		const inboxes = new Map(sharedInboxes.map(inbox => [inbox, true]));
 
 		await this.queueService.deliverMany({ id: actor.id }, activity, inboxes);
 	}

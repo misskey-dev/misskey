@@ -477,9 +477,6 @@ export default abstract class Chart<T extends Schema> {
 		const buffer = this.buffer;
 		this.buffer = [];
 
-		// 同時実行数の制限で待たされている間に時間の区切りをまたいでも、全グループを同じ期間に記録する
-		const now = new Date();
-
 		// TODO: 前の時間のログがbufferにあった場合のハンドリング
 		// 例えば、save が20分ごとに行われるとして、前回行われたのは 01:50 だったとする。
 		// 次に save が行われるのは 02:10 ということになるが、もし 01:55 に新規ログが buffer に追加されたとすると、
@@ -589,6 +586,9 @@ export default abstract class Chart<T extends Schema> {
 		// 同時に処理するグループ数は saveSemaphore で制限する。
 		// 一部のグループで失敗しても残りのグループの書き込みは続け、最後に最初のエラーを投げる。
 		const results = await Promise.allSettled(groups.map(group => saveSemaphore.run(async () => {
+			// 記録する期間は枠を得た時点の時刻で決める
+			const now = new Date();
+
 			// 片方が失敗しても、もう片方のクエリが終わるまで待つ
 			const [logHourResult, logDayResult] = await Promise.allSettled([
 				this.claimCurrentLog(group, 'hour', now),

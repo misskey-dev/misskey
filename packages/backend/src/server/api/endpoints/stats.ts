@@ -9,6 +9,7 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
 import NotesChart from '@/core/chart/charts/notes.js';
 import UsersChart from '@/core/chart/charts/users.js';
+import { MemorySingleCache } from '@/misc/cache.js';
 
 export const meta = {
 	requireCredential: false,
@@ -63,6 +64,8 @@ export const paramDef = {
 
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
+	private instancesCountCache = new MemorySingleCache<number>(1000 * 60 * 60); // 1h
+
 	constructor(
 		@Inject(DI.instancesRepository)
 		private instancesRepository: InstancesRepository,
@@ -74,7 +77,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const [notesChart, usersChart, instances] = await Promise.all([
 				this.notesChart.getChart('hour', 1, null),
 				this.usersChart.getChart('hour', 1, null),
-				this.instancesRepository.count(),
+				this.instancesCountCache.fetch(() => this.instancesRepository.count()),
 			]);
 
 			const notesCount = notesChart.local.total[0] + notesChart.remote.total[0];
