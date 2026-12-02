@@ -253,6 +253,7 @@ async function createTextureFromUrl(imageUrl: string | null) {
 
 	const image = await new Promise<HTMLImageElement>((resolve, reject) => {
 		const img = new Image();
+		img.crossOrigin = 'anonymous';
 		img.onload = () => resolve(img);
 		img.onerror = reject;
 		img.src = getProxiedImageUrl(imageUrl); // CORS対策

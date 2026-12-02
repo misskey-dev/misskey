@@ -17,8 +17,8 @@
 	"devDependencies": {
 		"@types/node": "26.6.6",
 		"frontend": "workspace:*",
-		"playwright": "1.65.0",
+		"playwright": "1.65.1",
 		"tsx": "4.23.15",
-		"vitest": "5.1.0"
+		"vitest": "5.1.1"
 	}
 }
