@@ -1,5 +1,8 @@
 ## 2026.12.0
 
+### Note
+- Redisとの接続ライブラリを ioredis v6 に更新しました。Redisとの接続には従来どおり RESP2 が使用されます。RESP3 を使用する場合は、設定ファイルの `redis` などの項目に `protocol: 3` を指定してください。
+
 ### General
 -
 
