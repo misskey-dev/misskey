@@ -27,6 +27,11 @@ import type { FastifyRequest, FastifyReply } from 'fastify';
 import type { OnApplicationShutdown } from '@nestjs/common';
 import type { IEndpointMeta, IEndpoint } from './endpoints.js';
 
+/** IPの記録済みかどうかを覚えておくユーザー数の上限。超えたら古いものから忘れる */
+const MAX_USER_IP_HISTORIES = 20_000;
+/** 1ユーザーあたりに覚えておくIP数の上限。超えたら古いものから忘れる */
+const MAX_IPS_PER_USER = 32;
+
 const accessDenied = {
 	message: 'Access denied.',
 	code: 'ACCESS_DENIED',
@@ -103,7 +108,7 @@ export class ApiCallService implements OnApplicationShutdown {
 
 		this.userIpHistoriesClearIntervalId = setInterval(() => {
 			this.userIpHistories.clear();
-		}, 1000 * 60 * 60);
+		}, 1000 * 60 * 60).unref();
 	}
 
 	#sendApiError(reply: FastifyReply, err: ApiError): void {
@@ -328,22 +333,31 @@ export class ApiCallService implements OnApplicationShutdown {
 	private logIp(request: FastifyRequest, user: MiLocalUser) {
 		if (!this.meta.enableIpLogging) return;
 		const ip = request.ip;
-		const ips = this.userIpHistories.get(user.id);
-		if (ips == null || !ips.has(ip)) {
-			if (ips == null) {
-				this.userIpHistories.set(user.id, new Set([ip]));
-			} else {
-				ips.add(ip);
-			}
+		let ips = this.userIpHistories.get(user.id);
+		if (ips?.has(ip)) return;
 
-			try {
-				this.userIpsRepository.createQueryBuilder().insert().values({
-					createdAt: new Date(),
-					userId: user.id,
-					ip: ip,
-				}).orIgnore(true).execute();
-			} catch {
+		// 1時間ごとに全て忘れるが、その間もアクティブなユーザー数やIP数に比例して増え続けないよう上限を設ける。
+		// 忘れたIPは次のアクセスで再度INSERTされるが、(userId, ip) のユニーク制約とorIgnoreにより記録内容は変わらない
+		if (ips == null) {
+			if (this.userIpHistories.size >= MAX_USER_IP_HISTORIES) {
+				const oldest = this.userIpHistories.keys().next();
+				if (!oldest.done) this.userIpHistories.delete(oldest.value);
 			}
+			ips = new Set();
+			this.userIpHistories.set(user.id, ips);
+		} else if (ips.size >= MAX_IPS_PER_USER) {
+			const oldest = ips.values().next();
+			if (!oldest.done) ips.delete(oldest.value);
+		}
+		ips.add(ip);
+
+		try {
+			this.userIpsRepository.createQueryBuilder().insert().values({
+				createdAt: new Date(),
+				userId: user.id,
+				ip: ip,
+			}).orIgnore(true).execute();
+		} catch {
 		}
 	}
 
