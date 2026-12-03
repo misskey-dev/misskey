@@ -120,7 +120,12 @@ describe('User', () => {
 			});
 		});
 
-		describe('isCat is federated', () => {
+		describe.each([
+			{ prop: 'isCat', initial: false, update: { isCat: true }, expected: true },
+			{ prop: 'requireSigninToViewContents', initial: undefined, update: { requireSigninToViewContents: true }, expected: true },
+			{ prop: 'makeNotesFollowersOnlyBefore', initial: undefined, update: { makeNotesFollowersOnlyBefore: 1700000000 }, expected: 1700000000 },
+			{ prop: 'makeNotesHiddenBefore', initial: undefined, update: { makeNotesHiddenBefore: 1700000000 }, expected: 1700000000 },
+		] as const)('$prop is federated', ({ prop, initial, update, expected }) => {
 			let alice: LoginUser, bob: LoginUser;
 			let bobInA: Misskey.entities.UserDetailedNotMe, aliceInB: Misskey.entities.UserDetailedNotMe;
 
@@ -136,21 +141,21 @@ describe('User', () => {
 				]);
 			});
 
-			test('Not isCat for default', () => {
-				strictEqual(aliceInB.isCat, false);
+			test('Not set for default', () => {
+				strictEqual(aliceInB[prop], initial);
 			});
 
-			test('Becoming a cat is sent to their followers', async () => {
+			test('Change is sent to their followers', async () => {
 				await bob.client.request('following/create', { userId: aliceInB.id });
 				// Update は「配送時点のフォロワー」にしか配送されないので、
 				// フォローが a.test 側に反映されてから i/update する
 				await waitForFollowRelation(bob, alice, 1);
 
-				await alice.client.request('i/update', { isCat: true });
+				await alice.client.request('i/update', update);
 
 				await vi.waitFor(async () => {
 					const res = await bob.client.request('users/show', { userId: aliceInB.id });
-					strictEqual(res.isCat, true);
+					strictEqual(res[prop], expected);
 				}, WAIT_FOR_FEDERATION);
 			});
 		});
