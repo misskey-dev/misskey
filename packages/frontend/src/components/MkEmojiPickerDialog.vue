@@ -80,7 +80,7 @@ function opening() {
 
 	// 何故かちょっと待たないとフォーカスされない
 	window.setTimeout(() => {
-		picker.value?.focus();
+		if (props.manualShowing !== false) picker.value?.focus();
 	}, 10);
 }
 </script>
