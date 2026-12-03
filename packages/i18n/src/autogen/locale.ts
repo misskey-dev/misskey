@@ -13166,6 +13166,10 @@ export interface Locale extends ILocale {
              */
             "pixelate": string;
             /**
+             * ビネット
+             */
+            "vignette": string;
+            /**
              * 色調補正
              */
             "colorAdjust": string;

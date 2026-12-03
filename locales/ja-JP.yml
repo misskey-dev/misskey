@@ -3526,6 +3526,7 @@ _imageEffector:
     grayscale: "白黒"
     blur: "ぼかし"
     pixelate: "モザイク"
+    vignette: "ビネット"
     colorAdjust: "色調補正"
     colorClamp: "色の圧縮"
     colorClampAdvanced: "色の圧縮(高度)"
