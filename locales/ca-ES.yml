@@ -3415,6 +3415,7 @@ _imageEffector:
     grayscale: "Monocrom "
     blur: "Desenfocament"
     pixelate: "Mosaic"
+    vignette: "Vinyeta"
     colorAdjust: "Correcció de color"
     colorClamp: "Compressió cromàtica "
     colorClampAdvanced: "Compressió de cromàtica avançada "
