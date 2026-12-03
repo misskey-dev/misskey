@@ -22,6 +22,7 @@ import * as fill from '../image-compositor-functions/fill.js';
 import * as blur from '../image-compositor-functions/blur.js';
 import * as pixelate from '../image-compositor-functions/pixelate.js';
 import * as vignette from '../image-compositor-functions/vignette.js';
+import * as bloom from '../image-compositor-functions/bloom.js';
 import type { ImageCompositorFunction } from '@/lib/ImageCompositor.js';
 import type { ImageEffectorUiDefinition } from './ImageEffector.js';
 
@@ -45,6 +46,7 @@ export const FXS = {
 	blur,
 	pixelate,
 	vignette,
+	bloom,
 } as const satisfies Record<string, {
 	readonly fn: ImageCompositorFunction<any>;
 	readonly uiDefinition: ImageEffectorUiDefinition<any>;
