@@ -20,6 +20,7 @@
 - Fix: ページネーションで無限に再読み込みが行われることがある問題を修正  
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1571)
 - Fix: 「デバイスのダークモードと同期する」がオンのときに「D」キーを連打すると確認ダイアログが重なって表示される問題を修正
+- Fix: 埋め込みプレイヤーが正常に動作しないことがある問題を修正
 
 ### Server
 - Enhance: パフォーマンス向上
