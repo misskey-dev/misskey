@@ -114,6 +114,15 @@ export class FanoutTimelineService {
 	}
 
 	@bindThis
+	public getOldestIds(names: FanoutTimelineName[]): Promise<(string | null)[]> {
+		const pipeline = this.redisForTimelines.pipeline();
+		for (const name of names) {
+			pipeline.lindex('list:' + name, -1);
+		}
+		return pipeline.exec().then(res => (res ?? []).map(r => (r[1] as string | null) ?? null));
+	}
+
+	@bindThis
 	public remove(name: FanoutTimelineName, id: string) {
 		return this.redisForTimelines.lrem('list:' + name, 1, id);
 	}
