@@ -28,6 +28,10 @@
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1654)
 
 ### Server
+- Enhance: データベースへの問い合わせを効率化し、サーバーの負荷を軽減
+- Enhance: ユーザー別・サーバー別のチャートのインデックスを改善し、チャートの保存と表示を高速化
+  - アップデート時のマイグレーションで、該当するチャートのテーブルのインデックスを作り直します。チャートのデータが多いサーバーでは時間がかかることがあります
+  - `MISSKEY_MIGRATION_CREATE_INDEX_CONCURRENTLY` 環境変数を `1` にセットしていると、`CREATE INDEX CONCURRENTLY` を使用して作り直します
 - Enhance: パフォーマンス向上
 - Fix: フォロワー限定ノートへのリアクション等の更新が、メンション先・返信先のユーザーにリアルタイムで届かない問題を修正  
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1520)
@@ -36,6 +40,8 @@
 - Fix: 「もうすぐ誕生日のユーザー」の表示が年をまたぐ場合にソートがおかしくなる問題を修正
 - Fix: リレーとして追加したURLとリレーが提示するURLでホスト名の大文字小文字が異なる場合に承認を受け付けられない問題を修正
 - Fix: リモートユーザーの「コンテンツの表示にログインを必須にする」などの設定が連合先で反映されない問題を修正
+- Fix: `stats` API が動作しない問題を修正
+  - `reactionsCount` は常に `0` を返すようになりました
 
 
 ## 2026.11.1
