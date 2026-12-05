@@ -53,6 +53,7 @@ export class ImageCompositor<FNS extends Record<string, ImageCompositorFunction<
 		renderHeight: number;
 		image: ImageData | ImageBitmap | HTMLImageElement | HTMLCanvasElement | null;
 		functions: FNS;
+		preserveDrawingBuffer?: boolean;
 	}) {
 		this.canvas = options.canvas;
 		this.renderWidth = options.renderWidth;
@@ -62,7 +63,7 @@ export class ImageCompositor<FNS extends Record<string, ImageCompositorFunction<
 		this.canvas.height = this.renderHeight;
 
 		const gl = this.canvas.getContext('webgl2', {
-			preserveDrawingBuffer: false,
+			preserveDrawingBuffer: options.preserveDrawingBuffer ?? false,
 			alpha: true,
 			premultipliedAlpha: false,
 		});
@@ -195,8 +196,12 @@ export class ImageCompositor<FNS extends Record<string, ImageCompositorFunction<
 
 		let preTexture = this.baseTexture;
 
-		for (const layer of layers) {
-			const isLast = layer === layers.at(-1);
+		for (const [index, layer] of layers.entries()) {
+			if (index === layers.length - 1) {
+				gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+				this.renderLayer(layer as ImageCompositorLayer, preTexture, true);
+				break;
+			}
 
 			const cachedResultTexture = this.perLayerResultTextures.get(layer.id);
 			const resultTexture = cachedResultTexture ?? createTexture(gl);
@@ -207,19 +212,15 @@ export class ImageCompositor<FNS extends Record<string, ImageCompositorFunction<
 			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, this.renderWidth, this.renderHeight, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
 			gl.bindTexture(gl.TEXTURE_2D, null);
 
-			if (isLast) {
-				gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-			} else {
-				const cachedResultFrameBuffer = this.perLayerResultFrameBuffers.get(layer.id);
-				const resultFrameBuffer = cachedResultFrameBuffer ?? gl.createFramebuffer();
-				if (cachedResultFrameBuffer == null) {
-					this.perLayerResultFrameBuffers.set(layer.id, resultFrameBuffer);
-				}
-				gl.bindFramebuffer(gl.FRAMEBUFFER, resultFrameBuffer);
-				gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, resultTexture, 0);
+			const cachedResultFrameBuffer = this.perLayerResultFrameBuffers.get(layer.id);
+			const resultFrameBuffer = cachedResultFrameBuffer ?? gl.createFramebuffer();
+			if (cachedResultFrameBuffer == null) {
+				this.perLayerResultFrameBuffers.set(layer.id, resultFrameBuffer);
 			}
+			gl.bindFramebuffer(gl.FRAMEBUFFER, resultFrameBuffer);
+			gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, resultTexture, 0);
 
-			this.renderLayer(layer as ImageCompositorLayer, preTexture, isLast);
+			this.renderLayer(layer as ImageCompositorLayer, preTexture);
 
 			preTexture = resultTexture;
 		}
@@ -265,6 +266,21 @@ export class ImageCompositor<FNS extends Record<string, ImageCompositorFunction<
 		return this.registeredTextures.keys();
 	}
 
+	public getMaxTextureSize(): number {
+		return this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE);
+	}
+
+	public getMaxRenderSize() {
+		const gl = this.gl;
+		const maxSize = Math.min(this.getMaxTextureSize(), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+		const viewport = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array;
+		return { width: Math.min(maxSize, viewport[0]), height: Math.min(maxSize, viewport[1]) };
+	}
+
+	public getDrawingBufferSize() {
+		return { width: this.gl.drawingBufferWidth, height: this.gl.drawingBufferHeight };
+	}
+
 	public changeResolution(width: number, height: number) {
 		if (this.renderWidth === width && this.renderHeight === height) return;
 
@@ -274,7 +290,7 @@ export class ImageCompositor<FNS extends Record<string, ImageCompositorFunction<
 			this.canvas.width = this.renderWidth;
 			this.canvas.height = this.renderHeight;
 		}
-		this.gl.viewport(0, 0, this.renderWidth, this.renderHeight);
+		this.gl.viewport(0, 0, this.gl.drawingBufferWidth, this.gl.drawingBufferHeight);
 	}
 
 	/*
