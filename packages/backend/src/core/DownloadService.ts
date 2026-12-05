@@ -112,7 +112,7 @@ export class DownloadService {
 					this.logger.warn({
 						eventName: 'download.content_disposition.parse_failed',
 						message: 'Failed to parse Content-Disposition',
-						error: projectLogError(e, () => ({ message: 'Invalid Content-Disposition' })),
+						error: projectLogError(e, cause => cause === e ? { message: 'Invalid Content-Disposition' } : undefined),
 					});
 				}
 			}

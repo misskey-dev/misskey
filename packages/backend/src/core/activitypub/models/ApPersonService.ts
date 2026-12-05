@@ -38,6 +38,7 @@ import { RoleService } from '@/core/RoleService.js';
 import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
 import type { AccountMoveService } from '@/core/AccountMoveService.js';
 import { checkHttps } from '@/misc/check-https.js';
+import { getHttpHostname } from '@/misc/prelude/url.js';
 import { summarizeServiceError } from '@/logging/log-error-reasons.js';
 import { projectLogError } from '@/logging/project-log-error.js';
 import { getApId, getApType, getOneApHrefNullable, isActor, isCollection, isCollectionOrOrderedCollection, isPropertyValue } from '../type.js';
@@ -318,6 +319,7 @@ export class ApPersonService implements OnModuleInit {
 		if (object.id == null) throw new Error('invalid object.id: ' + object.id);
 
 		const person = this.validateActor(object, uri);
+		const serverAddress = getHttpHostname(uri);
 
 		this.logger.info(`Creating the Person: ${person.id}`);
 
@@ -335,7 +337,7 @@ export class ApPersonService implements OnModuleInit {
 						this.logger.error({
 							message: 'Failed to fetch ActivityPub collection visibility',
 							eventName: 'activitypub.person.collection_visibility.fetch.failed',
-							attributes: { 'collection.kind': kind },
+							attributes: { 'collection.kind': kind, ...(serverAddress ? { 'server.address': serverAddress } : {}) },
 							error: projectLogError(err, summarizeServiceError),
 						});
 					}
@@ -366,6 +368,7 @@ export class ApPersonService implements OnModuleInit {
 				this.logger.error({
 					message: 'Failed to fetch ActivityPub Person emojis',
 					eventName: 'activitypub.person.emojis.fetch.failed',
+					...(serverAddress ? { attributes: { 'server.address': serverAddress } } : {}),
 					error: projectLogError(err, summarizeServiceError),
 				});
 				return [];
@@ -541,7 +544,7 @@ export class ApPersonService implements OnModuleInit {
 						this.logger.error({
 							message: 'Failed to fetch ActivityPub collection visibility',
 							eventName: 'activitypub.person.collection_visibility.fetch.failed',
-							attributes: { 'collection.kind': kind },
+							attributes: { 'collection.kind': kind, 'user.id': exist.id },
 							error: projectLogError(err, summarizeServiceError),
 						});
 						// Do not update the visibiility on transient errors.

@@ -6,6 +6,7 @@
 import { NODATA, FORMERR, SERVFAIL, NOTFOUND, NOTIMP, REFUSED, BADRESP, TIMEOUT } from 'node:dns';
 import { getSystemErrorMap } from 'node:util';
 import { S3ServiceException } from '@aws-sdk/client-s3';
+import { FetchError } from 'node-fetch';
 import pg from 'pg';
 import { QueryFailedError } from 'typeorm';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
@@ -23,6 +24,7 @@ const networkErrorCodes = new Set([
 	'HPE_HEADER_OVERFLOW', 'HPE_CHUNK_EXTENSIONS_OVERFLOW', 'HPE_UNEXPECTED_CONTENT_LENGTH',
 	'HPE_INVALID_HEADER_TOKEN', 'HPE_INVALID_CONSTANT', 'HPE_INVALID_STATUS', 'HPE_INVALID_CHUNK_SIZE',
 ]);
+const fetchErrorTypes = new Set(['system', 'max-size', 'max-redirect', 'no-redirect', 'invalid-redirect', 'unsupported-redirect']);
 
 const storageErrorNames = new Set([
 	'AccessDenied', 'ExpiredToken', 'InvalidAccessKeyId', 'InvalidToken', 'SignatureDoesNotMatch',
@@ -44,6 +46,14 @@ export function summarizeServiceError(error: object): { message: string } | unde
 	if (error instanceof StatusError) {
 		return { message: httpFailureReason(error.statusCode) };
 	}
+	if (error instanceof FetchError) {
+		const code = knownNetworkErrorCode(error.code);
+		const type = error.type;
+		// node-fetch はレスポンスの途中切断に type を付けない。
+		const prematureClose = error.message.startsWith('Premature close of server response while trying to fetch ');
+		const reason = code ?? (fetchErrorTypes.has(type) ? type : undefined) ?? (prematureClose ? 'premature-close' : undefined);
+		return { message: reason ? `Request failed (${reason})` : 'Request failed' };
+	}
 	const driverError = error instanceof QueryFailedError ? error.driverError : error;
 	if (driverError instanceof pg.DatabaseError) {
 		const code = driverError.code;
@@ -57,8 +67,8 @@ export function summarizeServiceError(error: object): { message: string } | unde
 		const id = error.id;
 		if (typeof id === 'string' && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)) return { message: `Error ID (${id})` };
 	}
-	const code = error instanceof Error && 'code' in error ? error.code : undefined;
-	if (typeof code === 'string' && systemErrorCodes.has(code)) {
+	const code = error instanceof Error && 'code' in error ? knownNetworkErrorCode(error.code) : undefined;
+	if (code) {
 		return { message: `System error (${code})` };
 	}
 	return undefined;

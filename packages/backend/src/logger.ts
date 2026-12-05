@@ -78,13 +78,25 @@ export default class Logger {
 		});
 	}
 
+	// 強調表示の互換オーバーロードは、第2引数が空で、第3引数が true になり得る呼び出しに使われます。
+
 	/** 処理を継続できない状況を記録します。 */
 	public error(input: LogEntryInput): void;
-	/** @deprecated 構造化形式の `error({ message, error })` を使用してください。 */
-	public error(error: Error, data?: LegacyData, important?: boolean): void;
+	/**
+	 * @deprecated 構造化形式の `error({ message, error })` を使用してください。外部入力を含み得る例外は `projectLogError` で出力内容を選んでから渡してください。
+	 */
+	public error(error: Error, data?: LegacyData, important?: false): void;
 	/** @deprecated 構造化形式の `error({ message, attributes })` を使用してください。 */
-	public error(message: string, data?: LegacyData, important?: boolean): void;
-	/** @deprecated 構造化形式の `error({ message, error, attributes })` を使用してください。 */
+	public error(message: string, data?: LegacyData, important?: false): void;
+	/**
+	 * @deprecated 構造化形式の `error({ message, error, attributes })` を使用してください。外部入力を含み得る例外は `projectLogError` で出力内容を選んでから渡してください。
+	 */
+	public error(errorOrMessage: string | Error, data?: LegacyData, important?: false): void;
+	/** Pretty 形式で強調表示が必要な場合に使用します。 */
+	public error(errorOrMessage: string | Error, data: null | undefined, important: boolean | undefined): void;
+	/**
+	 * @deprecated 第2引数のデータは Pretty 形式専用です。ログ属性には `error({ message, error, attributes })` を使用してください。外部入力を含み得る例外は `projectLogError` で出力内容を選んでから渡してください。
+	 */
 	public error(errorOrMessage: string | Error, data?: LegacyData, important?: boolean): void;
 	@bindThis
 	public error(x: LogEntryInput | string | Error, data?: LegacyData, important = false): void {
@@ -105,6 +117,10 @@ export default class Logger {
 	/** @deprecated 構造化形式の `warn({ message })` を使用してください。 */
 	public warn(message: string): void;
 	/** @deprecated 構造化形式の `warn({ message, attributes })` を使用してください。 */
+	public warn(message: string, data?: LegacyData, important?: false): void;
+	/** Pretty 形式で強調表示が必要な場合に使用します。 */
+	public warn(message: string, data: null | undefined, important: boolean | undefined): void;
+	/** @deprecated 第2引数のデータは Pretty 形式専用です。ログ属性には `warn({ message, attributes })` を使用してください。 */
 	public warn(message: string, data?: LegacyData, important?: boolean): void;
 	@bindThis
 	public warn(inputOrMessage: LogEntryInput | string, data?: LegacyData, important = false): void {
@@ -116,8 +132,8 @@ export default class Logger {
 	}
 
 	/**
-	 * 処理が成功したことを、従来のDONE表示で記録します。
-	 * @deprecated 構造化形式の `info({ message, attributes })` を使用してください。
+	 * 処理の成功を記録します。Pretty 形式では DONE と表示されます。
+	 * @param data Pretty 形式専用の追加データです。JSON に属性を出す場合は構造化形式の `info({ message, attributes })` を使用してください。
 	 */
 	@bindThis
 	public succ(message: string, data?: Record<string, any> | null, important = false): void {
@@ -129,6 +145,10 @@ export default class Logger {
 	/** @deprecated 構造化形式の `debug({ message })` を使用してください。 */
 	public debug(message: string): void;
 	/** @deprecated 構造化形式の `debug({ message, attributes })` を使用してください。 */
+	public debug(message: string, data?: LegacyData, important?: false): void;
+	/** Pretty 形式で強調表示が必要な場合に使用します。 */
+	public debug(message: string, data: null | undefined, important: boolean | undefined): void;
+	/** @deprecated 第2引数のデータは Pretty 形式専用です。ログ属性には `debug({ message, attributes })` を使用してください。 */
 	public debug(message: string, data?: LegacyData, important?: boolean): void;
 	@bindThis
 	public debug(inputOrMessage: LogEntryInput | string, data?: LegacyData, important = false): void {
@@ -144,6 +164,10 @@ export default class Logger {
 	/** @deprecated 構造化形式の `info({ message })` を使用してください。 */
 	public info(message: string): void;
 	/** @deprecated 構造化形式の `info({ message, attributes })` を使用してください。 */
+	public info(message: string, data?: LegacyData, important?: false): void;
+	/** Pretty 形式で強調表示が必要な場合に使用します。 */
+	public info(message: string, data: null | undefined, important: boolean | undefined): void;
+	/** @deprecated 第2引数のデータは Pretty 形式専用です。ログ属性には `info({ message, attributes })` を使用してください。 */
 	public info(message: string, data?: LegacyData, important?: boolean): void;
 	@bindThis
 	public info(inputOrMessage: LogEntryInput | string, data?: LegacyData, important = false): void {

@@ -245,6 +245,17 @@ describe('QueueProcessorService failure logs', () => {
 		expect(line).not.toContain('fixture-private-');
 	});
 
+	test('uses the same fetch error type for allowlist lookup and log output', () => {
+		let reads = 0;
+		const error = Object.defineProperty(new FetchError('fixture-private-message', 'max-size'), 'type', {
+			get: () => reads++ === 0 ? 'max-size' : 'fixture-private-type',
+		});
+		workers.get(QUEUE.DELIVER)!.onError!(error);
+		const [[line]] = output.mock.calls;
+		expect(JSON.parse(line).error.message).toBe('Request failed (max-size)');
+		expect(line).not.toContain('fixture-private-');
+	});
+
 	test.each([
 		[Error, 'https://'],
 		[UnrecoverableError, 'https://'],

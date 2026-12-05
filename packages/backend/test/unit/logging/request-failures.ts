@@ -67,7 +67,10 @@ it.each(['40P01', '57014'])('correlates a Web 500 log and retains Postgres SQLST
 				type: 'QueryFailedError',
 				message: `Database error (${sqlstate})`,
 				stack: expect.stringMatching(/^QueryFailedError: Database error \([0-9A-Z]{5}\)\n\s+at /),
-				cause: { message: 'Fastify error (FST_ERR_CTP_INVALID_MEDIA_TYPE)', cause: { type: 'FetchError', message: '' } },
+				cause: {
+					message: 'Fastify error (FST_ERR_CTP_INVALID_MEDIA_TYPE)',
+					cause: { type: 'FetchError', message: 'Request failed (ENOTFOUND)' },
+				},
 			},
 		});
 		expect(line).not.toContain('private-note-param');

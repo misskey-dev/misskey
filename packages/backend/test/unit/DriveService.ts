@@ -70,7 +70,7 @@ describe('DriveService URL upload', () => {
 				level: 'warn',
 				eventName: 'download.content_disposition.parse_failed',
 				message: 'Failed to parse Content-Disposition',
-				error: { message: 'Invalid Content-Disposition' },
+				error: { message: 'Invalid Content-Disposition', cause: { type: 'Error', message: '' } },
 			});
 			expect(line).not.toMatch(/synthetic-(secret|parser-input|cause)/);
 		} finally {
@@ -116,7 +116,7 @@ describe('DriveService URL upload', () => {
 					type: 'RequestError',
 					message: 'Download request failed (MISSKEY_BLOCKED_ADDRESS)',
 					stack: expect.stringMatching(/^RequestError: Download request failed \(MISSKEY_BLOCKED_ADDRESS\)\n\s+at /),
-					cause: { message: '' },
+					cause: { message: 'System error (MISSKEY_BLOCKED_ADDRESS)' },
 				},
 			});
 			expect(record.attributes).toStrictEqual({ ...attributes, 'drive.upload.stage': 'download' });
