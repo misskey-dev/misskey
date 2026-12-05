@@ -28,6 +28,7 @@
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1654)
 - Fix: ドロワーメニューの背後のタッチ操作により意図しない動作が発生する問題を修正  
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1691)
+- Fix: ツールチップがウィンドウ外への移動・フォーカス喪失・スクロール時などに閉じないことがある問題を修正
 
 ### Server
 - Enhance: パフォーマンス向上
