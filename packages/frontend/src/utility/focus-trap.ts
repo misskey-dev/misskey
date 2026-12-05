@@ -4,32 +4,28 @@
  */
 import { getHTMLElementOrNull } from '@/utility/get-dom-node-or-null.js';
 
-const focusTrapElements = new Set<HTMLElement>();
+type FocusTrapOptions = {
+	zIndex: number;
+	hasInteractionWithOtherFocusTrappedEls?: boolean;
+};
+
+const focusTrapElements = new Map<HTMLElement, number>();
 const ignoreElements = [
 	'script',
 	'style',
 ];
 
 function containsFocusTrappedElements(el: HTMLElement): boolean {
-	return Array.from(focusTrapElements).some((focusTrapElement) => {
+	return Array.from(focusTrapElements.keys()).some((focusTrapElement) => {
 		return el.contains(focusTrapElement);
 	});
-}
-
-function getZIndex(el: HTMLElement): number {
-	const zIndex = parseInt(window.getComputedStyle(el).zIndex || '0', 10);
-	if (isNaN(zIndex)) {
-		return 0;
-	}
-	return zIndex;
 }
 
 function getHighestZIndexElement(): { el: HTMLElement; zIndex: number; } | null {
 	let highestZIndexElement: HTMLElement | null = null;
 	let highestZIndex = -Infinity;
 
-	focusTrapElements.forEach((el) => {
-		const zIndex = getZIndex(el);
+	focusTrapElements.forEach((zIndex, el) => {
 		if (zIndex > highestZIndex) {
 			highestZIndex = zIndex;
 			highestZIndexElement = el;
@@ -48,9 +44,9 @@ function releaseFocusTrap(el: HTMLElement): void {
 		el.inert = false;
 	}
 
-	const highestZIndexElement = getHighestZIndexElement();
-
 	if (el.parentElement != null && el !== window.document.body) {
+		const highestZIndexElement = getHighestZIndexElement();
+
 		el.parentElement.childNodes.forEach((siblingNode) => {
 			const siblingEl = getHTMLElementOrNull(siblingNode);
 			if (!siblingEl) return;
@@ -78,28 +74,7 @@ function releaseFocusTrap(el: HTMLElement): void {
 	}
 }
 
-export function focusTrap(el: HTMLElement, hasInteractionWithOtherFocusTrappedEls: boolean, parent: true): void;
-export function focusTrap(el: HTMLElement, hasInteractionWithOtherFocusTrappedEls?: boolean, parent?: false): { release: () => void; };
-export function focusTrap(el: HTMLElement, hasInteractionWithOtherFocusTrappedEls = false, parent = false): { release: () => void; } | void {
-	const highestZIndexElement = getHighestZIndexElement();
-
-	const highestZIndex = highestZIndexElement == null ? -Infinity : highestZIndexElement.zIndex;
-	const zIndex = getZIndex(el);
-
-	// If the element has a lower z-index than the highest z-index element, focus trap the highest z-index element instead
-	// Focus trapping for this element will be done in the release function
-	if (!parent && zIndex < highestZIndex) {
-		focusTrapElements.add(el);
-		if (highestZIndexElement) {
-			focusTrap(highestZIndexElement.el, hasInteractionWithOtherFocusTrappedEls);
-		}
-		return {
-			release: () => {
-				releaseFocusTrap(el);
-			},
-		};
-	}
-
+function applyFocusTrap(el: HTMLElement, hasInteractionWithOtherFocusTrappedEls: boolean): void {
 	if (el.inert === true) {
 		el.inert = false;
 	}
@@ -119,16 +94,25 @@ export function focusTrap(el: HTMLElement, hasInteractionWithOtherFocusTrappedEl
 				siblingEl.inert = true;
 			}
 		});
-		focusTrap(el.parentElement, hasInteractionWithOtherFocusTrappedEls, true);
+		applyFocusTrap(el.parentElement, hasInteractionWithOtherFocusTrappedEls);
+	}
+}
+
+export function focusTrap(el: HTMLElement, { zIndex, hasInteractionWithOtherFocusTrappedEls = false }: FocusTrapOptions): { release: () => void; } {
+	const highestZIndexElement = getHighestZIndexElement();
+
+	if (highestZIndexElement != null && zIndex < highestZIndexElement.zIndex) {
+		// Keep the lower layer registered so it can become active when the higher layer is released.
+		focusTrapElements.set(el, zIndex);
+		applyFocusTrap(highestZIndexElement.el, hasInteractionWithOtherFocusTrappedEls);
+	} else {
+		applyFocusTrap(el, hasInteractionWithOtherFocusTrappedEls);
+		focusTrapElements.set(el, zIndex);
 	}
 
-	if (!parent) {
-		focusTrapElements.add(el);
-
-		return {
-			release: () => {
-				releaseFocusTrap(el);
-			},
-		};
-	}
+	return {
+		release: () => {
+			releaseFocusTrap(el);
+		},
+	};
 }

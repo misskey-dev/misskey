@@ -271,7 +271,10 @@ async function fetchMoreFiles() {
 const filesTimeline = makeDateGroupedTimelineComputedRef(filesPaginator.items, 'month');
 const shouldBeGroupedByDate = computed(() => ['+createdAt', '-createdAt'].includes(sortModeSelect.value));
 
-watch(folder, () => emit('cd', folder.value));
+watch(folder, () => {
+	if (isEditMode.value) selectedFiles.value = [];
+	emit('cd', folder.value);
+});
 watch(sortModeSelect, () => {
 	initialize();
 });
@@ -739,11 +742,21 @@ useGlobalEvent('driveFilesUpdated', (files) => {
 			}
 		}
 	}
+
+	const isMoved = (selected: Misskey.entities.DriveFile) => files.some(f => f.id === selected.id && f.folderId !== selected.folderId);
+	if (selectedFiles.value.some(isMoved)) {
+		selectedFiles.value = selectedFiles.value.filter(x => !isMoved(x));
+	}
 });
 
 useGlobalEvent('driveFilesDeleted', (files) => {
 	for (const f of files) {
 		filesPaginator.removeItem(f.id);
+	}
+
+	const deletedFileIds = new Set(files.map(f => f.id));
+	if (selectedFiles.value.some(f => deletedFileIds.has(f.id))) {
+		selectedFiles.value = selectedFiles.value.filter(f => !deletedFileIds.has(f.id));
 	}
 });
 
