@@ -3,8 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { EventEmitter } from 'node:events';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { UnrecoverableError, type Job } from 'bullmq';
+import { ReplyError } from 'ioredis';
 import { FetchError } from 'node-fetch';
 import { S3ServiceException } from '@aws-sdk/client-s3';
 import { mockDeep } from 'vitest-mock-extended';
@@ -29,23 +31,21 @@ import { SystemWebhookDeliverProcessorService } from '@/queue/processors/SystemW
 const workers = vi.hoisted(() => new Map<string, {
 	process: (job: Job) => Promise<unknown>;
 	onError?: (error: Error) => void;
+	notifyLockRenewalFailed: (jobIds: string[]) => void;
 }>());
 
 vi.mock('bullmq', async importOriginal => {
 	const actual = await importOriginal<typeof import('bullmq')>();
 	return {
 		...actual,
-		Worker: class {
+		Worker: class extends EventEmitter {
 			constructor(queue: string, process: (job: Job) => Promise<unknown>) {
-				workers.set(queue, { process });
-				this.queue = queue;
-			}
-
-			private readonly queue: string;
-
-			public on(event: string, listener: (error: Error) => void) {
-				if (event === 'error') workers.get(this.queue)!.onError = listener;
-				return this;
+				super();
+				workers.set(queue, {
+					process,
+					onError: error => { this.emit('error', error); },
+					notifyLockRenewalFailed: jobIds => { this.emit('lockRenewalFailed', jobIds); },
+				});
 			}
 		},
 	};
@@ -112,6 +112,7 @@ describe('QueueProcessorService failure logs', () => {
 	test('includes job metadata and stack without including the delivery URL or job payload', async () => {
 		const error = new Error('Delivery failed');
 		const job = createDeliveryJob();
+		vi.spyOn(Date, 'now').mockReturnValue(job.timestamp + 120_000);
 		process.mockRejectedValue(error);
 
 		await expect(workers.get(QUEUE.DELIVER)!.process(job)).rejects.toBe(error);
@@ -124,7 +125,14 @@ describe('QueueProcessorService failure logs', () => {
 			eventName: 'queue.job.failed',
 			error: { type: 'Error', message: '', stack: expect.stringMatching(/^Error\n\s+at /) },
 		});
-		expect(record.attributes).toEqual({ 'job.id': 'job-1', 'job.name': 'deliver', 'job.attempt': 3, 'job.maxAttempts': 5, 'server.address': 'example.invalid' });
+		expect(record.attributes).toEqual({
+			'job.id': 'job-1',
+			'job.name': 'deliver',
+			'job.attempt': 3,
+			'job.maxAttempts': 5,
+			'job.ageMs': 120_000,
+			'server.address': 'example.invalid',
+		});
 		expect(line).not.toContain('private-delivery-path');
 		expect(line).not.toContain('private-delivery-query');
 		expect(line).not.toContain('test-job-payload');
@@ -232,6 +240,21 @@ describe('QueueProcessorService failure logs', () => {
 		const [[line]] = output.mock.calls;
 		expect(JSON.parse(line).error.message).toBe(`Request failed (${reason})`);
 		expect(line).not.toMatch(/fixture-private-address|HPE_PRIVATE_FIXTURE/);
+	});
+
+	test.each([
+		[new ReplyError('READONLY fixture-private-reply'), 'Redis request failed (READONLY)'],
+		[new ReplyError('NOAUTH fixture-private-reply'), 'Redis request failed (NOAUTH)'],
+		[new ReplyError('WRONGPASS fixture-private-reply'), 'Redis request failed (WRONGPASS)'],
+		[new ReplyError('OOM fixture-private-reply'), 'Redis request failed (OOM)'],
+		[new ReplyError('MISCONF fixture-private-reply'), 'Redis request failed (MISCONF)'],
+		[new ReplyError('NOAUTH_PRIVATE fixture-private-reply'), ''],
+		[new Error('READONLY fixture-private-reply'), ''],
+	])('retains only known Redis reply codes for %s', (error, message) => {
+		workers.get(QUEUE.DELIVER)!.onError!(error);
+		const [[line]] = output.mock.calls;
+		expect(JSON.parse(line).error.message).toBe(message);
+		expect(line).not.toMatch(/fixture-private-reply|NOAUTH_PRIVATE/);
 	});
 
 	test('uses the same system code for allowlist lookup and log output', () => {
@@ -434,6 +457,28 @@ describe('QueueProcessorService failure logs', () => {
 		expect(line).not.toContain('fixture-private-stack-text');
 	});
 
+	test('retains private method stack frames when a delivery fails', async () => {
+		class SigningFixture {
+			public createSignedPost(): never {
+				return this.#signToRequest();
+			}
+
+			#signToRequest(): never {
+				throw new Error('fixture-private-signing-error');
+			}
+		}
+		const signer = new SigningFixture();
+		process.mockImplementation(async () => signer.createSignedPost());
+
+		await expect(workers.get(QUEUE.DELIVER)!.process(createDeliveryJob())).rejects.toThrow('fixture-private-signing-error');
+
+		const [[line]] = output.mock.calls;
+		const { stack } = JSON.parse(line).error;
+		expect(stack).toMatch(/\n {4}at (?:SigningFixture\.)?#signToRequest \(/);
+		expect(stack).toContain('SigningFixture.createSignedPost');
+		expect(line).not.toContain('fixture-private-signing-error');
+	});
+
 	test('retains real frames after a Node.js error-code header with a multiline message', () => {
 		const encoding = 'fixture-private-encoding\n    at fake (/fixture-private-frame.js:1:1)' as BufferEncoding;
 		const prepareStackTrace = Error.prepareStackTrace;
@@ -532,7 +577,14 @@ describe('QueueProcessorService failure logs', () => {
 
 		expect(output).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Queue job failed'), {
 			eventName: 'queue.job.failed',
-			attributes: { 'job.id': 'job-1', 'job.name': 'deliver', 'job.attempt': 3, 'job.maxAttempts': 5, 'server.address': 'example.invalid' },
+			attributes: {
+				'job.id': 'job-1',
+				'job.name': 'deliver',
+				'job.attempt': 3,
+				'job.maxAttempts': 5,
+				'job.ageMs': expect.any(Number),
+				'server.address': 'example.invalid',
+			},
 			error: { type: 'Error', message: '', stack: expect.stringMatching(/^Error\n\s+at /) },
 		});
 	});
@@ -548,6 +600,25 @@ describe('QueueProcessorService failure logs', () => {
 			error: { type: 'Error', message: '', stack: expect.stringMatching(/^Error\n\s+at /) },
 		});
 		expect(record).not.toHaveProperty('attributes');
+	});
+
+	test('logs each failed lock renewal once and retains other worker errors', async () => {
+		const worker = workers.get(QUEUE.DELIVER)!;
+		worker.notifyLockRenewalFailed(['job-431', 'job-432']);
+		worker.onError!(new Error('could not renew lock for job job-431'));
+		worker.onError!(new Error('could not renew lock for job job-432'));
+		worker.notifyLockRenewalFailed(['job-433']);
+		worker.onError!(new Error('Worker failed for another reason'));
+		await Promise.resolve();
+		worker.onError!(new Error('could not renew lock for job job-433'));
+
+		expect(output.mock.calls.map(([line]) => JSON.parse(line))).toMatchObject([
+			{ loggerName: 'queue.deliver', eventName: 'queue.worker.lock_renewal_failed', attributes: { 'job.id': 'job-431' } },
+			{ loggerName: 'queue.deliver', eventName: 'queue.worker.lock_renewal_failed', attributes: { 'job.id': 'job-432' } },
+			{ loggerName: 'queue.deliver', eventName: 'queue.worker.lock_renewal_failed', attributes: { 'job.id': 'job-433' } },
+			{ loggerName: 'queue.deliver', eventName: 'queue.worker.error' },
+			{ loggerName: 'queue.deliver', eventName: 'queue.worker.error' },
+		]);
 	});
 
 	test.each([

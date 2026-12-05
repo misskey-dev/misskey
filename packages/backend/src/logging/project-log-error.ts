@@ -4,7 +4,8 @@
  */
 
 type ErrorSummary = { message?: string; type?: string; compact?: boolean };
-const stackFrame = /^ {4}at (?:async )?(?:[\p{ID_Continue}.$<>\[\] ]+ \()?(?:(?:file:\/\/\/|\/|[A-Za-z]:\\|node:)[^()\r\n?#]+:\d+:\d+|<anonymous>|index \d+)\)?$/u;
+// 丸括弧を含むパスへの対応は、フレームの位置情報を囲む括弧とパス中の括弧を確実に区別できるまで保留します。
+const stackFrame = /^ {4}at (?:async )?(?:[\p{ID_Continue}.$#<>\[\] ]+ \()?(?:(?:file:\/\/\/|\/|[A-Za-z]:\\|node:)[^()\r\n?#]+:\d+:\d+|<anonymous>|index \d+)\)?$/u;
 
 function readField(value: object, key: string): unknown {
 	try {

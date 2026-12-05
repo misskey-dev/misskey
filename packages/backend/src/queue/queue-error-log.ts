@@ -4,6 +4,7 @@
  */
 
 import { UnrecoverableError } from 'bullmq';
+import { ReplyError } from 'ioredis';
 import { isCredentialUrlError } from '@/core/HttpRequestService.js';
 import { httpFailureReason, summarizeServiceError } from '@/logging/log-error-reasons.js';
 import { projectLogError } from '@/logging/project-log-error.js';
@@ -37,6 +38,10 @@ export function queueLogError(value: unknown): unknown {
 		if (reason) return { message: reason };
 		if (error instanceof TypeError && isCredentialUrlError(error)) {
 			return { message: 'Request URL contains embedded credentials' };
+		}
+		if (error instanceof Error && error instanceof ReplyError) {
+			const code = /^(READONLY|NOAUTH|WRONGPASS|OOM|MISCONF)(?: |$)/.exec(error.message)?.[1];
+			if (code) return { message: `Redis request failed (${code})` };
 		}
 		return summarizeServiceError(error);
 	});

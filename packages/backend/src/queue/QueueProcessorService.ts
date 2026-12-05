@@ -147,18 +147,36 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					'job.name': name,
 					'job.attempt': job.attemptsMade + 1,
 					'job.maxAttempts': Math.max(job.opts.attempts ?? 0, 1),
+					'job.ageMs': Date.now() - job.timestamp,
 					...(serverAddress ? { 'server.address': serverAddress } : {}),
 				},
 				error: queueLogError(error),
 			});
 		}
 
-		function logWorkerError(logger: Logger, error?: Error): void {
-			logger.error({
-				eventName: 'queue.worker.error',
-				message: 'Queue worker error',
-				error: queueLogError(error),
-			});
+		function registerWorkerErrorLogging(worker: Bull.Worker, logger: Logger): Bull.Worker {
+			const pendingLockErrors = new Set<string>();
+			return worker
+				.on('lockRenewalFailed', jobIds => {
+					// BullMQ はこのイベントの直後に、同じ失敗を error でも同期的に通知します。
+					queueMicrotask(() => pendingLockErrors.clear());
+					for (const jobId of jobIds) {
+						pendingLockErrors.add(`could not renew lock for job ${jobId}`);
+						logger.error({
+							eventName: 'queue.worker.lock_renewal_failed',
+							message: 'Queue job lock renewal failed',
+							attributes: { 'job.id': jobId },
+						});
+					}
+				})
+				.on('error', error => {
+					if (error?.constructor === Error && pendingLockErrors.delete(error.message)) return;
+					logger.error({
+						eventName: 'queue.worker.error',
+						message: 'Queue worker error',
+						error: queueLogError(error),
+					});
+				});
 		}
 
 		// 以下の各 Worker はジョブの実処理全体を worker span で囲む。
@@ -199,10 +217,9 @@ export class QueueProcessorService implements OnApplicationShutdown {
 				autorun: false,
 			});
 
-			this.systemQueueWorker
+			registerWorkerErrorLogging(this.systemQueueWorker, logger)
 				.on('active', (job) => logger.debug(`active id=${job.id}`))
 				.on('completed', (job, result) => logger.debug(`completed(${result}) id=${job.id}`))
-				.on('error', err => logWorkerError(logger, err))
 				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
 		}
 		//#endregion
@@ -253,10 +270,9 @@ export class QueueProcessorService implements OnApplicationShutdown {
 				autorun: false,
 			});
 
-			this.dbQueueWorker
+			registerWorkerErrorLogging(this.dbQueueWorker, logger)
 				.on('active', (job) => logger.debug(`active id=${job.id}`))
 				.on('completed', (job, result) => logger.debug(`completed(${result}) id=${job.id}`))
-				.on('error', err => logWorkerError(logger, err))
 				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
 		}
 		//#endregion
@@ -292,10 +308,9 @@ export class QueueProcessorService implements OnApplicationShutdown {
 				},
 			});
 
-			this.deliverQueueWorker
+			registerWorkerErrorLogging(this.deliverQueueWorker, logger)
 				.on('active', (job) => logger.debug(`active ${getJobInfo(job, true)} to=${job.data.to}`))
 				.on('completed', (job, result) => logger.debug(`completed(${result}) ${getJobInfo(job, true)} to=${job.data.to}`))
-				.on('error', err => logWorkerError(logger, err))
 				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
 		}
 		//#endregion
@@ -332,10 +347,9 @@ export class QueueProcessorService implements OnApplicationShutdown {
 				},
 			});
 
-			this.inboxQueueWorker
+			registerWorkerErrorLogging(this.inboxQueueWorker, logger)
 				.on('active', (job) => logger.debug(`active ${getJobInfo(job, true)}`))
 				.on('completed', (job, result) => logger.debug(`completed(${result}) ${getJobInfo(job, true)}`))
-				.on('error', err => logWorkerError(logger, err))
 				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
 		}
 		//#endregion
@@ -370,10 +384,9 @@ export class QueueProcessorService implements OnApplicationShutdown {
 				},
 			});
 
-			this.userWebhookDeliverQueueWorker
+			registerWorkerErrorLogging(this.userWebhookDeliverQueueWorker, logger)
 				.on('active', (job) => logger.debug(`active ${getJobInfo(job, true)} to=${job.data.to}`))
 				.on('completed', (job, result) => logger.debug(`completed(${result}) ${getJobInfo(job, true)} to=${job.data.to}`))
-				.on('error', err => logWorkerError(logger, err))
 				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
 		}
 		//#endregion
@@ -408,10 +421,9 @@ export class QueueProcessorService implements OnApplicationShutdown {
 				},
 			});
 
-			this.systemWebhookDeliverQueueWorker
+			registerWorkerErrorLogging(this.systemWebhookDeliverQueueWorker, logger)
 				.on('active', (job) => logger.debug(`active ${getJobInfo(job, true)} to=${job.data.to}`))
 				.on('completed', (job, result) => logger.debug(`completed(${result}) ${getJobInfo(job, true)} to=${job.data.to}`))
-				.on('error', err => logWorkerError(logger, err))
 				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
 		}
 		//#endregion
@@ -452,10 +464,9 @@ export class QueueProcessorService implements OnApplicationShutdown {
 				},
 			});
 
-			this.relationshipQueueWorker
+			registerWorkerErrorLogging(this.relationshipQueueWorker, logger)
 				.on('active', (job) => logger.debug(`active id=${job.id}`))
 				.on('completed', (job, result) => logger.debug(`completed(${result}) id=${job.id}`))
-				.on('error', err => logWorkerError(logger, err))
 				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
 		}
 		//#endregion
@@ -490,10 +501,9 @@ export class QueueProcessorService implements OnApplicationShutdown {
 				concurrency: 16,
 			});
 
-			this.objectStorageQueueWorker
+			registerWorkerErrorLogging(this.objectStorageQueueWorker, logger)
 				.on('active', (job) => logger.debug(`active id=${job.id}`))
 				.on('completed', (job, result) => logger.debug(`completed(${result}) id=${job.id}`))
-				.on('error', err => logWorkerError(logger, err))
 				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
 		}
 		//#endregion
