@@ -40,6 +40,7 @@ export type Keys = (
 	`aiscript:${string}` |
 	'lastEmojisFetchedAt' | // DEPRECATED, stored in indexeddb (13.9.0~)
 	'emojis' | // DEPRECATED, stored in indexeddb (13.9.0~);
+	'emojisCacheInvalidated' |
 	`channelLastReadedAt:${string}` |
 	`idbfallback::${string}`
 );

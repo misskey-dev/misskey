@@ -46,9 +46,11 @@ export function removeCustomEmojis(emojis: Misskey.entities.EmojiSimple[]) {
 
 export async function fetchCustomEmojis(force = false, signal?: AbortSignal) {
 	const now = Date.now();
+	// キャッシュクリアが失敗・未完了のままリロードされた場合は、取得時刻にかかわらずキャッシュを経由せず再取得する
+	const invalidated = miLocalStorage.getItem('emojisCacheInvalidated') != null;
 
 	let res;
-	if (force) {
+	if (force || invalidated) {
 		res = await misskeyApi('emojis', {}, undefined, signal);
 	} else {
 		const lastFetchedAt = await get('lastEmojisFetchedAt');
@@ -57,11 +59,17 @@ export async function fetchCustomEmojis(force = false, signal?: AbortSignal) {
 	}
 
 	customEmojis.value = res.emojis;
-	set('emojis', res.emojis);
-	set('lastEmojisFetchedAt', now);
+	await Promise.all([
+		set('emojis', res.emojis),
+		set('lastEmojisFetchedAt', now),
+	]);
+	miLocalStorage.removeItem('emojisCacheInvalidated');
 }
 
 export async function clearCustomEmojisCache() {
+	// 削除が失敗・未了のままリロードされても次回起動時に再取得されるよう、削除より先に同期的に無効化しておく
+	miLocalStorage.setItem('emojisCacheInvalidated', 'true');
+
 	// legacy
 	miLocalStorage.removeItem('emojis');
 	miLocalStorage.removeItem('lastEmojisFetchedAt');

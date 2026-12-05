@@ -29,7 +29,7 @@ export async function clearCache() {
 	clearAppliedThemeCache();
 
 	const refetchCustomEmojis = async () => {
-		// 再取得に失敗してもリロード後の起動時に取得し直されるよう、再取得前に削除はやっておく
+		// 削除や再取得が失敗・未完了でも、clearCustomEmojisCache() が立てる無効化フラグによりリロード後の起動時に取得し直される
 		await clearCustomEmojisCache();
 		await fetchCustomEmojis(true, controller.signal);
 	};
