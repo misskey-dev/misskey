@@ -10,7 +10,10 @@ import ms from 'ms';
 import sharp from 'sharp';
 import { In, IsNull } from 'typeorm';
 import fastifyStatic from '@fastify/static';
+import { errorCodes as fastifyErrorCodes } from 'fastify';
 import vary from 'vary';
+import { summarizeServiceError } from '@/logging/log-error-reasons.js';
+import { projectLogError } from '@/logging/project-log-error.js';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
 import * as Acct from '@/misc/acct.js';
@@ -64,6 +67,15 @@ import { FlushPage } from './views/flush.js';
 import { ErrorPage } from './views/error.js';
 
 import type { FastifyError, FastifyInstance, FastifyPluginOptions, FastifyReply } from 'fastify';
+
+function summarizeWebError(error: object): { message: string } | undefined {
+	const code = 'code' in error ? error.code : undefined;
+	if (typeof code === 'string' && Object.hasOwn(fastifyErrorCodes, code)) {
+		const ErrorType = fastifyErrorCodes[code as keyof typeof fastifyErrorCodes];
+		if (error instanceof ErrorType) return { message: `Fastify error (${code})` };
+	}
+	return summarizeServiceError(error);
+}
 
 @Injectable()
 export class ClientServerService {
@@ -955,13 +967,15 @@ export class ClientServerService {
 
 		fastify.setErrorHandler<FastifyError>(async (error, request, reply) => {
 			const errId = randomUUID();
-			this.clientLoggerService.logger.error(`Internal error occurred in ${request.routeOptions.url}: ${error.message}`, {
-				path: request.routeOptions.url,
-				params: request.params,
-				query: request.query,
-				code: error.name,
-				stack: error.stack,
-				id: errId,
+			const route = request.routeOptions.url;
+			this.clientLoggerService.logger.error({
+				message: 'Internal error while handling a Web request',
+				eventName: 'web.request.failed',
+				error: projectLogError(error, summarizeWebError),
+				attributes: {
+					...(route != null ? { 'http.route': route } : {}),
+					'error.id': errId,
+				},
 			});
 			reply.code(500);
 			reply.header('Cache-Control', 'max-age=10, must-revalidate');

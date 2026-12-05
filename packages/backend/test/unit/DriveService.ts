@@ -5,7 +5,9 @@
 
 process.env.NODE_ENV = 'test';
 
-import { afterAll, beforeAll, beforeEach, describe, test, expect } from 'vitest';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import { afterAll, beforeAll, beforeEach, describe, test, expect, vi } from 'vitest';
 import { Test } from '@nestjs/testing';
 import {
 	DeleteObjectCommand,
@@ -15,10 +17,109 @@ import {
 	S3Client,
 } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
+import { Options, RequestError } from 'got';
+import type { AddressInfo } from 'node:net';
+import type { TestingModule } from '@nestjs/testing';
+import type { Config } from '@/config.js';
 import { GlobalModule } from '@/GlobalModule.js';
 import { DriveService } from '@/core/DriveService.js';
+import { DownloadService } from '@/core/DownloadService.js';
+import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { LoggerService } from '@/core/LoggerService.js';
 import { CoreModule } from '@/core/CoreModule.js';
-import type { TestingModule } from '@nestjs/testing';
+import { JsonConsoleBackend } from '@/logging/JsonConsoleBackend.js';
+import { LogManager } from '@/logging/LogManager.js';
+import { logManager } from '@/logging/logging-runtime.js';
+import Logger from '@/logger.js';
+
+describe('DriveService URL upload', () => {
+	test.each([
+		['https://user:password@example.com/synthetic-path?signature=synthetic-signature#synthetic-fragment', { 'server.address': 'example.com' }],
+		['synthetic-invalid-url', undefined],
+		['mailto:synthetic-no-host@example.com', undefined],
+		['fixture://synthetic-no-host%20text/path', undefined],
+	])('logs an upload failure safely for %s', async (url, attributes) => {
+		const cause = Object.assign(
+			new Error('Invalid response for synthetic-raw-input\nhttps://user:password@example.com/synthetic-path?signature=synthetic-signature'),
+			{ code: 'MISSKEY_BLOCKED_ADDRESS' },
+		);
+		const error = new RequestError(cause.message, cause, new Options());
+		const output = vi.fn<(line: string) => void>();
+		const manager = new LogManager(new JsonConsoleBackend({ output }), { isQuiet: () => false });
+		const writeLog = vi.spyOn(logManager, 'write').mockImplementation(input => manager.write(input));
+		const driveService: DriveService = Object.assign(Object.create(DriveService.prototype), {
+			downloadService: { downloadUrl: vi.fn().mockRejectedValue(error) },
+			downloaderLogger: new Logger('drive').createSubLogger('downloader'),
+		});
+
+		try {
+			await expect(driveService.uploadFromUrl({ url, user: null })).rejects.toBe(error);
+
+			expect(output).toHaveBeenCalledOnce();
+			const [[line]] = output.mock.calls;
+			const record = JSON.parse(line);
+			expect(record).toMatchObject({
+				eventName: 'drive.upload_from_url.failed',
+				error: {
+					type: 'RequestError',
+					message: 'Download request failed (MISSKEY_BLOCKED_ADDRESS)',
+					stack: expect.stringMatching(/^RequestError: Download request failed \(MISSKEY_BLOCKED_ADDRESS\)\n\s+at /),
+					cause: { message: '' },
+				},
+			});
+			expect(record.attributes).toStrictEqual({ ...attributes, 'drive.upload.stage': 'download' });
+			expect(line).not.toMatch(/synthetic-(?:path|signature|fragment|invalid-url|no-host|raw-input)|password/);
+		} finally {
+			writeLog.mockRestore();
+		}
+	});
+
+	test.each([
+		['content-length', 'Max file size exceeded'],
+		['chunked', 'Max file size exceeded'],
+		['blocked', 'Download request failed (MISSKEY_BLOCKED_ADDRESS)'],
+	])('records the failure reason for a %s download', async (scenario, message) => {
+		const config = { maxFileSize: 8, userAgent: 'Misskey test' } as Config;
+		const http = new HttpRequestService(config);
+		const downloadService = new DownloadService(config, http, new LoggerService());
+		const driveService: DriveService = Object.assign(Object.create(DriveService.prototype), {
+			downloadService,
+			downloaderLogger: new Logger('drive').createSubLogger('downloader'),
+		});
+		const output = vi.fn<(line: string) => void>();
+		const manager = new LogManager(new JsonConsoleBackend({ output }), { isQuiet: () => false });
+		manager.configure({ level: 'error' });
+		const writeLog = vi.spyOn(logManager, 'write').mockImplementation(input => manager.write(input));
+		const server = createServer((_request, response) => {
+			if (scenario === 'content-length') response.setHeader('Content-Length', '16');
+			response.write(Buffer.alloc(16));
+			response.end();
+		});
+		server.listen(0, '127.0.0.1');
+		await once(server, 'listening');
+		const { port } = server.address() as AddressInfo;
+		try {
+			if (scenario === 'blocked') vi.stubEnv('NODE_ENV', 'production');
+			await expect(driveService.uploadFromUrl({ url: `http://127.0.0.1:${port}/private-file-path`, user: null })).rejects.toThrow();
+			expect(output).toHaveBeenCalledOnce();
+			const [[line]] = output.mock.calls;
+			expect(JSON.parse(line)).toMatchObject({
+				eventName: 'drive.upload_from_url.failed',
+				error: { message },
+				attributes: { 'drive.upload.stage': 'download', 'server.address': '127.0.0.1' },
+			});
+			expect(line).not.toContain('private-file-path');
+		} finally {
+			vi.unstubAllEnvs();
+			writeLog.mockRestore();
+			http.httpAgent.destroy();
+			const stopped = once(server, 'close');
+			server.close();
+			server.closeAllConnections();
+			await stopped;
+		}
+	});
+});
 
 describe('DriveService', () => {
 	let app: TestingModule;

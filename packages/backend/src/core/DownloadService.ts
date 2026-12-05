@@ -19,6 +19,12 @@ import type Logger from '@/logger.js';
 
 import { bindThis } from '@/decorators.js';
 
+const sizeLimitErrors = new WeakSet<Error>();
+
+export function isDownloadSizeLimitError(error: Error): boolean {
+	return sizeLimitErrors.has(error);
+}
+
 @Injectable()
 export class DownloadService {
 	private logger: Logger;
@@ -45,6 +51,7 @@ export class DownloadService {
 
 		const urlObj = new URL(url);
 		let filename = urlObj.pathname.split('/').pop() ?? 'untitled';
+		let exceededSizeLimit = false;
 
 		const req = got.stream(url, {
 			headers: {
@@ -88,6 +95,7 @@ export class DownloadService {
 				const size = Number(contentLength);
 				if (size > maxSize) {
 					this.logger.warn(`maxSize exceeded (${size} > ${maxSize}) on response`);
+					exceededSizeLimit = true;
 					req.destroy();
 				}
 			}
@@ -106,6 +114,7 @@ export class DownloadService {
 		}).on('downloadProgress', (progress: Got.Progress) => {
 			if (progress.transferred > maxSize) {
 				this.logger.warn(`maxSize exceeded (${progress.transferred} > ${maxSize}) on downloadProgress`);
+				exceededSizeLimit = true;
 				req.destroy();
 			}
 		});
@@ -113,11 +122,11 @@ export class DownloadService {
 		try {
 			await stream.pipeline(req, fs.createWriteStream(path));
 		} catch (e) {
-			if (e instanceof Got.HTTPError) {
-				throw new StatusError(`${e.response.statusCode} ${e.response.statusMessage}`, e.response.statusCode, e.response.statusMessage);
-			} else {
-				throw e;
-			}
+			const error = e instanceof Got.HTTPError
+				? new StatusError(`${e.response.statusCode} ${e.response.statusMessage}`, e.response.statusCode, e.response.statusMessage)
+				: e;
+			if (exceededSizeLimit && error instanceof Error) sizeLimitErrors.add(error);
+			throw error;
 		}
 
 		this.logger.succ(`Download finished: ${chalk.cyan(url)}`);
