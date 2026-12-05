@@ -26,6 +26,8 @@
 - Fix: 「デバイスのダークモードと同期する」がオンのときに「D」キーを連打すると確認ダイアログが重なって表示される問題を修正
 - Fix: 埋め込みプレイヤーが正常に動作しないことがある問題を修正  
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1654)
+- Fix: ドロワーメニューの背後のタッチ操作により意図しない動作が発生する問題を修正  
+  (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1691)
 
 ### Server
 - Enhance: パフォーマンス向上
