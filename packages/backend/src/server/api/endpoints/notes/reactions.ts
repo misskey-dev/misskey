@@ -13,6 +13,7 @@ import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { DI } from '@/di-symbols.js';
 import { QueryService } from '@/core/QueryService.js';
 import { GetterService } from '@/server/api/GetterService.js';
+import { canonicalizeUnicodeEmoji, getLegacyUnicodeEmojiAliases } from '@/misc/normalize-unicode-emoji.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -83,8 +84,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				// ローカルリアクションはホスト名が . とされているが
 				// DB 上ではそうではないので、必要に応じて変換
 				const suffix = '@.:';
-				const type = ps.type.endsWith(suffix) ? ps.type.slice(0, ps.type.length - suffix.length) + ':' : ps.type;
-				query.andWhere('reaction.reaction = :type', { type });
+				const type = canonicalizeUnicodeEmoji(ps.type.endsWith(suffix) ? ps.type.slice(0, ps.type.length - suffix.length) + ':' : ps.type);
+				// 過去の別名で保存されたリアクションも含める
+				query.andWhere('reaction.reaction IN (:...types)', { types: [type, ...getLegacyUnicodeEmojiAliases(type)] });
 			}
 
 			const reactions = await query.limit(ps.limit).getMany();
