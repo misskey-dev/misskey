@@ -72,9 +72,7 @@ export const tooltipDirective = {
 		}, options);
 
 		const passiveOptions = { ...options, passive: true };
-		el.addEventListener(start, () => {
-			if (state.text != null) trigger.start(touch);
-		}, passiveOptions);
+		el.addEventListener(start, () => trigger.start(touch), passiveOptions);
 		el.addEventListener(end, trigger.leave, passiveOptions);
 		if (touch) el.addEventListener('touchcancel', trigger.dismiss, passiveOptions);
 		el.addEventListener('click', trigger.dismiss, passiveOptions);
