@@ -38,6 +38,8 @@ import { RoleService } from '@/core/RoleService.js';
 import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
 import type { AccountMoveService } from '@/core/AccountMoveService.js';
 import { checkHttps } from '@/misc/check-https.js';
+import { summarizeServiceError } from '@/logging/log-error-reasons.js';
+import { projectLogError } from '@/logging/project-log-error.js';
 import { getApId, getApType, getOneApHrefNullable, isActor, isCollection, isCollectionOrOrderedCollection, isPropertyValue } from '../type.js';
 import { extractApHashtags } from './tag.js';
 import type { OnModuleInit } from '@nestjs/common';
@@ -326,14 +328,16 @@ export class ApPersonService implements OnModuleInit {
 		const isBot = getApType(object) === 'Service' || getApType(object) === 'Application';
 
 		const [followingVisibility, followersVisibility] = await Promise.all(
-			[
-				this.isPublicCollection(person.following, resolver),
-				this.isPublicCollection(person.followers, resolver),
-			].map((p): Promise<'public' | 'private'> => p
+			(['following', 'followers'] as const).map((kind): Promise<'public' | 'private'> => this.isPublicCollection(person[kind], resolver)
 				.then(isPublic => isPublic ? 'public' : 'private')
 				.catch(err => {
 					if (!(err instanceof StatusError) || err.isRetryable) {
-						this.logger.error('error occurred while fetching following/followers collection', { stack: err });
+						this.logger.error({
+							message: 'Failed to fetch ActivityPub collection visibility',
+							eventName: 'activitypub.person.collection_visibility.fetch.failed',
+							attributes: { 'collection.kind': kind },
+							error: projectLogError(err, summarizeServiceError),
+						});
 					}
 					return 'private';
 				}),
@@ -359,7 +363,11 @@ export class ApPersonService implements OnModuleInit {
 		const emojis = await this.apNoteService.extractEmojis(person.tag ?? [], host)
 			.then(_emojis => _emojis.map(emoji => emoji.name))
 			.catch(err => {
-				this.logger.error('error occurred while fetching user emojis', { stack: err });
+				this.logger.error({
+					message: 'Failed to fetch ActivityPub Person emojis',
+					eventName: 'activitypub.person.emojis.fetch.failed',
+					error: projectLogError(err, summarizeServiceError),
+				});
 				return [];
 			});
 		//#endregion
@@ -468,7 +476,12 @@ export class ApPersonService implements OnModuleInit {
 			// Register to the cache
 			this.cacheService.uriPersonCache.set(user.uri, user);
 		} catch (err) {
-			this.logger.error('error occurred while fetching user avatar/banner', { stack: err });
+			this.logger.error({
+				message: 'Failed to update ActivityPub Person avatar or banner',
+				eventName: 'activitypub.person.media.update.failed',
+				attributes: { 'user.id': user.id },
+				error: projectLogError(err, summarizeServiceError),
+			});
 		}
 		//#endregion
 
@@ -521,14 +534,16 @@ export class ApPersonService implements OnModuleInit {
 		const tags = extractApHashtags(person.tag).splice(0, 32).map(normalizeTag);
 
 		const [followingVisibility, followersVisibility] = await Promise.all(
-			[
-				this.isPublicCollection(person.following, resolver),
-				this.isPublicCollection(person.followers, resolver),
-			].map((p): Promise<'public' | 'private' | undefined> => p
+			(['following', 'followers'] as const).map((kind): Promise<'public' | 'private' | undefined> => this.isPublicCollection(person[kind], resolver)
 				.then(isPublic => isPublic ? 'public' : 'private')
 				.catch(err => {
 					if (!(err instanceof StatusError) || err.isRetryable) {
-						this.logger.error('error occurred while fetching following/followers collection', { stack: err });
+						this.logger.error({
+							message: 'Failed to fetch ActivityPub collection visibility',
+							eventName: 'activitypub.person.collection_visibility.fetch.failed',
+							attributes: { 'collection.kind': kind },
+							error: projectLogError(err, summarizeServiceError),
+						});
 						// Do not update the visibiility on transient errors.
 						return undefined;
 					}
@@ -659,7 +674,12 @@ export class ApPersonService implements OnModuleInit {
 					return result;
 				})
 				.catch(e => {
-					this.logger.info(`Processing Move Failed @${updated.username}@${updated.host} (${uri})`, { stack: e });
+					this.logger.info({
+						message: 'Failed to process ActivityPub Move',
+						eventName: 'activitypub.person.move.failed',
+						attributes: { 'user.id': updated.id },
+						error: projectLogError(e, summarizeServiceError),
+					});
 				});
 		}
 

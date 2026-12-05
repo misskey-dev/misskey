@@ -12,6 +12,7 @@ import { parse } from 'content-disposition';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { projectLogError } from '@/logging/project-log-error.js';
 import { createTemp } from '@/misc/create-temp.js';
 import { StatusError } from '@/misc/status-error.js';
 import { LoggerService } from '@/core/LoggerService.js';
@@ -108,7 +109,11 @@ export class DownloadService {
 						filename = parsed.parameters.filename;
 					}
 				} catch (e) {
-					this.logger.warn(`Failed to parse content-disposition: ${contentDisposition}`, { stack: e });
+					this.logger.warn({
+						eventName: 'download.content_disposition.parse_failed',
+						message: 'Failed to parse Content-Disposition',
+						error: projectLogError(e, () => ({ message: 'Invalid Content-Disposition' })),
+					});
 				}
 			}
 		}).on('downloadProgress', (progress: Got.Progress) => {

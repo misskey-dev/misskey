@@ -80,8 +80,11 @@ export default class Logger {
 
 	/** 処理を継続できない状況を記録します。 */
 	public error(input: LogEntryInput): void;
+	/** @deprecated 構造化形式の `error({ message, error })` を使用してください。 */
 	public error(error: Error, data?: LegacyData, important?: boolean): void;
+	/** @deprecated 構造化形式の `error({ message, attributes })` を使用してください。 */
 	public error(message: string, data?: LegacyData, important?: boolean): void;
+	/** @deprecated 構造化形式の `error({ message, error, attributes })` を使用してください。 */
 	public error(errorOrMessage: string | Error, data?: LegacyData, important?: boolean): void;
 	@bindThis
 	public error(x: LogEntryInput | string | Error, data?: LegacyData, important = false): void {
@@ -99,7 +102,9 @@ export default class Logger {
 
 	/** 処理は継続できるものの、改善が必要な状況を記録します。 */
 	public warn(input: LogEntryInput): void;
+	/** @deprecated 構造化形式の `warn({ message })` を使用してください。 */
 	public warn(message: string): void;
+	/** @deprecated 構造化形式の `warn({ message, attributes })` を使用してください。 */
 	public warn(message: string, data?: LegacyData, important?: boolean): void;
 	@bindThis
 	public warn(inputOrMessage: LogEntryInput | string, data?: LegacyData, important = false): void {
@@ -110,7 +115,10 @@ export default class Logger {
 		}
 	}
 
-	/** 処理が成功したことを、従来のDONE表示で記録します。 */
+	/**
+	 * 処理が成功したことを、従来のDONE表示で記録します。
+	 * @deprecated 構造化形式の `info({ message, attributes })` を使用してください。
+	 */
 	@bindThis
 	public succ(message: string, data?: Record<string, any> | null, important = false): void {
 		this.log('info', message, data, important, 'success');
@@ -118,7 +126,9 @@ export default class Logger {
 
 	/** 開発者向けの調査情報を記録します。 */
 	public debug(input: LogEntryInput): void;
+	/** @deprecated 構造化形式の `debug({ message })` を使用してください。 */
 	public debug(message: string): void;
+	/** @deprecated 構造化形式の `debug({ message, attributes })` を使用してください。 */
 	public debug(message: string, data?: LegacyData, important?: boolean): void;
 	@bindThis
 	public debug(inputOrMessage: LogEntryInput | string, data?: LegacyData, important = false): void {
@@ -131,7 +141,9 @@ export default class Logger {
 
 	/** 通常の動作状況を記録します。 */
 	public info(input: LogEntryInput): void;
+	/** @deprecated 構造化形式の `info({ message })` を使用してください。 */
 	public info(message: string): void;
+	/** @deprecated 構造化形式の `info({ message, attributes })` を使用してください。 */
 	public info(message: string, data?: LegacyData, important?: boolean): void;
 	@bindThis
 	public info(inputOrMessage: LogEntryInput | string, data?: LegacyData, important = false): void {
@@ -144,6 +156,7 @@ export default class Logger {
 
 	/** 致命的な状況を構造化ログとして記録します。 */
 	public fatal(input: LogEntryInput): void;
+	/** @deprecated 構造化形式の `fatal({ message })` を使用してください。 */
 	public fatal(message: string): void;
 	@bindThis
 	public fatal(inputOrMessage: LogEntryInput | string): void {
