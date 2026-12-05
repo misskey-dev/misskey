@@ -40,11 +40,14 @@ export type ImageFramePreset = {
 
 export class ImageFrameRenderer {
 	private compositor: ImageCompositor<{ frame: typeof FN_frame }>;
-	private image: HTMLImageElement | ImageBitmap;
+	private imageWidth: number;
+	private imageHeight: number;
 	private exif: ExifReader.Tags | null;
 	private caption: string | null = null;
 	private filename: string | null = null;
-	private renderAsPreview = false;
+	private maxWidth: number;
+	private maxHeight: number;
+	private renderVersion = 0;
 
 	constructor(options: {
 		canvas: HTMLCanvasElement,
@@ -53,12 +56,18 @@ export class ImageFrameRenderer {
 		filename: string | null,
 		caption: string | null,
 		renderAsPreview?: boolean,
+		maxWidth?: number,
+		maxHeight?: number,
+		preserveDrawingBuffer?: boolean,
 	}) {
-		this.image = options.image;
+		this.imageWidth = options.image.width;
+		this.imageHeight = options.image.height;
 		this.exif = options.exif;
 		this.caption = options.caption ?? null;
 		this.filename = options.filename ?? null;
-		this.renderAsPreview = options.renderAsPreview ?? false;
+		const previewLimit = options.renderAsPreview ? 1000 : Infinity;
+		this.maxWidth = Math.min(previewLimit, options.maxWidth ?? Infinity);
+		this.maxHeight = Math.min(previewLimit, options.maxHeight ?? Infinity);
 
 		this.compositor = new ImageCompositor({
 			canvas: options.canvas,
@@ -66,9 +75,27 @@ export class ImageFrameRenderer {
 			renderHeight: 1,
 			image: null,
 			functions: { frame: FN_frame },
+			preserveDrawingBuffer: options.preserveDrawingBuffer,
 		});
 
-		this.compositor.registerTexture('image', this.image);
+		try {
+			const maxTextureSize = this.compositor.getMaxTextureSize();
+			const scale = Math.min(maxTextureSize / this.imageWidth, maxTextureSize / this.imageHeight);
+			if (scale < 1) {
+				const canvas = window.document.createElement('canvas');
+				canvas.width = Math.max(1, Math.floor(this.imageWidth * scale));
+				canvas.height = Math.max(1, Math.floor(this.imageHeight * scale));
+				const ctx = canvas.getContext('2d');
+				if (ctx == null) throw new Error('Failed to initialize 2D canvas for image resizing');
+				ctx.drawImage(options.image, 0, 0, canvas.width, canvas.height);
+				this.compositor.registerTexture('image', canvas);
+			} else {
+				this.compositor.registerTexture('image', options.image);
+			}
+		} catch (err) {
+			this.compositor.destroy(false);
+			throw err;
+		}
 	}
 
 	private interpolateTemplateText(text: string) {
@@ -125,6 +152,8 @@ export class ImageFrameRenderer {
 	}
 
 	private async renderLabel(renderWidth: number, renderHeight: number, paddingLeft: number, paddingRight: number, imageAreaH: number, fgColor: [number, number, number], font: string, params: LabelParams) {
+		if (renderWidth < 1 || renderHeight < 1) return null;
+
 		const scaleBase = imageAreaH * params.scale;
 		const labelCanvasCtx = window.document.createElement('canvas').getContext('2d')!;
 		labelCanvasCtx.canvas.width = renderWidth;
@@ -184,42 +213,61 @@ export class ImageFrameRenderer {
 			}
 		}
 
-		return labelCanvasCtx.getImageData(0, 0, labelCanvasCtx.canvas.width, labelCanvasCtx.canvas.height); ;
+		return labelCanvasCtx.getImageData(0, 0, labelCanvasCtx.canvas.width, labelCanvasCtx.canvas.height);
 	}
 
 	public async render(params: ImageFrameParams): Promise<void> {
-		let imageAreaW = this.image.width;
-		let imageAreaH = this.image.height;
+		const renderVersion = ++this.renderVersion;
+		const glLimit = this.compositor.getMaxRenderSize();
+		let maxWidth = Math.max(1, Math.floor(Math.min(glLimit.width, this.maxWidth)));
+		let maxHeight = Math.max(1, Math.floor(Math.min(glLimit.height, this.maxHeight)));
 
-		if (this.renderAsPreview) {
-			const MAX_W = 1000;
-			const MAX_H = 1000;
+		const border = Math.floor(this.imageHeight * params.borderThickness);
+		const top = params.labelTop.enabled ? Math.floor(this.imageHeight * params.labelTop.padding) : border;
+		const bottom = params.labelBottom.enabled ? Math.floor(this.imageHeight * params.labelBottom.padding) : border;
+		const framedWidth = this.imageWidth + border * 2;
+		const framedHeight = this.imageHeight + top + bottom;
 
-			if (imageAreaW > MAX_W || imageAreaH > MAX_H) {
-				const scale = Math.min(MAX_W / imageAreaW, MAX_H / imageAreaH);
-				imageAreaW = Math.floor(imageAreaW * scale);
-				imageAreaH = Math.floor(imageAreaH * scale);
-			}
-		}
+		const getLayout = () => {
+			const scale = Math.min(1, maxWidth / framedWidth, maxHeight / framedHeight);
+			const imageAreaW = Math.max(1, Math.floor(this.imageWidth * scale));
+			const imageAreaH = Math.max(1, Math.floor(this.imageHeight * scale));
+			const paddingSide = Math.floor(border * scale);
+			const paddingTop = Math.floor(top * scale);
+			const paddingBottom = Math.floor(bottom * scale);
+			return {
+				imageAreaH,
+				paddingSide,
+				paddingTop,
+				paddingBottom,
+				renderWidth: imageAreaW + paddingSide * 2,
+				renderHeight: imageAreaH + paddingTop + paddingBottom,
+			};
+		};
 
-		const paddingLeft = Math.floor(imageAreaH * params.borderThickness);
-		const paddingRight = Math.floor(imageAreaH * params.borderThickness);
-		const paddingTop = params.labelTop.enabled ? Math.floor(imageAreaH * params.labelTop.padding) : Math.floor(imageAreaH * params.borderThickness);
-		const paddingBottom = params.labelBottom.enabled ? Math.floor(imageAreaH * params.labelBottom.padding) : Math.floor(imageAreaH * params.borderThickness);
-		const renderWidth = imageAreaW + paddingLeft + paddingRight;
-		const renderHeight = imageAreaH + paddingTop + paddingBottom;
+		let layout;
+		let buffer;
+		do {
+			layout = getLayout();
+			this.compositor.changeResolution(layout.renderWidth, layout.renderHeight);
+			buffer = this.compositor.getDrawingBufferSize();
+			if (buffer.width < 1 || buffer.height < 1) throw new Error('WebGL drawing buffer is unavailable');
 
-		if (params.labelTop.enabled) {
-			const topLabelImage = await this.renderLabel(renderWidth, paddingTop, paddingLeft, paddingRight, imageAreaH, params.fgColor, params.font, params.labelTop);
-			this.compositor.registerTexture('topLabel', topLabelImage);
-		}
+			// Chromium can shrink the backbuffer below the advertised WebGL limits.
+			maxWidth = Math.min(maxWidth, buffer.width);
+			maxHeight = Math.min(maxHeight, buffer.height);
+		} while (buffer.width < layout.renderWidth || buffer.height < layout.renderHeight);
 
-		if (params.labelBottom.enabled) {
-			const bottomLabelImage = await this.renderLabel(renderWidth, paddingBottom, paddingLeft, paddingRight, imageAreaH, params.fgColor, params.font, params.labelBottom);
-			this.compositor.registerTexture('bottomLabel', bottomLabelImage);
-		}
-
-		this.compositor.changeResolution(renderWidth, renderHeight);
+		const { imageAreaH, paddingSide, paddingTop, paddingBottom, renderWidth, renderHeight } = layout;
+		const topLabelImage = params.labelTop.enabled
+			? await this.renderLabel(renderWidth, paddingTop, paddingSide, paddingSide, imageAreaH, params.fgColor, params.font, params.labelTop)
+			: null;
+		const bottomLabelImage = params.labelBottom.enabled
+			? await this.renderLabel(renderWidth, paddingBottom, paddingSide, paddingSide, imageAreaH, params.fgColor, params.font, params.labelBottom)
+			: null;
+		if (renderVersion !== this.renderVersion) return;
+		if (topLabelImage != null) this.compositor.registerTexture('topLabel', topLabelImage);
+		if (bottomLabelImage != null) this.compositor.registerTexture('bottomLabel', bottomLabelImage);
 
 		this.compositor.render([{
 			functionId: 'frame',
@@ -228,10 +276,10 @@ export class ImageFrameRenderer {
 				image: 'image',
 				topLabel: 'topLabel',
 				bottomLabel: 'bottomLabel',
-				topLabelEnabled: params.labelTop.enabled,
-				bottomLabelEnabled: params.labelBottom.enabled,
-				paddingLeft: paddingLeft / renderWidth,
-				paddingRight: paddingRight / renderWidth,
+				topLabelEnabled: topLabelImage != null,
+				bottomLabelEnabled: bottomLabelImage != null,
+				paddingLeft: paddingSide / renderWidth,
+				paddingRight: paddingSide / renderWidth,
 				paddingTop: paddingTop / renderHeight,
 				paddingBottom: paddingBottom / renderHeight,
 				bg: params.bgColor,
@@ -243,6 +291,7 @@ export class ImageFrameRenderer {
 	 * disposeCanvas = true だとloseContextを呼ぶため、コンストラクタで渡されたcanvasも再利用不可になるので注意
 	 */
 	public destroy(disposeCanvas = true): void {
+		this.renderVersion++;
 		this.compositor.destroy(disposeCanvas);
 	}
 }

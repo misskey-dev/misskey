@@ -95,12 +95,14 @@ export class WatermarkRenderer {
 		renderWidth: number,
 		renderHeight: number,
 		image: HTMLImageElement | ImageBitmap,
+		preserveDrawingBuffer?: boolean,
 	}) {
 		this.compositor = new ImageCompositor({
 			canvas: options.canvas,
 			renderWidth: options.renderWidth,
 			renderHeight: options.renderHeight,
 			image: options.image,
+			preserveDrawingBuffer: options.preserveDrawingBuffer,
 			functions: {
 				watermark: fn_watermark,
 				stripe: fn_stripe,
