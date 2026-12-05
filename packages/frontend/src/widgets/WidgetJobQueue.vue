@@ -112,7 +112,8 @@ const jammedSoundNodePlaying = ref<boolean>(false);
 // 起動時のマスター音量ではなく、ウィジェットのサウンド設定が有効になった時点で読み込む
 watch(() => widgetProps.sound, async (enabled) => {
 	if (!enabled || jammedAudioBuffer.value != null) return;
-	jammedAudioBuffer.value = await sound.loadAudio('/client-assets/sounds/syuilo/queue-jammed.mp3') ?? null;
+	const buffer = await sound.loadAudio('/client-assets/sounds/syuilo/queue-jammed.mp3');
+	if (buffer != null) jammedAudioBuffer.value = buffer;
 }, { immediate: true });
 
 for (const domain of ['inbox', 'deliver']) {
