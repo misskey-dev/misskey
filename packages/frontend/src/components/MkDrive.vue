@@ -104,9 +104,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 							v-for="file in item.items" :key="file.id"
 							:data-scroll-anchor="file.id"
 							:file="file"
-							:folder="folder"
 							:isSelected="selectedFiles.some(x => x.id === file.id)"
 							:isDisabled="excludeSensitive && file.isSensitive"
+							:moveSelectedFiles="isEditMode ? moveFilesBulk : undefined"
 							@click="onFileClick($event, file)"
 							@dragstart="onFileDragstart(file, $event)"
 							@dragend="isDragSource = false"
@@ -128,9 +128,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					v-for="file in filesPaginator.items.value" :key="file.id"
 					:data-scroll-anchor="file.id"
 					:file="file"
-					:folder="folder"
 					:isSelected="selectedFiles.some(x => x.id === file.id)"
 					:isDisabled="excludeSensitive && file.isSensitive"
+					:moveSelectedFiles="isEditMode ? moveFilesBulk : undefined"
 					@click="onFileClick($event, file)"
 					@dragstart="onFileDragstart(file, $event)"
 					@dragend="isDragSource = false"
@@ -160,7 +160,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<template #footer>
 		<div v-if="isEditMode" :class="$style.footer">
-			<MkButton primary rounded @click="moveFilesBulk()"><i class="ti ti-folder-symlink"></i> {{ i18n.ts.move }}...</MkButton>
+			<MkButton primary rounded :disabled="selectedFiles.length === 0" :wait="movingFiles" @click="moveFilesBulk()"><i class="ti ti-folder-symlink"></i> {{ i18n.ts.move }}...</MkButton>
 		</div>
 	</template>
 </MkStickyContainer>
@@ -224,6 +224,10 @@ const draghover = ref(false);
 const isDragSource = ref(false);
 
 const isEditMode = ref(false);
+const movingFiles = ref(false);
+
+// 編集モードで選択中のファイルは drive/files/move-bulk でまとめて移動するため、API の上限 (fileIds の maxItems) に合わせる
+const MAX_SELECTABLE_FILES_IN_EDIT_MODE = 100;
 
 const selectedFiles = ref<Misskey.entities.DriveFile[]>([]);
 const selectedFolders = ref<Misskey.entities.DriveFolder[]>([]);
@@ -294,10 +298,37 @@ function onStreamDriveFileCreated(file: Misskey.entities.DriveFile) {
 	}
 }
 
+function alertSelectionLimit() {
+	os.alert({
+		type: 'warning',
+		text: i18n.tsx.driveFileSelectionLimitReached({ max: MAX_SELECTABLE_FILES_IN_EDIT_MODE }),
+	});
+}
+
+function selectFileInEditMode(file: Misskey.entities.DriveFile): boolean {
+	if (selectedFiles.value.some(f => f.id === file.id)) return true;
+
+	if (selectedFiles.value.length >= MAX_SELECTABLE_FILES_IN_EDIT_MODE) {
+		alertSelectionLimit();
+		return false;
+	}
+
+	selectedFiles.value.push(file);
+	return true;
+}
+
+// ファイル選択ダイアログで上限を超えて選んだ後に編集モードに入った場合など、選択済みの時点で上限を超えていることがある
+function isSelectionWithinLimit(): boolean {
+	if (selectedFiles.value.length <= MAX_SELECTABLE_FILES_IN_EDIT_MODE) return true;
+	alertSelectionLimit();
+	return false;
+}
+
 function onFileDragstart(file: Misskey.entities.DriveFile, ev: DragEvent) {
 	if (isEditMode.value) {
-		if (!selectedFiles.value.some(f => f.id === file.id)) {
-			selectedFiles.value.push(file);
+		if (!selectFileInEditMode(file) || !isSelectionWithinLimit()) {
+			ev.preventDefault();
+			return;
 		}
 
 		if (ev.dataTransfer) {
@@ -528,7 +559,7 @@ function onFileClick(ev: PointerEvent, file: Misskey.entities.DriveFile) {
 			if (isAlreadySelected) {
 				selectedFiles.value = selectedFiles.value.filter(f => f.id !== file.id);
 			} else {
-				selectedFiles.value.push(file);
+				selectFileInEditMode(file);
 			}
 			return;
 		}
@@ -547,7 +578,7 @@ function onFileClick(ev: PointerEvent, file: Misskey.entities.DriveFile) {
 			}
 		}
 	} else {
-		os.popupMenu(getDriveFileMenu(file, folder.value), (ev.currentTarget ?? ev.target ?? undefined) as HTMLElement | undefined);
+		os.popupMenu(getDriveFileMenu(file), (ev.currentTarget ?? ev.target ?? undefined) as HTMLElement | undefined);
 	}
 }
 
@@ -600,22 +631,35 @@ function cd(target?: Misskey.entities.DriveFolder | Misskey.entities.DriveFolder
 }
 
 async function moveFilesBulk() {
-	if (selectedFiles.value.length === 0) return;
+	if (movingFiles.value || selectedFiles.value.length === 0) return;
+	if (!isSelectionWithinLimit()) return;
 
-	const { canceled, folders } = await selectDriveFolder(folder.value ? folder.value.id : null);
+	// 移動先を選んでいる間に選択が変わっても、操作を始めた時点の選択を移動する
+	const files = [...selectedFiles.value];
+	movingFiles.value = true;
 
-	if (canceled) return;
+	try {
+		const { canceled, folders } = await selectDriveFolder(folder.value?.id ?? null);
+		if (canceled) return;
 
-	await os.apiWithDialog('drive/files/move-bulk', {
-		fileIds: selectedFiles.value.map(f => f.id),
-		folderId: folders[0] ? folders[0].id : null,
-	});
+		const destination = folders[0] ?? null;
+		const folderId = destination?.id ?? null;
 
-	globalEvents.emit('driveFilesUpdated', selectedFiles.value.map(x => ({
-		...x,
-		folderId: folders[0] ? folders[0].id : null,
-		folder: folders[0] ?? null,
-	})));
+		await os.apiWithDialog('drive/files/move-bulk', {
+			fileIds: files.map(f => f.id),
+			folderId,
+		});
+
+		globalEvents.emit('driveFilesUpdated', files.map(x => ({
+			...x,
+			folderId,
+			folder: destination,
+		})));
+	} catch {
+		// エラーは apiWithDialog がダイアログで表示済み
+	} finally {
+		movingFiles.value = false;
+	}
 }
 
 function goRoot() {
