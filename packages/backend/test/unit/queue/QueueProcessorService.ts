@@ -316,16 +316,33 @@ describe('QueueProcessorService failure logs', () => {
 	});
 
 	test.each([QUEUE.USER_WEBHOOK_DELIVER, QUEUE.SYSTEM_WEBHOOK_DELIVER])('logs an invalid credential-bearing URL safely for %s', async queue => {
+		const config = { url: 'https://example.test', host: 'example.test', userAgent: 'Misskey test' } as Config;
+		const http = new HttpRequestService(config);
+		const loggerService = new QueueLoggerService(new LoggerService());
+		manager.configure({ level: 'debug' });
 		const to = 'https://fixture-user:fixture-password@remote.example/webhook/fixture-token?key=fixture-query';
-		const job = createJob('webhook-id', { to });
-		const error = await getCredentialUrlError(to);
-		expect(error).toBeInstanceOf(TypeError);
-		process.mockRejectedValue(error);
+		const job = createJob('webhook-id', { webhookId: 'webhook-id', to, secret: 'fixture-secret' });
+		if (queue === QUEUE.USER_WEBHOOK_DELIVER) {
+			const processor = new UserWebhookDeliverProcessorService(config, mockDeep(), http, loggerService);
+			process.mockImplementation(() => processor.process(job));
+		} else {
+			const processor = new SystemWebhookDeliverProcessorService(config, mockDeep(), http, loggerService);
+			process.mockImplementation(() => processor.process(job));
+		}
 
-		await expect(workers.get(queue)!.process(job)).rejects.toBe(error);
+		try {
+			await expect(workers.get(queue)!.process(job)).rejects.toBeInstanceOf(TypeError);
+		} finally {
+			http.httpAgent.destroy();
+			http.httpsAgent.destroy();
+		}
 
-		const [line] = output.mock.calls[0];
-		expect(JSON.parse(line)).toMatchObject({
+		const lines = output.mock.calls.map(([line]) => line);
+		expect(lines.join('\n')).not.toMatch(/fixture-(user|password|token|query|secret)/);
+		const failures = lines.map(line => JSON.parse(line)).filter(record => record.level === 'error');
+		expect(failures).toHaveLength(1);
+		expect(failures[0]).toMatchObject({
+			eventName: 'queue.job.failed',
 			attributes: { 'server.address': 'remote.example' },
 			error: {
 				type: 'TypeError',
@@ -333,7 +350,6 @@ describe('QueueProcessorService failure logs', () => {
 				stack: expect.stringMatching(/^TypeError: Request URL contains embedded credentials\n\s+at /),
 			},
 		});
-		expect(line).not.toMatch(/fixture-(user|password|token|query)/);
 	});
 
 	test.each([
@@ -341,7 +357,7 @@ describe('QueueProcessorService failure logs', () => {
 		[QUEUE.SYSTEM_WEBHOOK_DELIVER, 403, UnrecoverableError],
 	] as const)('records the HTTP code for %s without the remote reason phrase', async (queue, code, ErrorType) => {
 		const http = mockDeep<HttpRequestService>();
-		http.send.mockRejectedValue(new StatusError('Unexpected status', code, 'fixture-remote-reason'));
+		http.send.mockRejectedValue(new StatusError(`${code} fixture-remote-reason`, code, 'fixture-remote-reason'));
 		const loggerService = new QueueLoggerService(new LoggerService());
 		const job = createJob('webhook-id', { webhookId: 'webhook-id', to: 'https://remote.example/hook' });
 		if (queue === QUEUE.USER_WEBHOOK_DELIVER) {
@@ -358,7 +374,7 @@ describe('QueueProcessorService failure logs', () => {
 		const line = output.mock.calls.map(([line]) => line).find(line => JSON.parse(line).eventName === 'queue.job.failed');
 		expect(line).toBeDefined();
 		expect(JSON.parse(line!).error.message).toBe(`HTTP request failed (${code})`);
-		expect(line).not.toContain('fixture-remote-reason');
+		expect(output.mock.calls.map(([line]) => line).join('\n')).not.toContain('fixture-remote-reason');
 	});
 
 	test.each([QUEUE.USER_WEBHOOK_DELIVER, QUEUE.SYSTEM_WEBHOOK_DELIVER])('sanitizes a wrapped request error for %s', async queue => {
@@ -405,6 +421,31 @@ describe('QueueProcessorService failure logs', () => {
 		const [[line]] = output.mock.calls;
 		expect(JSON.parse(line).error.stack).toBe('Error\n    at run (/app/worker.js:1:2)');
 		expect(line).not.toContain('fixture-private-stack-text');
+	});
+
+	test('retains real frames after a Node.js error-code header with a multiline message', () => {
+		const encoding = 'fixture-private-encoding\n    at fake (/fixture-private-frame.js:1:1)' as BufferEncoding;
+		const prepareStackTrace = Error.prepareStackTrace;
+		let failure: Error | undefined;
+		try {
+			// Vitest のスタック整形を外し、Node.js の見出しを生成する。
+			Reflect.deleteProperty(Error, 'prepareStackTrace');
+			Buffer.from('test', encoding);
+		} catch (error) {
+			if (!(error instanceof Error)) throw error;
+			expect(error.stack).toMatch(/^TypeError \[ERR_UNKNOWN_ENCODING\]:/);
+			failure = error;
+		} finally {
+			Error.prepareStackTrace = prepareStackTrace;
+		}
+		expect(failure).toBeInstanceOf(TypeError);
+		workers.get(QUEUE.DELIVER)!.onError!(failure!);
+		const [[line]] = output.mock.calls;
+		expect(JSON.parse(line).error).toMatchObject({
+			type: 'TypeError',
+			stack: expect.stringMatching(/^TypeError\n\s+at /),
+		});
+		expect(line).not.toContain('fixture-private-');
 	});
 
 	test('keeps the normalizer’s handling of circular causes', async () => {

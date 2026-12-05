@@ -21,8 +21,14 @@ function stackWithSummary(error: Error, type: string, summary: string): string |
 	if (typeof stack !== 'string' || typeof name !== 'string' || typeof message !== 'string') return undefined;
 
 	// メッセージ全体を除いてからフレームを読む。メッセージ自体にも改行やフレームに似た文字列が入り得る。
-	const header = `${message ? `${name}: ${message}` : name}\n`;
-	if (!stack.startsWith(header)) return undefined;
+	let header = `${message ? `${name}: ${message}` : name}\n`;
+	if (!stack.startsWith(header)) {
+		// Node.js の一部の例外は見出しのエラー名にコードを付ける。
+		const code = readField(error, 'code');
+		if (typeof code !== 'string' || !/^[A-Z][A-Z0-9_]*$/.test(code)) return undefined;
+		header = `${name} [${code}]: ${message}\n`;
+		if (!stack.startsWith(header)) return undefined;
+	}
 	const frames = [];
 	for (const line of stack.slice(header.length).split('\n')) {
 		if (!stackFrame.test(line)) break;
