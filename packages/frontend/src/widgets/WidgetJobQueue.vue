@@ -51,7 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onUnmounted, reactive, ref } from 'vue';
+import { onUnmounted, reactive, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { useWidgetPropsManager } from './widget.js';
 import type { WidgetComponentEmits, WidgetComponentExpose, WidgetComponentProps } from './widget.js';
@@ -109,12 +109,11 @@ const prev = reactive({} as typeof current);
 const jammedAudioBuffer = ref<AudioBuffer | null>(null);
 const jammedSoundNodePlaying = ref<boolean>(false);
 
-if (prefer.s['sound.masterVolume']) {
-	sound.loadAudio('/client-assets/sounds/syuilo/queue-jammed.mp3').then(buf => {
-		if (!buf) throw new Error('[WidgetJobQueue] Failed to initialize AudioBuffer');
-		jammedAudioBuffer.value = buf;
-	});
-}
+// 起動時のマスター音量ではなく、ウィジェットのサウンド設定が有効になった時点で読み込む
+watch(() => widgetProps.sound, async (enabled) => {
+	if (!enabled || jammedAudioBuffer.value != null) return;
+	jammedAudioBuffer.value = await sound.loadAudio('/client-assets/sounds/syuilo/queue-jammed.mp3') ?? null;
+}, { immediate: true });
 
 for (const domain of ['inbox', 'deliver']) {
 	const d = domain as 'inbox' | 'deliver';
@@ -130,8 +129,9 @@ const onStats = (stats: Misskey.entities.QueueStats) => {
 		current[d].waiting = stats[d].waiting;
 		current[d].delayed = stats[d].delayed;
 
-		if (current[d].waiting > 0 && widgetProps.sound && jammedAudioBuffer.value && !jammedSoundNodePlaying.value) {
-			const soundNode = sound.createSourceNode(jammedAudioBuffer.value, {}).soundSource;
+		const volume = sound.isMute() ? 0 : prefer.s['sound.masterVolume'];
+		if (current[d].waiting > 0 && widgetProps.sound && jammedAudioBuffer.value && !jammedSoundNodePlaying.value && volume > 0) {
+			const soundNode = sound.createSourceNode(jammedAudioBuffer.value, { volume }).soundSource;
 			if (soundNode != null) {
 				jammedSoundNodePlaying.value = true;
 				soundNode.onended = () => jammedSoundNodePlaying.value = false;
