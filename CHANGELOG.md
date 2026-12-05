@@ -28,6 +28,7 @@
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1654)
 - Fix: ドロワーメニューの背後のタッチ操作により意図しない動作が発生する問題を修正  
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1691)
+- Fix: 画像エフェクトの編集画面で、Before を表示中にパラメーターを変更すると加工後の画像がプレビューされる問題を修正
 
 ### Server
 - Enhance: パフォーマンス向上
