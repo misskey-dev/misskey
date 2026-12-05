@@ -226,6 +226,9 @@ const isDragSource = ref(false);
 const isEditMode = ref(false);
 const movingFiles = ref(false);
 
+// 進行中の一括移動の対象。移動先を選んでいる間に選択が変わっても操作開始時点の選択を移動するが、削除されたファイルは除外する
+let filesToMove: Misskey.entities.DriveFile[] = [];
+
 // 編集モードで選択中のファイルは drive/files/move-bulk でまとめて移動するため、API の上限 (fileIds の maxItems) に合わせる
 const MAX_SELECTABLE_FILES_IN_EDIT_MODE = 100;
 
@@ -634,23 +637,22 @@ async function moveFilesBulk() {
 	if (movingFiles.value || selectedFiles.value.length === 0) return;
 	if (!isSelectionWithinLimit()) return;
 
-	// 移動先を選んでいる間に選択が変わっても、操作を始めた時点の選択を移動する
-	const files = [...selectedFiles.value];
+	filesToMove = [...selectedFiles.value];
 	movingFiles.value = true;
 
 	try {
 		const { canceled, folders } = await selectDriveFolder(folder.value?.id ?? null);
-		if (canceled) return;
+		if (canceled || filesToMove.length === 0) return;
 
 		const destination = folders[0] ?? null;
 		const folderId = destination?.id ?? null;
 
 		await os.apiWithDialog('drive/files/move-bulk', {
-			fileIds: files.map(f => f.id),
+			fileIds: filesToMove.map(f => f.id),
 			folderId,
 		});
 
-		globalEvents.emit('driveFilesUpdated', files.map(x => ({
+		globalEvents.emit('driveFilesUpdated', filesToMove.map(x => ({
 			...x,
 			folderId,
 			folder: destination,
@@ -658,6 +660,7 @@ async function moveFilesBulk() {
 	} catch {
 		// エラーは apiWithDialog がダイアログで表示済み
 	} finally {
+		filesToMove = [];
 		movingFiles.value = false;
 	}
 }
@@ -802,6 +805,7 @@ useGlobalEvent('driveFilesDeleted', (files) => {
 	if (selectedFiles.value.some(f => deletedFileIds.has(f.id))) {
 		selectedFiles.value = selectedFiles.value.filter(f => !deletedFileIds.has(f.id));
 	}
+	filesToMove = filesToMove.filter(f => !deletedFileIds.has(f.id));
 });
 
 useGlobalEvent('driveFoldersUpdated', (folders) => {
