@@ -3524,6 +3524,7 @@ _imageEffector:
     mirror: "ミラー"
     invert: "色の反転"
     grayscale: "白黒"
+    sepia: "セピア"
     blur: "ぼかし"
     pixelate: "モザイク"
     vignette: "ビネット"
@@ -3576,6 +3577,7 @@ _imageEffector:
     zoomLinesOutlineThickness: "線の影の太さ"
     zoomLinesMaskSize: "中心径"
     circle: "円形"
+    sepiaKeepOriginalColor: "元の色味を残す"
 
 drafts: "下書き"
 _drafts:
