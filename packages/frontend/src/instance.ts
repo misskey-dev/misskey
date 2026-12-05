@@ -29,7 +29,7 @@ if (providedAt > cachedAt) {
 
 export const instance: Misskey.entities.MetaDetailed = reactive(cachedMeta ?? {});
 
-export async function fetchInstance(force = false): Promise<Misskey.entities.MetaDetailed> {
+export async function fetchInstance(force = false, signal?: AbortSignal): Promise<Misskey.entities.MetaDetailed> {
 	if (!force) {
 		const cachedAt = miLocalStorage.getItem('instanceCachedAt') ? parseInt(miLocalStorage.getItem('instanceCachedAt')!) : 0;
 
@@ -40,7 +40,7 @@ export async function fetchInstance(force = false): Promise<Misskey.entities.Met
 
 	const meta = await misskeyApi('meta', {
 		detail: true,
-	});
+	}, undefined, signal);
 
 	for (const [k, v] of Object.entries(meta)) {
 		(instance[k as keyof typeof meta] as any) = v;
