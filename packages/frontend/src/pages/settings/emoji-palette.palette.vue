@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div>
 		<div v-panel style="border-radius: 6px;">
 			<MkDraggable
-				:modelValue="emojis.map(emoji => ({ id: emoji, emoji }))"
+				:modelValue="draggableEmojis"
 				direction="horizontal"
 				:class="$style.emojis"
 				group="emojiPalettes"
@@ -45,11 +45,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
-import { deepClone } from '@/utility/clone.js';
 import MkCustomEmoji from '@/components/global/MkCustomEmoji.vue';
 import MkEmoji from '@/components/global/MkEmoji.vue';
 import MkFolder from '@/components/MkFolder.vue';
@@ -70,11 +69,16 @@ const emit = defineEmits<{
 	(ev: 'del'): void,
 }>();
 
-const emojis = ref<string[]>(deepClone(props.palette.emojis));
+const emojis = ref(getInitialEmojis());
+const draggableEmojis = computed(() => emojis.value.map(emoji => ({ id: emoji, emoji })));
 
 watch(emojis, () => {
 	emit('updateEmojis', emojis.value);
 }, { deep: true });
+
+function getInitialEmojis(): string[] {
+	return [...new Set(props.palette.emojis)];
+}
 
 function remove(reaction: string, ev: PointerEvent) {
 	os.popupMenu([{
@@ -120,7 +124,7 @@ function copy() {
 function paste() {
 	// TODO: validate
 	navigator.clipboard.readText().then(text => {
-		emojis.value = text.split(' ');
+		emojis.value = [...new Set(text.split(/\s+/).filter(Boolean))];
 	});
 }
 
