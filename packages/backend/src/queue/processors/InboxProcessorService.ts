@@ -30,6 +30,7 @@ import { MiNote } from '@/models/Note.js';
 import { MiMeta } from '@/models/Meta.js';
 import { DI } from '@/di-symbols.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
+import { withJobFailureReason } from '../queue-error-log.js';
 import type { InboxJobData } from '../types.js';
 
 type UpdateInstanceJob = {
@@ -114,22 +115,23 @@ export class InboxProcessorService implements OnApplicationShutdown {
 			} catch (err) {
 				// 対象が4xxならスキップ
 				if (err instanceof StatusError) {
+					const status = Number.isInteger(err.statusCode) ? ` (${err.statusCode})` : '';
 					if (!err.isRetryable) {
-						throw new Bull.UnrecoverableError(`skip: Ignored deleted actors on both ends ${getApId(activity.actor)} - ${err.statusCode}`);
+						throw withJobFailureReason(new Bull.UnrecoverableError(`skip: Ignored deleted actors on both ends ${getApId(activity.actor)} - ${err.statusCode}`), `Inbox actor is unavailable${status}`);
 					}
-					throw new Error(`Error in actor ${getApId(activity.actor)} - ${err.statusCode}`);
+					throw withJobFailureReason(new Error(`Error in actor ${getApId(activity.actor)} - ${err.statusCode}`), `Inbox actor lookup failed${status}`);
 				}
 			}
 		}
 
 		// それでもわからなければ終了
 		if (authUser == null) {
-			throw new Bull.UnrecoverableError(`skip: failed to resolve user ${getApId(activity.actor)}`);
+			throw withJobFailureReason(new Bull.UnrecoverableError(`skip: failed to resolve user ${getApId(activity.actor)}`), 'Unable to resolve the Inbox actor');
 		}
 
 		// publicKey がなくても終了
 		if (authUser.key == null) {
-			throw new Bull.UnrecoverableError(`skip: failed to resolve user publicKey ${getApId(activity.actor)}`);
+			throw withJobFailureReason(new Bull.UnrecoverableError(`skip: failed to resolve user publicKey ${getApId(activity.actor)}`), 'Unable to resolve the Inbox actor public key');
 		}
 
 		// HTTP-Signatureの検証
@@ -141,7 +143,7 @@ export class InboxProcessorService implements OnApplicationShutdown {
 			const ldSignature = activity.signature;
 			if (ldSignature) {
 				if (ldSignature.type !== 'RsaSignature2017') {
-					throw new Bull.UnrecoverableError(`skip: unsupported LD-signature type ${ldSignature.type}`);
+					throw withJobFailureReason(new Bull.UnrecoverableError(`skip: unsupported LD-signature type ${ldSignature.type}`), 'Unsupported Linked Data signature type');
 				}
 
 				// ldSignature.creator: https://example.oom/users/user#main-key
@@ -154,11 +156,11 @@ export class InboxProcessorService implements OnApplicationShutdown {
 				// keyIdからLD-Signatureのユーザーを取得
 				authUser = await this.apDbResolverService.getAuthUserFromKeyId(ldSignature.creator);
 				if (authUser == null) {
-					throw new Bull.UnrecoverableError('skip: LD-Signatureのユーザーが取得できませんでした');
+					throw withJobFailureReason(new Bull.UnrecoverableError('skip: LD-Signatureのユーザーが取得できませんでした'), 'Unable to resolve the Inbox signer');
 				}
 
 				if (authUser.key == null) {
-					throw new Bull.UnrecoverableError('skip: LD-SignatureのユーザーはpublicKeyを持っていませんでした');
+					throw withJobFailureReason(new Bull.UnrecoverableError('skip: LD-SignatureのユーザーはpublicKeyを持っていませんでした'), 'Unable to resolve the Inbox signer public key');
 				}
 
 				const jsonLd = this.jsonLdService.use();
@@ -167,12 +169,12 @@ export class InboxProcessorService implements OnApplicationShutdown {
 				try {
 					activity = await jsonLd.compact(activity) as IActivity;
 				} catch (error) {
-					throw new Bull.UnrecoverableError(`skip: failed to compact activity: ${error}`);
+					throw withJobFailureReason(new Bull.UnrecoverableError(`skip: failed to compact activity: ${error}`), 'Failed to compact the Inbox activity');
 				}
 				try {
 					jsonLd.checkForForbiddenDirectives(activity);
 				} catch (error) {
-					throw new Bull.UnrecoverableError(`skip: ${error}`);
+					throw withJobFailureReason(new Bull.UnrecoverableError(`skip: ${error}`), 'Failed to check Inbox JSON-LD directives');
 				}
 
 				if (this.logger.isLevelEnabled('debug')) {
@@ -190,11 +192,11 @@ export class InboxProcessorService implements OnApplicationShutdown {
 				try {
 					verified = await jsonLd.verifyRsaSignature2017(activity, authUser.key.keyPem);
 					if (!verified) {
-						throw new Bull.UnrecoverableError('skip: LD-Signatureの検証に失敗しました');
+						throw withJobFailureReason(new Bull.UnrecoverableError('skip: LD-Signatureの検証に失敗しました'), 'Inbox Linked Data signature verification failed');
 					}
 				} catch (error) {
 					if (error instanceof JsonLdError) {
-						throw new Bull.UnrecoverableError(`skip: encountered a JSON-LD error while verifying signature: ${error}`);
+						throw withJobFailureReason(new Bull.UnrecoverableError(`skip: encountered a JSON-LD error while verifying signature: ${error}`), 'JSON-LD error while verifying the Inbox signature');
 					} else {
 						throw error;
 					}
@@ -202,15 +204,15 @@ export class InboxProcessorService implements OnApplicationShutdown {
 
 				// もう一度actorチェック
 				if (authUser.user.uri !== getApId(activity.actor)) {
-					throw new Bull.UnrecoverableError(`skip: LD-Signature user(${authUser.user.uri}) !== activity.actor(${getApId(activity.actor)})`);
+					throw withJobFailureReason(new Bull.UnrecoverableError(`skip: LD-Signature user(${authUser.user.uri}) !== activity.actor(${getApId(activity.actor)})`), 'Inbox signature signer does not match the actor');
 				}
 
 				const ldHost = this.utilityService.extractDbHost(authUser.user.uri);
 				if (!this.utilityService.isFederationAllowedHost(ldHost)) {
-					throw new Bull.UnrecoverableError(`Blocked request: ${ldHost}`);
+					throw withJobFailureReason(new Bull.UnrecoverableError(`Blocked request: ${ldHost}`), 'Inbox signer host is blocked');
 				}
 			} else {
-				throw new Bull.UnrecoverableError(`skip: http-signature verification failed and no LD-Signature. keyId=${signature.keyId}`);
+				throw withJobFailureReason(new Bull.UnrecoverableError(`skip: http-signature verification failed and no LD-Signature. keyId=${signature.keyId}`), 'Inbox HTTP signature verification failed and no Linked Data signature was present');
 			}
 		}
 
@@ -219,10 +221,10 @@ export class InboxProcessorService implements OnApplicationShutdown {
 			const signerHost = this.utilityService.extractDbHost(authUser.user.uri!);
 			const activityIdHost = this.utilityService.extractDbHost(activity.id);
 			if (signerHost !== activityIdHost) {
-				throw new Bull.UnrecoverableError(`skip: signerHost(${signerHost}) !== activity.id host(${activityIdHost}`);
+				throw withJobFailureReason(new Bull.UnrecoverableError(`skip: signerHost(${signerHost}) !== activity.id host(${activityIdHost}`), 'Inbox activity ID host does not match the signer host');
 			}
 		} else {
-			throw new Bull.UnrecoverableError('skip: activity id is not a string');
+			throw withJobFailureReason(new Bull.UnrecoverableError('skip: activity id is not a string'), 'Inbox activity ID is not a string');
 		}
 
 		this.apRequestChart.inbox();

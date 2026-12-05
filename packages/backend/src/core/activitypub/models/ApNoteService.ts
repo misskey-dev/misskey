@@ -6,6 +6,8 @@
 import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { In } from 'typeorm';
 import * as Redis from 'ioredis';
+import { summarizeServiceError } from '@/logging/log-error-reasons.js';
+import { projectLogError } from '@/logging/project-log-error.js';
 import { DI } from '@/di-symbols.js';
 import type { PollsRepository, EmojisRepository, MiMeta } from '@/models/_.js';
 import type { Config } from '@/config.js';
@@ -24,6 +26,7 @@ import { StatusError } from '@/misc/status-error.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { bindThis } from '@/decorators.js';
 import { checkHttps } from '@/misc/check-https.js';
+import { getHttpHostname } from '@/misc/prelude/url.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
 import { getOneApId, getApId, getOneApHrefNullable, validPost, isEmoji, getApType } from '../type.js';
 import { ApLoggerService } from '../ApLoggerService.js';
@@ -38,6 +41,12 @@ import { ApQuestionService } from './ApQuestionService.js';
 import { ApImageService } from './ApImageService.js';
 import type { Resolver } from '../ApResolverService.js';
 import type { IObject, IPost } from '../type.js';
+
+class NoteValidationError extends IdentifiableError {
+	constructor(message: string, public readonly logReason: string) {
+		super('d450b8a9-48e4-4dab-ae36-f4db763fda7c', message);
+	}
+}
 
 @Injectable()
 export class ApNoteService {
@@ -87,27 +96,27 @@ export class ApNoteService {
 		const apType = getApType(object);
 
 		if (apType == null || !validPost.includes(apType)) {
-			return new IdentifiableError('d450b8a9-48e4-4dab-ae36-f4db763fda7c', `invalid Note: invalid object type ${apType ?? 'undefined'}`);
+			return new NoteValidationError(`invalid Note: invalid object type ${apType ?? 'undefined'}`, 'Invalid ActivityPub object type');
 		}
 
 		if (object.id && this.utilityService.extractDbHost(object.id) !== expectHost) {
-			return new IdentifiableError('d450b8a9-48e4-4dab-ae36-f4db763fda7c', `invalid Note: id has different host. expected: ${expectHost}, actual: ${this.utilityService.extractDbHost(object.id)}`);
+			return new NoteValidationError(`invalid Note: id has different host. expected: ${expectHost}, actual: ${this.utilityService.extractDbHost(object.id)}`, 'Note ID host does not match');
 		}
 
 		const actualHost = object.attributedTo && this.utilityService.extractDbHost(getOneApId(object.attributedTo));
 		if (object.attributedTo && actualHost !== expectHost) {
-			return new IdentifiableError('d450b8a9-48e4-4dab-ae36-f4db763fda7c', `invalid Note: attributedTo has different host. expected: ${expectHost}, actual: ${actualHost}`);
+			return new NoteValidationError(`invalid Note: attributedTo has different host. expected: ${expectHost}, actual: ${actualHost}`, 'Note attribution host does not match');
 		}
 
 		if (object.published && !this.idService.isSafeT(new Date(object.published).valueOf())) {
-			return new IdentifiableError('d450b8a9-48e4-4dab-ae36-f4db763fda7c', 'invalid Note: published timestamp is malformed');
+			return new NoteValidationError('invalid Note: published timestamp is malformed', 'Invalid Note publication timestamp');
 		}
 
 		if (actor) {
 			const attribution = (object.attributedTo) ? getOneApId(object.attributedTo) : actor.uri;
 
 			if (attribution !== actor.uri) {
-				return new IdentifiableError('d450b8a9-48e4-4dab-ae36-f4db763fda7c', `invalid Note: attribution does not match the actor that send it. attribution: ${attribution}, actor: ${actor.uri}`);
+				return new NoteValidationError(`invalid Note: attribution does not match the actor that send it. attribution: ${attribution}, actor: ${actor.uri}`, 'Note attribution does not match the sender');
 			}
 		}
 
@@ -137,10 +146,12 @@ export class ApNoteService {
 		const entryUri = getApId(value);
 		const err = this.validateNote(object, entryUri, actor);
 		if (err) {
-			this.logger.error(err.message, {
-				resolver: { history: resolver.getHistory() },
-				value,
-				object,
+			const hostname = getHttpHostname(entryUri);
+			this.logger.error({
+				message: 'Failed to validate an ActivityPub Note',
+				eventName: 'activitypub.note.validation.failed',
+				error: projectLogError(err, cause => cause instanceof NoteValidationError ? { message: cause.logReason } : summarizeServiceError(cause)),
+				...(hostname ? { attributes: { 'server.address': hostname } } : {}),
 			});
 			throw err;
 		}

@@ -9,7 +9,8 @@ import * as assert from 'assert';
 import * as fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname } from 'node:path';
-import { describe, beforeAll, beforeEach, test, vi } from 'vitest';
+import { FetchError } from 'node-fetch';
+import { describe, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { Test } from '@nestjs/testing';
 
 import { MockResolver } from '../misc/mock-resolver.js';
@@ -30,6 +31,9 @@ import { MiMeta, MiNote, UserProfilesRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { DownloadService } from '@/core/DownloadService.js';
+import { JsonConsoleBackend } from '@/logging/JsonConsoleBackend.js';
+import { LogManager } from '@/logging/LogManager.js';
+import { logManager } from '@/logging/logging-runtime.js';
 import { genAidx } from '@/misc/id/aidx.js';
 
 const _filename = fileURLToPath(import.meta.url);
@@ -314,6 +318,35 @@ describe('ActivityPub', () => {
 
 			assert.deepStrictEqual(userProfile.followingVisibility, 'private');
 			assert.deepStrictEqual(userProfile.followersVisibility, 'private');
+		});
+
+		test('logs the remote actor and safe failure reason when it cannot fetch collection visibility', async () => {
+			const actor = createRandomActor({ actorHost: 'https://host1.test:8443' });
+			const followers = `${actor.id}/followers?key=private-collection-input`;
+			actor.followers = followers;
+			resolver.register(actor.id, actor);
+			const resolve = resolver.resolve.bind(resolver);
+			const resolveRemote = vi.spyOn(resolver, 'resolve').mockImplementation(value => value === followers
+				? Promise.reject(new FetchError(`request to ${followers} failed`, 'system', { code: 'ENOTFOUND' }))
+				: resolve(value));
+			const lines: string[] = [];
+			const manager = new LogManager(new JsonConsoleBackend({ output: line => lines.push(line) }), { isQuiet: () => false });
+			manager.configure({ level: 'error' });
+			const writeLog = vi.spyOn(logManager, 'write').mockImplementation(input => manager.write(input));
+
+			try {
+				const user = await personService.createPerson(actor.id, resolver);
+				await personService.updatePerson(actor.id, resolver, actor);
+				const events = lines.map(line => JSON.parse(line)).filter(entry => entry.eventName === 'activitypub.person.collection_visibility.fetch.failed');
+				expect(events).toMatchObject([
+					{ attributes: { 'collection.kind': 'followers', 'server.address': 'host1.test' }, error: { message: 'Request failed (ENOTFOUND)' } },
+					{ attributes: { 'collection.kind': 'followers', 'user.id': user.id }, error: { message: 'Request failed (ENOTFOUND)' } },
+				]);
+				expect(JSON.stringify(events)).not.toMatch(/private-collection-input|\/followers\?/);
+			} finally {
+				writeLog.mockRestore();
+				resolveRemote.mockRestore();
+			}
 		});
 	});
 

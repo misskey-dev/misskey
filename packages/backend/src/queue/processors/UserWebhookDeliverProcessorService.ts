@@ -13,6 +13,7 @@ import { discardResponseBody, HttpRequestService } from '@/core/HttpRequestServi
 import { StatusError } from '@/misc/status-error.js';
 import { bindThis } from '@/decorators.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
+import { httpJobError } from '../queue-error-log.js';
 import { UserWebhookDeliverJobData } from '../types.js';
 
 @Injectable()
@@ -71,18 +72,7 @@ export class UserWebhookDeliverProcessorService {
 				latestStatus: res instanceof StatusError ? res.statusCode : 1,
 			});
 
-			if (res instanceof StatusError) {
-				// 4xx
-				if (!res.isRetryable) {
-					throw new Bull.UnrecoverableError(`${res.statusCode} ${res.statusMessage}`);
-				}
-
-				// 5xx etc.
-				throw new Error(`${res.statusCode} ${res.statusMessage}`);
-			} else {
-				// DNS error, socket error, timeout ...
-				throw res;
-			}
+			throw res instanceof StatusError ? httpJobError(res) : res;
 		}
 	}
 }
