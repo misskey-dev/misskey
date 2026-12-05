@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkSelect>
 		<MkButton v-if="paginator.canSearch" v-tooltip="i18n.ts.search" iconOnly transparent rounded :active="searchOpened" @click="searchOpened = !searchOpened"><i class="ti ti-search"></i></MkButton>
 		<MkButton v-if="canFilter" v-tooltip="i18n.ts.filter" iconOnly transparent rounded :active="filterOpened" @click="filterOpened = !filterOpened"><i class="ti ti-filter"></i></MkButton>
-		<MkButton v-tooltip="i18n.ts.dateAndTime" iconOnly transparent rounded :active="date != null" @click="date = date == null ? Date.now() : null"><i class="ti ti-calendar-clock"></i></MkButton>
+		<MkButton v-tooltip="i18n.ts.dateAndTime" iconOnly transparent rounded :active="date != null" @click="toggleDate"><i class="ti ti-calendar-clock"></i></MkButton>
 		<MkButton v-tooltip="i18n.ts.reload" iconOnly transparent rounded @click="paginator.reload()"><i class="ti ti-refresh"></i></MkButton>
 	</div>
 
@@ -26,10 +26,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</MkInput>
 
 	<MkInput
-		v-if="date != null"
+		v-if="dateInput != null"
 		type="date"
-		:modelValue="formatDateTimeString(new Date(date), 'yyyy-MM-dd')"
-		@update:modelValue="date = new Date($event).getTime()"
+		:modelValue="dateInput"
+		debounce
+		@update:modelValue="applyDateInput"
+		@enter="onDateInputEnter"
 	>
 	</MkInput>
 
@@ -70,7 +72,36 @@ const {
 	initialValue: 'newest',
 });
 const date = ref<number | null>(null);
+// 入力途中の値 (年の入力中など) から日付を作り直して入力欄へ戻すと入力がリセットされてしまうため、入力欄の値は文字列のまま保持する
+const dateInput = ref<string | null>(null);
 const q = ref<string | null>(null);
+
+function toggleDate() {
+	if (date.value == null) {
+		date.value = Date.now();
+		dateInput.value = formatDateTimeString(new Date(date.value), 'yyyy-MM-dd');
+	} else {
+		date.value = null;
+		dateInput.value = null;
+	}
+}
+
+// 入力が止まってから (debounce) 、または Enter で確定した値だけを反映する
+function applyDateInput(value: string) {
+	if (value === dateInput.value) return;
+	const parsed = new Date(value);
+	const timestamp = parsed.getTime();
+	if (Number.isNaN(timestamp)) return;
+	// 年の入力途中 (0002, 0020, 0202 など) で入力が止まっても反映しない
+	if (parsed.getUTCFullYear() < 1000) return;
+
+	dateInput.value = value;
+	date.value = timestamp;
+}
+
+function onDateInputEnter(ev: KeyboardEvent) {
+	if (ev.target instanceof HTMLInputElement) applyDateInput(ev.target.value);
+}
 
 watch(order, () => {
 	props.paginator.order.value = order.value;
