@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, computed, watch, ref } from 'vue';
+import { computed, watch, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { acct as getAcct } from '@@/js/user.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -33,19 +33,20 @@ import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { serverContext, assertServerContext } from '@/server-context.js';
+import { defineAsyncPageSection } from '@/utility/define-async-page.js';
 
-const XHome = defineAsyncComponent(() => import('./home.vue'));
-const XNotes = defineAsyncComponent(() => import('./notes.vue'));
-const XFiles = defineAsyncComponent(() => import('./files.vue'));
-const XActivity = defineAsyncComponent(() => import('./activity.vue'));
-const XAchievements = defineAsyncComponent(() => import('./achievements.vue'));
-const XReactions = defineAsyncComponent(() => import('./reactions.vue'));
-const XClips = defineAsyncComponent(() => import('./clips.vue'));
-const XLists = defineAsyncComponent(() => import('./lists.vue'));
-const XPages = defineAsyncComponent(() => import('./pages.vue'));
-const XFlashs = defineAsyncComponent(() => import('./flashs.vue'));
-const XGallery = defineAsyncComponent(() => import('./gallery.vue'));
-const XRaw = defineAsyncComponent(() => import('./raw.vue'));
+const XHome = defineAsyncPageSection(() => import('./home.vue'));
+const XNotes = defineAsyncPageSection(() => import('./notes.vue'));
+const XFiles = defineAsyncPageSection(() => import('./files.vue'));
+const XActivity = defineAsyncPageSection(() => import('./activity.vue'));
+const XAchievements = defineAsyncPageSection(() => import('./achievements.vue'));
+const XReactions = defineAsyncPageSection(() => import('./reactions.vue'));
+const XClips = defineAsyncPageSection(() => import('./clips.vue'));
+const XLists = defineAsyncPageSection(() => import('./lists.vue'));
+const XPages = defineAsyncPageSection(() => import('./pages.vue'));
+const XFlashs = defineAsyncPageSection(() => import('./flashs.vue'));
+const XGallery = defineAsyncPageSection(() => import('./gallery.vue'));
+const XRaw = defineAsyncPageSection(() => import('./raw.vue'));
 
 // contextは非ログイン状態の情報しかないためログイン時は利用できない
 const CTX_USER = !$i && assertServerContext(serverContext, 'user') ? serverContext.user : null;

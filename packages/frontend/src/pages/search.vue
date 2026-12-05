@@ -26,12 +26,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, ref, toRef } from 'vue';
+import { computed, ref, toRef } from 'vue';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { notesSearchAvailable, usersSearchAvailable } from '@/utility/check-permissions.js';
 import MkInfo from '@/components/MkInfo.vue';
+import { defineAsyncPageSection } from '@/utility/define-async-page.js';
 
 const props = withDefaults(defineProps<{
 	query?: string,
@@ -52,8 +53,8 @@ const props = withDefaults(defineProps<{
 	ignoreNotesSearchAvailable: false,
 });
 
-const XNote = defineAsyncComponent(() => import('./search.note.vue'));
-const XUser = defineAsyncComponent(() => import('./search.user.vue'));
+const XNote = defineAsyncPageSection(() => import('./search.note.vue'));
+const XUser = defineAsyncPageSection(() => import('./search.user.vue'));
 
 const tab = ref(toRef(props, 'type').value);
 

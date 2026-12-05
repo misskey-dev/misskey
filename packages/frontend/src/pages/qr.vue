@@ -17,20 +17,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, ref, shallowRef } from 'vue';
+import { ref, shallowRef } from 'vue';
 import MkQrShow from './qr.show.vue';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { ensureSignin } from '@/i';
 import MkButton from '@/components/MkButton.vue';
 import MkPolkadots from '@/components/MkPolkadots.vue';
+import { defineAsyncPageSection } from '@/utility/define-async-page.js';
 
 // router definitionでloginRequiredが設定されているためエラーハンドリングしない
 const $i = ensureSignin();
 
 const read = ref(false);
 
-const MkQrRead = defineAsyncComponent(() => import('./qr.read.vue'));
+const MkQrRead = defineAsyncPageSection(() => import('./qr.read.vue'));
 
 definePage(() => ({
 	title: i18n.ts.qr,

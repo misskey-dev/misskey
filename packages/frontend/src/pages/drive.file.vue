@@ -22,17 +22,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, defineAsyncComponent } from 'vue';
+import { computed, ref } from 'vue';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkSwiper from '@/components/MkSwiper.vue';
+import { defineAsyncPageSection } from '@/utility/define-async-page.js';
 
 const props = defineProps<{
 	fileId: string;
 }>();
 
-const XFileInfo = defineAsyncComponent(() => import('./drive.file.info.vue'));
-const XNotes = defineAsyncComponent(() => import('./drive.file.notes.vue'));
+const XFileInfo = defineAsyncPageSection(() => import('./drive.file.info.vue'));
+const XNotes = defineAsyncPageSection(() => import('./drive.file.notes.vue'));
 
 const tab = ref('info');
 

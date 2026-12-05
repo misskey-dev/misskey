@@ -81,7 +81,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, ref } from 'vue';
+import { computed, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
@@ -96,6 +96,7 @@ import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { iAmAdmin, iAmModerator } from '@/i.js';
 import MkTabs from '@/components/MkTabs.vue';
+import { defineAsyncPageSection } from '@/utility/define-async-page.js';
 
 const props = defineProps<{
 	file: Misskey.entities.DriveFile,
@@ -105,8 +106,8 @@ const props = defineProps<{
 const tab = ref('overview');
 const isSensitive = ref(props.file.isSensitive);
 const usageTab = ref<'note' | 'chat'>('note');
-const XNotes = defineAsyncComponent(() => import('./drive.file.notes.vue'));
-const XChat = defineAsyncComponent(() => import('./admin-file.chat.vue'));
+const XNotes = defineAsyncPageSection(() => import('./drive.file.notes.vue'));
+const XChat = defineAsyncPageSection(() => import('./admin-file.chat.vue'));
 
 async function del() {
 	const { canceled } = await os.confirm({

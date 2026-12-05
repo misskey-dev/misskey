@@ -40,7 +40,10 @@ import { instance } from '@/instance.js';
 
 const props = withDefaults(defineProps<{
 	error?: Error;
+	/** ページ内の一部 (タブ等) として表示する。ページのタイトル等は書き換えない */
+	asSection?: boolean;
 }>(), {
+	asSection: false,
 });
 
 const loaded = ref(false);
@@ -67,10 +70,12 @@ const headerActions = computed(() => []);
 
 const headerTabs = computed(() => []);
 
-definePage(() => ({
-	title: i18n.ts.error,
-	icon: 'ti ti-alert-triangle',
-}));
+if (!props.asSection) {
+	definePage(() => ({
+		title: i18n.ts.error,
+		icon: 'ti ti-alert-triangle',
+	}));
+}
 </script>
 
 <style lang="scss" module>
