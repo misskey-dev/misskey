@@ -3,26 +3,19 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// TODO: useTooltip関数使うようにしたい
-// ただディレクティブ内でonUnmountedなどのcomposition api使えるのか不明
-
-import { defineAsyncComponent, ref } from 'vue';
+import { defineAsyncComponent } from 'vue';
 import type { Directive } from 'vue';
 import { isTouchUsing } from '@/utility/touch.js';
 import { popup, alert } from '@/os.js';
+import { createTooltipTrigger } from '@/utility/tooltip-trigger.js';
 
-const start = isTouchUsing ? 'touchstart' : 'mouseenter';
-const end = isTouchUsing ? 'touchend' : 'mouseleave';
+const touch = isTouchUsing;
+const start = touch ? 'touchstart' : 'mouseenter';
+const end = touch ? 'touchend' : 'mouseleave';
 
 type TooltipDirectiveState = {
 	text: string | null | undefined;
-	_close: null | (() => void);
-	show: () => void;
-	close: () => void;
-
-	abortController: AbortController;
-	showTimer: number | null;
-	hideTimer: number | null;
+	cleanup: () => void;
 };
 
 const states = new WeakMap<HTMLElement, TooltipDirectiveState>();
@@ -34,19 +27,30 @@ export const tooltipDirective = {
 	mounted(el, binding) {
 		const delay = binding.modifiers.noDelay ? 0 : 100;
 
+		const controller = new AbortController();
+		const options = { signal: controller.signal };
+
+		const trigger = createTooltipTrigger(el, (showing) => {
+			if (state.text == null) return false;
+
+			const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkTooltip.vue')), {
+				showing,
+				text: state.text,
+				asMfm: binding.modifiers.mfm,
+				direction: binding.modifiers.left ? 'left' : binding.modifiers.right ? 'right' : binding.modifiers.top ? 'top' : binding.modifiers.bottom ? 'bottom' : 'top',
+				anchorElement: el,
+			}, {
+				closed: () => dispose(),
+			});
+			return undefined;
+		}, delay, delay);
+
 		const state = {
 			text: binding.value,
-			_close: null,
-			abortController: new AbortController(),
-			showTimer: null,
-			hideTimer: null,
-		} as TooltipDirectiveState;
-
-		state.close = () => {
-			if (state._close) {
-				state._close();
-				state._close = null;
-			}
+			cleanup: () => {
+				trigger.dismiss();
+				controller.abort();
+			},
 		};
 
 		if (binding.arg === 'dialog') {
@@ -60,58 +64,20 @@ export const tooltipDirective = {
 					text,
 				});
 				return false;
-			}, { signal: state.abortController.signal });
+			}, options);
 		}
-
-		state.show = () => {
-			if (!window.document.body.contains(el)) return;
-			if (state._close) return;
-			if (state.text == null) return;
-
-			const showing = ref(true);
-			const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkTooltip.vue')), {
-				showing,
-				text: state.text,
-				asMfm: binding.modifiers.mfm,
-				direction: binding.modifiers.left ? 'left' : binding.modifiers.right ? 'right' : binding.modifiers.top ? 'top' : binding.modifiers.bottom ? 'bottom' : 'top',
-				anchorElement: el,
-			}, {
-				closed: () => dispose(),
-			});
-
-			state._close = () => {
-				showing.value = false;
-			};
-		};
 
 		el.addEventListener('selectstart', (ev) => {
 			ev.preventDefault();
-		}, { signal: state.abortController.signal });
+		}, options);
 
+		const passiveOptions = { ...options, passive: true };
 		el.addEventListener(start, () => {
-			if (state.showTimer) window.clearTimeout(state.showTimer);
-			if (state.hideTimer) window.clearTimeout(state.hideTimer);
-			if (delay === 0) {
-				state.show();
-			} else {
-				state.showTimer = window.setTimeout(state.show, delay);
-			}
-		}, { passive: true, signal: state.abortController.signal });
-
-		el.addEventListener(end, () => {
-			if (state.showTimer) window.clearTimeout(state.showTimer);
-			if (state.hideTimer) window.clearTimeout(state.hideTimer);
-			if (delay === 0) {
-				state.close();
-			} else {
-				state.hideTimer = window.setTimeout(state.close, delay);
-			}
-		}, { passive: true, signal: state.abortController.signal });
-
-		el.addEventListener('click', () => {
-			if (state.showTimer) window.clearTimeout(state.showTimer);
-			state.close();
-		}, { passive: true, signal: state.abortController.signal });
+			if (state.text != null) trigger.start(touch);
+		}, passiveOptions);
+		el.addEventListener(end, trigger.leave, passiveOptions);
+		if (touch) el.addEventListener('touchcancel', trigger.dismiss, passiveOptions);
+		el.addEventListener('click', trigger.dismiss, passiveOptions);
 
 		states.set(el, state);
 	},
@@ -126,12 +92,7 @@ export const tooltipDirective = {
 		const state = states.get(el);
 		if (!state) return;
 
-		if (state.showTimer) window.clearTimeout(state.showTimer);
-		if (state.hideTimer) window.clearTimeout(state.hideTimer);
-
-		state.close();
-		state.abortController.abort();
-
+		state.cleanup();
 		states.delete(el);
 	},
 } as Directive<HTMLElement, string | null | undefined, TooltipDirectiveModifiers, TooltipDirectiveArg>;
