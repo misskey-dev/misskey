@@ -563,62 +563,72 @@ export function useUploader(options: {
 		return menu;
 	}
 
-	async function uploadOne(item: UploaderItem): Promise<void> {
+	// 進行中のアップロード
+	const inflightUploads = new Map<string, Promise<'failed' | void>>();
+
+	function uploadOne(item: UploaderItem): Promise<'failed' | void> {
+		const inflight = inflightUploads.get(item.id);
+		if (inflight != null) return inflight;
+		if (item.uploading || item.uploaded != null) return Promise.resolve();
+
+		const promise = doUploadOne(item).finally(() => {
+			inflightUploads.delete(item.id);
+		});
+		inflightUploads.set(item.id, promise);
+		return promise;
+	}
+
+	async function doUploadOne(item: UploaderItem): Promise<'failed' | void> {
 		item.uploadFailed = false;
 		item.uploading = true;
+		item.progress = null;
 
-		const { filePromise, abort } = uploadFile(item.preprocessedFile ?? item.file, {
-			name: getUploadName(item),
-			folderId: options.folderId === undefined ? prefer.s.uploadFolder : options.folderId,
-			isSensitive: isSensitiveForced() || (item.isSensitive ?? false),
-			caption: item.caption ?? null,
-			onProgress: (progress) => {
-				if (item.progress == null) {
-					item.progress = { max: progress.total, value: progress.loaded };
-				} else {
-					item.progress.value = progress.loaded;
-					item.progress.max = progress.total;
-				}
-			},
-		});
+		try {
+			const { filePromise, abort } = uploadFile(item.preprocessedFile ?? item.file, {
+				name: getUploadName(item),
+				folderId: options.folderId === undefined ? prefer.s.uploadFolder : options.folderId,
+				isSensitive: isSensitiveForced() || (item.isSensitive ?? false),
+				caption: item.caption ?? null,
+				onProgress: (progress) => {
+					if (item.progress == null) {
+						item.progress = { max: progress.total, value: progress.loaded };
+					} else {
+						item.progress.value = progress.loaded;
+						item.progress.max = progress.total;
+					}
+				},
+			});
 
-		item.abort = () => {
-			item.abort = null;
-			abort();
-			item.uploading = false;
-			item.uploadFailed = true;
-		};
-
-		await filePromise.then((file) => {
-			item.uploaded = file;
-			item.abort = null;
-			events.emit('itemUploaded', { item });
-		}).catch(err => {
+			item.abort = abort;
+			item.uploaded = await filePromise;
+		} catch (err) {
 			item.uploadFailed = true;
 			item.progress = null;
-			if (!(err instanceof UploadAbortedError)) {
-				throw err;
-			}
-		}).finally(() => {
+			if (!(err instanceof UploadAbortedError)) return 'failed';
+			return;
+		} finally {
+			item.abort = null;
 			item.uploading = false;
-		});
+		}
+
+		events.emit('itemUploaded', { item });
 	}
 
 	async function upload() { // エラーハンドリングなどを考慮してシーケンシャルにやる
-		items.value = items.value.map(item => ({
-			...item,
-			aborted: false,
-			uploadFailed: false,
-			uploading: false,
-		}));
+		if (items.value.some(item => item.uploading)) return;
 
-		for (const item of items.value.filter(item => item.uploaded == null)) {
+		for (const item of items.value) {
+			item.aborted = false;
+			item.uploadFailed = false;
+		}
+
+		for (const item of items.value.filter(candidate => candidate.uploaded == null)) {
 			// アップロード処理途中で値が変わる場合（途中で全キャンセルされたりなど）もあるので、Array filterではなくここでチェック
 			if (item.aborted) {
 				continue;
 			}
 
-			await uploadOne(item);
+			if (await uploadOne(item) === 'failed') break;
 		}
 	}
 

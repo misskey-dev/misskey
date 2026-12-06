@@ -37,11 +37,9 @@ export function uploadFile(file: File | Blob, options: {
 	onProgress?: (ctx: { total: number; loaded: number; }) => void;
 } = {}): UploadReturnType {
 	const xhr = new XMLHttpRequest();
-	const abortController = new AbortController();
-	const { signal } = abortController;
 
 	const filePromise = new Promise<Misskey.entities.DriveFile>((resolve, reject) => {
-		if ($i == null) return reject();
+		if ($i == null) return reject(new Error('Sign-in required to upload a file'));
 
 		// こっち側で検出するMIME typeとサーバーで検出するMIME typeは異なる場合があるため、こっち側ではやらないことにする
 		// https://github.com/misskey-dev/misskey/issues/16091
@@ -66,71 +64,67 @@ export function uploadFile(file: File | Blob, options: {
 				title: i18n.ts.failedToUpload,
 				text: i18n.ts.cannotUploadBecauseExceedsFileSizeLimit,
 			});
-			return reject();
+			return reject(new Error('Upload exceeds the file size limit'));
 		}
 
-		signal.addEventListener('abort', () => {
-			reject(new UploadAbortedError());
-		}, { once: true });
+		const fail = (text: string) => {
+			reject(new Error(`Upload failed (HTTP ${xhr.status})`));
+			os.alert({
+				type: 'error',
+				title: i18n.ts.failedToUpload,
+				text,
+			});
+		};
 
 		xhr.open('POST', apiUrl + '/drive/files/create', true);
-		xhr.onload = ((ev: ProgressEvent<XMLHttpRequest>) => {
-			if (xhr.status !== 200 || ev.target == null || ev.target.response == null) {
-				if (xhr.status === 413) {
-					os.alert({
-						type: 'error',
-						title: i18n.ts.failedToUpload,
-						text: i18n.ts.cannotUploadBecauseExceedsFileSizeLimit,
-					});
-				} else if (ev.target?.response) {
-					const res = JSON.parse(ev.target.response);
-					if (res.error?.id === 'bec5bd69-fba3-43c9-b4fb-2894b66ad5d2') {
-						os.alert({
-							type: 'error',
-							title: i18n.ts.failedToUpload,
-							text: i18n.ts.cannotUploadBecauseInappropriate,
-						});
-					} else if (res.error?.id === 'd08dbc37-a6a9-463a-8c47-96c32ab5f064') {
-						os.alert({
-							type: 'error',
-							title: i18n.ts.failedToUpload,
-							text: i18n.ts.cannotUploadBecauseNoFreeSpace,
-						});
-					} else if (res.error?.id === '4becd248-7f2c-48c4-a9f0-75edc4f9a1ea') {
-						os.alert({
-							type: 'error',
-							title: i18n.ts.failedToUpload,
-							text: i18n.ts.cannotUploadBecauseUnallowedFileType,
-						});
-					} else if (res.error?.id === 'b9adda75-abe9-4c6d-bf12-b5575833960d') {
-						os.alert({
-							type: 'error',
-							title: i18n.ts.failedToUpload,
-							text: i18n.ts.cannotUploadBecauseNoSuchFolder,
-						});
-					} else {
-						os.alert({
-							type: 'error',
-							title: i18n.ts.failedToUpload,
-							text: `${res.error?.message}\n${res.error?.code}\n${res.error?.id}`,
-						});
-					}
-				} else {
-					os.alert({
-						type: 'error',
-						title: 'Failed to upload',
-						text: `${JSON.stringify(ev.target?.response)}, ${JSON.stringify(xhr.response)}`,
-					});
-				}
-
-				reject();
+		// JSON 以外 (プロキシのエラーページの HTML 等) が返ってきた場合は response が null になる
+		xhr.responseType = 'json';
+		// 通信が切断された場合など、onload が呼ばれないまま終わる場合もあるため、それぞれで Promise を終わらせる
+		xhr.onerror = () => fail(i18n.ts.serverIsDead);
+		xhr.onabort = () => reject(new UploadAbortedError());
+		xhr.onload = () => {
+			const response: unknown = xhr.response;
+			if (xhr.status === 200 && response != null && typeof response === 'object' && 'id' in response && typeof response.id === 'string') {
+				const driveFile = response as Misskey.entities.DriveFile;
+				globalEvents.emit('driveFileCreated', driveFile);
+				resolve(driveFile);
 				return;
 			}
 
-			const driveFile = JSON.parse(ev.target.response);
-			globalEvents.emit('driveFileCreated', driveFile);
-			resolve(driveFile);
-		}) as (ev: ProgressEvent<EventTarget>) => void;
+			if (xhr.status === 413) {
+				fail(i18n.ts.cannotUploadBecauseExceedsFileSizeLimit);
+				return;
+			}
+
+			const error = response != null && typeof response === 'object' && 'error' in response ? response.error : null;
+			if (error != null && typeof error === 'object') {
+				const id = 'id' in error ? error.id : undefined;
+				switch (id) {
+					case 'bec5bd69-fba3-43c9-b4fb-2894b66ad5d2':
+						fail(i18n.ts.cannotUploadBecauseInappropriate);
+						return;
+					case 'd08dbc37-a6a9-463a-8c47-96c32ab5f064':
+						fail(i18n.ts.cannotUploadBecauseNoFreeSpace);
+						return;
+					case '4becd248-7f2c-48c4-a9f0-75edc4f9a1ea':
+						fail(i18n.ts.cannotUploadBecauseUnallowedFileType);
+						return;
+					case 'b9adda75-abe9-4c6d-bf12-b5575833960d':
+						fail(i18n.ts.cannotUploadBecauseNoSuchFolder);
+						return;
+				}
+
+				const message = 'message' in error ? error.message : undefined;
+				const code = 'code' in error ? error.code : undefined;
+				const details = [message, code, id].filter(value => typeof value === 'string' && value.length > 0);
+				if (details.length > 0) {
+					fail(details.join('\n'));
+					return;
+				}
+			}
+
+			fail(xhr.status === 200 ? i18n.ts.somethingHappened : `HTTP ${xhr.status}`);
+		};
 
 		if (options.onProgress) {
 			xhr.upload.onprogress = ev => {
@@ -155,10 +149,7 @@ export function uploadFile(file: File | Blob, options: {
 		xhr.send(formData);
 	});
 
-	const abort = () => {
-		xhr.abort();
-		abortController.abort();
-	};
+	const abort = () => xhr.abort();
 
 	return { filePromise, abort };
 }
@@ -302,7 +293,7 @@ export async function createCroppedImageDriveFileFromImageDriveFile(imageDriveFi
 
 					filePromise.then(driveFile => {
 						resolve(driveFile);
-					});
+					}, reject);
 				});
 			});
 		};
