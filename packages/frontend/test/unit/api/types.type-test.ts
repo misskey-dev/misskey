@@ -7,6 +7,7 @@
 
 import { expectTypeOf } from 'vitest';
 import type * as Misskey from 'misskey-js';
+import type { ApiResult } from '@/utility/api/request.js';
 import type { ApiResponse, JsonEndpoint } from '@/utility/api/types.js';
 import { useApiGetQuery, useApiQuery } from '@/composables/use-api-query.js';
 
@@ -27,10 +28,12 @@ expectTypeOf<ApiResponse<'users/show', typeof p>>().toEqualTypeOf<UserDetailed |
 expectTypeOf<ApiResponse<'users/show', { userId: string; userIds?: string[] }>>().toEqualTypeOf<UserDetailed | UserDetailed[]>();
 expectTypeOf<ApiResponse<'users/show', Misskey.Endpoints['users/show']['req']>>().toEqualTypeOf<UserDetailed | UserDetailed[]>();
 
-expectTypeOf<ApiResponse<'signin-with-passkey', { context: string }>>().toEqualTypeOf<SigninWithPasskeyResponse>();
-expectTypeOf<ApiResponse<'signin-with-passkey', { credential?: undefined }>>().toEqualTypeOf<SigninWithPasskeyInitResponse>();
-// context が認証結果を選ぶ条件なので、省略できる場合は初期化応答も候補に残る。
-expectTypeOf<ApiResponse<'signin-with-passkey', { context?: string }>>().toEqualTypeOf<SigninWithPasskeyResponse | SigninWithPasskeyInitResponse>();
+type Credential = NonNullable<Misskey.entities.SigninWithPasskeyRequest['credential']>;
+expectTypeOf<ApiResponse<'signin-with-passkey', { context: string }>>().toEqualTypeOf<SigninWithPasskeyInitResponse>();
+expectTypeOf<ApiResponse<'signin-with-passkey', { credential: Credential; context: string }>>().toEqualTypeOf<SigninWithPasskeyResponse>();
+expectTypeOf<ApiResponse<'signin-with-passkey', { credential?: Credential; context: string }>>().toEqualTypeOf<SigninWithPasskeyResponse | SigninWithPasskeyInitResponse>();
+
+expectTypeOf<Extract<ApiResult<{ value: number }>, { ok: true }>['data']>().toEqualTypeOf<{ value: number } | undefined>();
 
 expectTypeOf<ApiResponse<'i', Record<string, never>>>().toEqualTypeOf<Misskey.Endpoints['i']['res']>();
 
@@ -53,10 +56,15 @@ function _composables() {
 	useApiQuery('notes/show');
 	// @ts-expect-error 必須の項目があるエンドポイントでは params を省けない
 	useApiQuery('notes/show', { manual: true });
-	// エンドポイントが union なら、どれか1つでも必須の項目があれば params を省けない
+	// 呼び出し前にエンドポイントを1つに絞り込む
 	const ep = 'meta' as 'meta' | 'notes/show';
-	// @ts-expect-error 必須の項目があるエンドポイントを含む
+	// @ts-expect-error union の endpoint は受け付けない
 	useApiQuery(ep);
+	const differentParams = flag ? 'users/show' : 'notes/show';
+	// @ts-expect-error endpoint を絞り込むまで、片方だけの params を渡せない
+	useApiQuery(differentParams, { params: () => ({ userId: 'a' }) });
+	// @ts-expect-error GET の場合も endpoint を絞り込む必要がある
+	useApiGetQuery(differentParams, { params: () => ({ userId: 'a' }) });
 	// 必須の項目がないエンドポイントでは params を省ける
 	useApiQuery('meta');
 	useApiQuery('meta', { manual: true });

@@ -27,7 +27,7 @@ export type ApiFailure =
 	| { kind: 'aborted'; raw: unknown }
 	| { kind: 'other'; raw: unknown };
 
-export type ApiResult<T> = { ok: true; data: T } | { ok: false; failure: ApiFailure };
+export type ApiResult<T> = { ok: true; data: T | undefined } | { ok: false; failure: ApiFailure };
 
 export type RequestApiOptions = {
 	/** 省略時は POST。GET はトークンを補わず、ブラウザの既定のキャッシュ設定を使う。 */
@@ -118,7 +118,7 @@ async function doRequest<T>(endpoint: string, params: Record<string, unknown>, o
 		return fail({ kind: isAborted() ? 'aborted' : 'network', raw: err });
 	}
 
-	if (res.status === 204) return { ok: true, data: undefined as T };
+	if (res.status === 204) return { ok: true, data: undefined };
 
 	let body: unknown;
 	try {

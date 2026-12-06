@@ -614,6 +614,125 @@ describe('useApiQuery', () => {
 });
 
 describe('useApiQuery の失敗時の後始末', () => {
+	test('条件の監視より先に届いても、旧条件の応答を公開しない', async () => {
+		const id = ref('a');
+		const q = inScope(() => useApiQuery('notes/show', { params: () => ({ noteId: id.value }) }));
+		const published: string[] = [];
+		q.scope.run(() => watch(q.data, (note) => {
+			if (note) published.push(note.id);
+		}, { flush: 'sync' }));
+
+		calls[0].respond(ok({ id: 'a' }));
+		await Promise.resolve().then(() => { id.value = 'b'; });
+		await flush();
+
+		expect(published).toEqual([]);
+		expect(calls[1].params).toEqual({ noteId: 'b' });
+		calls[1].respond(ok({ id: 'b' }));
+		await flush();
+		expect(published).toEqual(['b']);
+	});
+
+	test('一時的に条件が変わって監視前に戻った場合は元の取得を完了する', async () => {
+		const id = ref('a');
+		const q = inScope(() => useApiQuery('notes/show', { params: () => ({ noteId: id.value }), manual: true }));
+		let settled = false;
+		void q.refetch().then(() => { settled = true; });
+
+		calls[0].respond(ok({ id: 'a' }));
+		await Promise.resolve().then(() => {
+			queueMicrotask(() => { id.value = 'a'; });
+			id.value = 'b';
+		});
+		await flush();
+
+		expect(calls).toHaveLength(1);
+		expect(q.data.value?.id).toBe('a');
+		expect(q.isPending.value).toBe(false);
+		expect(settled).toBe(true);
+	});
+
+	test('監視の一時停止中に破棄した取得は、監視の再開時に取り直せる', async () => {
+		const id = ref('a');
+		const q = inScope(() => useApiQuery('notes/show', { params: () => ({ noteId: id.value }) }));
+
+		q.scope.pause();
+		id.value = 'b';
+		calls[0].respond(ok({ id: 'a' }));
+		await flush();
+		expect(q.data.value).toBeUndefined();
+		expect(q.isPending.value).toBe(false);
+
+		id.value = 'a';
+		q.scope.resume();
+		await flush();
+		expect(calls.map(call => call.params)).toEqual([{ noteId: 'a' }, { noteId: 'a' }]);
+	});
+
+	test('評価失敗の後始末で同期監視が始めた取得を保持する', async () => {
+		const id = ref<string | null>('a');
+		const q = inScope(() => useApiQuery('notes/show', {
+			params: () => {
+				if (id.value == null) throw new Error('missing ID');
+				return { noteId: id.value };
+			},
+		}));
+		q.scope.run(() => watch(q.isPending, (pending) => {
+			if (pending) return;
+			id.value = 'b';
+			void q.refetch();
+		}, { flush: 'sync', once: true }));
+
+		id.value = null;
+		await flush();
+
+		expect(calls.map(call => call.params)).toEqual([{ noteId: 'a' }, { noteId: 'b' }]);
+		expect(calls[1].opts.signal?.aborted).toBe(false);
+		expect(q.error.value).toBeNull();
+	});
+
+	test('手動取得で旧条件のエラーを消した同期監視が始めた取得を保持する', async () => {
+		const id = ref('a');
+		const q = inScope(() => useApiQuery('notes/show', { params: () => ({ noteId: id.value }), manual: true }));
+		const first = q.refetch();
+		calls[0].respond(ng());
+		await first;
+
+		q.scope.run(() => watch(q.error, (error) => {
+			if (error != null) return;
+			id.value = 'c';
+			void q.refetch();
+		}, { flush: 'sync', once: true }));
+
+		id.value = 'b';
+		await flush();
+		expect(calls[1].params).toEqual({ noteId: 'c' });
+		expect(calls[1].opts.signal?.aborted).toBe(false);
+		calls[1].respond(ok({ id: 'c' }));
+		await flush();
+		expect(q.data.value?.id).toBe('c');
+	});
+
+	test.each([undefined, fakeNote({ id: 'a' })])('initialData の評価中に破棄されたら送信もデータの反映もしない (%o)', async (initial) => {
+		const enabled = ref(false);
+		const scope = effectScope();
+		scopes.push(scope);
+		const q = scope.run(() => useApiQuery('notes/show', {
+			params: () => ({ noteId: 'a' }),
+			enabled: () => enabled.value,
+			initialData: () => {
+				scope.stop();
+				return initial;
+			},
+		}))!;
+
+		enabled.value = true;
+		await flush();
+
+		expect(calls).toHaveLength(0);
+		expect(q.data.value).toBeUndefined();
+	});
+
 	test('isPending の同期の監視で scope を破棄されても、refetch() は解決し、送信もしない', async () => {
 		const q = inScope(() => useApiQuery('notes/show', { params: () => ({ noteId: 'a' }), manual: true }));
 		watch(q.isPending, (v) => {

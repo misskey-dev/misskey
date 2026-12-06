@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { computed, getCurrentScope, onScopeDispose, ref, watch } from 'vue';
+import { computed, getCurrentScope, nextTick, onScopeDispose, ref, watch } from 'vue';
 import type * as Misskey from 'misskey-js';
 import type { Ref } from 'vue';
 import type { ApiFailure, ApiResult } from '@/utility/api/request.js';
@@ -79,6 +79,9 @@ function useQuery<P, T>(method: 'POST' | 'GET', endpoint: string, opts: UseApiQu
 	let initialDataChecked = false;
 	let disposed = false;
 
+	const source = computed(() => [evaluateEnabled(), evaluateParams()] as const);
+	let watchedSource: typeof source.value | undefined;
+
 	function evaluateParams(): ParamsEvalResult {
 		try {
 			return { ok: true, snapshot: snapshotOf(opts.params ? opts.params() : {}) };
@@ -116,9 +119,9 @@ function useQuery<P, T>(method: 'POST' | 'GET', endpoint: string, opts: UseApiQu
 		return guidance == null ? null : { guidance, failure };
 	}
 
-	function abortInflight(): void {
+	function abortInflight(): number {
 		// 中断で応答が返ってきても反映されないよう、先に世代を進める。
-		generation++;
+		const abortedGeneration = ++generation;
 		const c = controller;
 		const settle = settleInflight;
 		controller = null;
@@ -127,34 +130,45 @@ function useQuery<P, T>(method: 'POST' | 'GET', endpoint: string, opts: UseApiQu
 		c?.abort();
 		// 通信側の中断処理を待たずに、この取得を待っている refetch() を解決する。
 		settle?.();
+		return abortedGeneration;
 	}
 
-	function cancelInflight(): void {
-		abortInflight();
-		pending.value = false;
+	function cancelInflight(): number {
+		const canceledGeneration = abortInflight();
+		if (canceledGeneration === generation) pending.value = false;
+		return canceledGeneration;
 	}
 
 	function clearData(): void {
-		data.value = undefined;
 		dataParams = null;
+		data.value = undefined;
 	}
 
-	function failEvaluation(err: unknown): void {
-		// 現在の対象を確認できないため、前の条件の通信と表示データも無効にする。
-		cancelInflight();
-		clearData();
+	function resetQuery(failure?: ApiFailure): void {
 		seenParams = null;
-		error.value = toQueryError({ kind: 'other', raw: err });
+		const resetGeneration = cancelInflight();
+		if (resetGeneration !== generation) return;
+		clearData();
+		if (resetGeneration !== generation) return;
+		const nextError = failure == null ? null : toQueryError(failure);
+		if (resetGeneration === generation) error.value = nextError;
 	}
 
 	function startFetch(paramsSnapshot: JsonLike): Promise<void> {
 		// 取り直しでは isPending を一時的にも偽にしない。
-		abortInflight();
-		const myGeneration = generation;
+		const myGeneration = abortInflight();
+		if (myGeneration !== generation) return Promise.resolve();
 		// ref への代入は同期の監視をその場で呼ぶ。そこで破棄や取り直しが起きたら、この取得は置き換えられている。
 		const replaced = () => myGeneration !== generation;
 		const snapshot = { value: paramsSnapshot };
 		seenParams = snapshot;
+
+		function matchesCurrentSource(): boolean {
+			const currentSource = source.value;
+			if (currentSource === watchedSource) return true;
+			const [enabledResult, paramsResult] = currentSource;
+			return enabledResult.ok && enabledResult.value && paramsResult.ok && deepEqual(paramsResult.snapshot, snapshot.value);
+		}
 
 		error.value = null;
 		if (replaced()) return Promise.resolve();
@@ -175,7 +189,18 @@ function useQuery<P, T>(method: 'POST' | 'GET', endpoint: string, opts: UseApiQu
 		requestApi<T>(endpoint, paramsSnapshot as Record<string, unknown>, { method, signal: ac.signal })
 			// requestApi は reject しない約束だが、万一の reject も失敗として扱う
 			.catch((err: unknown): ApiResult<never> => ({ ok: false, failure: { kind: 'other', raw: err } }))
-			.then((result) => {
+			.then(async (result) => {
+				if (replaced()) return;
+				// 条件の変更が監視の実行前に取り消されることがあるため、監視を待ってから判断する。
+				if (!matchesCurrentSource()) {
+					if (replaced()) return;
+					await nextTick();
+					if (replaced()) return;
+					if (!matchesCurrentSource()) {
+						if (!replaced()) resetQuery();
+						return;
+					}
+				}
 				if (replaced()) return;
 				controller = null;
 				settleInflight = null;
@@ -185,7 +210,8 @@ function useQuery<P, T>(method: 'POST' | 'GET', endpoint: string, opts: UseApiQu
 					dataParams = snapshot;
 					data.value = result.data;
 				} else {
-					error.value = toQueryError(result.failure);
+					const nextError = toQueryError(result.failure);
+					if (!replaced()) error.value = nextError;
 				}
 				// 結果の同期の監視が取り直した場合は、新しい取得の isPending を倒さない。
 				if (!replaced()) pending.value = false;
@@ -200,15 +226,13 @@ function useQuery<P, T>(method: 'POST' | 'GET', endpoint: string, opts: UseApiQu
 		if (!enabledResult.ok) {
 			// 評価できるようになった時点で、真になったものとして取り直す
 			wasEnabled = false;
-			failEvaluation(enabledResult.error);
+			resetQuery({ kind: 'other', raw: enabledResult.error });
 			return;
 		}
 
 		if (!enabledResult.value) {
-			cancelInflight();
-			clearData();
-			error.value = null;
 			wasEnabled = false;
+			resetQuery();
 			return;
 		}
 
@@ -216,7 +240,7 @@ function useQuery<P, T>(method: 'POST' | 'GET', endpoint: string, opts: UseApiQu
 		wasEnabled = true;
 
 		if (!paramsResult.ok) {
-			failEvaluation(paramsResult.error);
+			resetQuery({ kind: 'other', raw: paramsResult.error });
 			return;
 		}
 
@@ -226,11 +250,13 @@ function useQuery<P, T>(method: 'POST' | 'GET', endpoint: string, opts: UseApiQu
 
 		if (becameEnabled && !initialDataChecked) {
 			initialDataChecked = true;
+			const initialGeneration = generation;
 			const initial = evaluateInitialData();
+			if (initialGeneration !== generation) return;
 			if (initial !== undefined) {
-				data.value = initial;
 				dataParams = snapshot;
-				error.value = null;
+				data.value = initial;
+				if (initialGeneration === generation) error.value = null;
 				return;
 			}
 		}
@@ -241,8 +267,11 @@ function useQuery<P, T>(method: 'POST' | 'GET', endpoint: string, opts: UseApiQu
 		}
 
 		// 手動取得でも、条件が変わった画面に前の対象のデータ・エラー・応答を出さないようにする。
+		const sourceGeneration = generation;
 		if (changed) error.value = null;
+		if (sourceGeneration !== generation) return;
 		if (dataParams != null && !deepEqual(dataParams.value, snapshot.value)) clearData();
+		if (sourceGeneration !== generation) return;
 		if (inflightParams != null && !deepEqual(inflightParams.value, snapshot.value)) cancelInflight();
 	}
 
@@ -253,7 +282,7 @@ function useQuery<P, T>(method: 'POST' | 'GET', endpoint: string, opts: UseApiQu
 		if (disposed) return Promise.resolve();
 		if (!enabledResult.ok) {
 			wasEnabled = false;
-			failEvaluation(enabledResult.error);
+			resetQuery({ kind: 'other', raw: enabledResult.error });
 			return Promise.resolve();
 		}
 		if (!enabledResult.value) return Promise.resolve();
@@ -265,7 +294,7 @@ function useQuery<P, T>(method: 'POST' | 'GET', endpoint: string, opts: UseApiQu
 		const paramsResult = evaluateParams();
 		if (disposed) return Promise.resolve();
 		if (!paramsResult.ok) {
-			failEvaluation(paramsResult.error);
+			resetQuery({ kind: 'other', raw: paramsResult.error });
 			return Promise.resolve();
 		}
 		return startFetch(paramsResult.snapshot);
@@ -280,9 +309,12 @@ function useQuery<P, T>(method: 'POST' | 'GET', endpoint: string, opts: UseApiQu
 	}
 
 	watch(
-		() => [evaluateEnabled(), evaluateParams()] as const,
-		([enabledResult, paramsResult]) => onSourceChange(enabledResult, paramsResult),
-		{ deep: true, immediate: true },
+		source,
+		(nextSource) => {
+			watchedSource = nextSource;
+			onSourceChange(...nextSource);
+		},
+		{ immediate: true },
 	);
 
 	return {
@@ -293,15 +325,15 @@ function useQuery<P, T>(method: 'POST' | 'GET', endpoint: string, opts: UseApiQu
 	};
 }
 
-/** エンドポイントごとに、空の条件で呼べるかを判定する。union は分配して1つずつ判定する。 */
-type AcceptsEmptyRequest<E extends JsonEndpoint> = E extends JsonEndpoint
-	? (Record<string, never> extends Misskey.Endpoints[E]['req'] ? true : false)
-	: never;
+/** 必須の項目があるエンドポイントでは、オプションと `params` を省けない。 */
+type QueryOptionsArgs<E extends JsonEndpoint, P, T> = Record<string, never> extends Misskey.Endpoints[E]['req']
+	? [opts?: UseApiQueryOptions<P, T>]
+	: [opts: UseApiQueryOptions<P, T> & { params: () => P }];
 
-/** 必須の項目があるエンドポイント (union ならそのいずれか) では、オプションと `params` を省けない。 */
-type QueryOptionsArgs<E extends JsonEndpoint, P, T> = false extends AcceptsEmptyRequest<E>
-	? [opts: UseApiQueryOptions<P, T> & { params: () => P }]
-	: [opts?: UseApiQueryOptions<P, T>];
+type IsUnion<T, Whole = T> = T extends unknown ? ([Whole] extends [T] ? false : true) : never;
+
+/** endpoint と params の組み合わせを保証するため、呼び出し元で endpoint を絞り込む。 */
+type SingleEndpoint<E extends JsonEndpoint> = E & (true extends IsUnion<E> ? never : unknown);
 
 /**
  * POST で取得したデータと失敗を画面の状態として管理する。
@@ -309,7 +341,7 @@ type QueryOptionsArgs<E extends JsonEndpoint, P, T> = false extends AcceptsEmpty
  * `setup` などの effect scope 内で呼ぶ。scope の破棄時に監視を終了し、進行中の取得を中断する。
  */
 export function useApiQuery<E extends JsonEndpoint, P extends Misskey.Endpoints[E]['req']>(
-	endpoint: E,
+	endpoint: SingleEndpoint<E>,
 	...[opts = {}]: QueryOptionsArgs<E, P, ApiResponse<E, P>>
 ): UseApiQueryReturn<ApiResponse<E, P>> {
 	return useQuery('POST', endpoint, opts);
@@ -318,7 +350,7 @@ export function useApiQuery<E extends JsonEndpoint, P extends Misskey.Endpoints[
 /** GET で取得する `useApiQuery`。ブラウザの既定のキャッシュ設定を使い、認証トークンは補完しない。 */
 // TODO(api-error-types): GET 可能な24件に絞る
 export function useApiGetQuery<E extends JsonEndpoint, P extends Misskey.Endpoints[E]['req']>(
-	endpoint: E,
+	endpoint: SingleEndpoint<E>,
 	...[opts = {}]: QueryOptionsArgs<E, P, ApiResponse<E, P>>
 ): UseApiQueryReturn<ApiResponse<E, P>> {
 	return useQuery('GET', endpoint, opts);
