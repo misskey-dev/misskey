@@ -33,6 +33,11 @@ export const packedDriveFileSchema = {
 			format: 'md5',
 			example: '15eca7fba0480996e2245f5185bf39f2',
 		},
+		unavailableReason: {
+			type: 'string',
+			enum: ['tooLarge'],
+			optional: true, nullable: false,
+		},
 		size: {
 			type: 'number',
 			optional: false, nullable: false,

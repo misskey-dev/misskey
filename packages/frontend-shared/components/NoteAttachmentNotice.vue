@@ -4,18 +4,37 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<p v-if="note.hasOversizedAttachments && !note.isHidden">
-	{{ message }}
-	<a v-if="note.url || note.uri" :href="note.url || note.uri" target="_blank" rel="nofollow noopener noreferrer">{{ linkLabel }}</a>
-</p>
+<div :class="$style.root">
+	<span>{{ message }}</span>
+	<a v-if="originalNoteUrl" :href="originalNoteUrl" target="_blank" rel="nofollow noopener noreferrer">{{ linkLabel }}</a>
+</div>
 </template>
 
 <script lang="ts" setup>
-import type { entities } from 'misskey-js';
-
 defineProps<{
-	note: Pick<entities.Note, 'hasOversizedAttachments' | 'isHidden' | 'url' | 'uri'>;
+	originalNoteUrl?: string | null;
 	message: string;
 	linkLabel: string;
 }>();
 </script>
+
+<style lang="scss" module>
+.root {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	justify-content: safe center;
+	align-items: center;
+	gap: 4px;
+	padding: 8px;
+	overflow: auto;
+	text-align: center;
+	font-size: 0.85em;
+	background: var(--MI_THEME-bg);
+	cursor: auto;
+}
+
+.root a {
+	text-decoration: underline;
+}
+</style>

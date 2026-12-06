@@ -98,10 +98,6 @@ export const packedNoteSchema = {
 				format: 'id',
 			},
 		},
-		hasOversizedAttachments: {
-			type: 'boolean',
-			optional: true, nullable: false,
-		},
 		files: {
 			type: 'array',
 			optional: true, nullable: false,

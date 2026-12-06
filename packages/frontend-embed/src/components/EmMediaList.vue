@@ -15,8 +15,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 				count === 1 ? [$style.n1] : count === 2 ? $style.n2 : count === 3 ? $style.n3 : count === 4 ? $style.n4 : $style.nMany,
 			]"
 		>
-			<div v-for="media in mediaList.filter(media => previewable(media))" :class="$style.media">
-				<XVideo v-if="media.type.startsWith('video')" :key="`video:${media.id}`" :class="$style.mediaInner" :video="media" :href="originalEntityUrl"/>
+			<div v-for="media in mediaList.filter(media => previewable(media))" :key="media.id" :class="$style.media">
+				<NoteAttachmentNotice
+					v-if="media.unavailableReason === 'tooLarge'"
+					:class="$style.mediaInner"
+					:originalNoteUrl="originalNoteUrl"
+					:message="i18n.ts.oversizedNoteAttachment"
+					:linkLabel="i18n.ts.showOnRemote"
+				/>
+				<XVideo v-else-if="media.type.startsWith('video')" :key="`video:${media.id}`" :class="$style.mediaInner" :video="media" :href="originalEntityUrl"/>
 				<XImage v-else-if="media.type.startsWith('image')" :key="`image:${media.id}`" :class="$style.mediaInner" class="image" :image="media" :raw="raw" :href="originalEntityUrl"/>
 			</div>
 		</div>
@@ -27,6 +34,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed } from 'vue';
 import * as Misskey from 'misskey-js';
+import NoteAttachmentNotice from '@@/components/NoteAttachmentNotice.vue';
+import { i18n } from '@/i18n.js';
 import XBanner from './EmMediaBanner.vue';
 import XImage from './EmMediaImage.vue';
 import XVideo from './EmMediaVideo.vue';
@@ -35,6 +44,7 @@ import { FILE_TYPE_BROWSERSAFE } from '@@/js/const.js';
 const props = defineProps<{
 	mediaList: Misskey.entities.DriveFile[];
 	raw?: boolean;
+	originalNoteUrl?: string | null;
 
 	/** 埋め込みページ用 親要素の正規URL */
 	originalEntityUrl: string;
@@ -43,6 +53,7 @@ const props = defineProps<{
 const count = computed(() => props.mediaList.filter(media => previewable(media)).length);
 
 const previewable = (file: Misskey.entities.DriveFile): boolean => {
+	if (file.unavailableReason != null) return true;
 	if (file.type === 'image/svg+xml') return true; // svgのwebpublic/thumbnailはpngなのでtrue
 	// FILE_TYPE_BROWSERSAFEに適合しないものはブラウザで表示するのに不適切
 	return (file.type.startsWith('video') || file.type.startsWith('image')) && FILE_TYPE_BROWSERSAFE.includes(file.type);

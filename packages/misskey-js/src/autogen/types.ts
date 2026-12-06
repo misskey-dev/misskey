@@ -4477,7 +4477,6 @@ export type components = {
             mentions?: string[];
             visibleUserIds?: string[];
             fileIds?: string[];
-            hasOversizedAttachments?: boolean;
             files?: components['schemas']['DriveFile'][];
             tags?: string[];
             poll?: {
@@ -4832,6 +4831,8 @@ export type components = {
              * @example 15eca7fba0480996e2245f5185bf39f2
              */
             md5: string;
+            /** @enum {string} */
+            unavailableReason?: 'tooLarge';
             /** @example 51469 */
             size: number;
             isSensitive: boolean;

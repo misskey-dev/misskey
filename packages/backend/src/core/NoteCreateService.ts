@@ -14,7 +14,7 @@ import { extractHashtags } from '@/misc/extract-hashtags.js';
 import type { IMentionedRemoteUsers } from '@/models/Note.js';
 import { MiNote } from '@/models/Note.js';
 import type { BlockingsRepository, ChannelFollowingsRepository, ChannelsRepository, DriveFilesRepository, FollowingsRepository, InstancesRepository, MiFollowing, MiMeta, MutingsRepository, NotesRepository, NoteThreadMutingsRepository, UserListMembershipsRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
-import type { MiDriveFile } from '@/models/DriveFile.js';
+import { MiDriveFile } from '@/models/DriveFile.js';
 import type { MiApp } from '@/models/App.js';
 import { concat } from '@/misc/prelude/array.js';
 import { IdService } from '@/core/IdService.js';
@@ -175,7 +175,7 @@ type Option = {
 	reply?: MiNote | null;
 	renote?: MiNote | null;
 	files?: MiDriveFile[] | null;
-	hasOversizedAttachments?: boolean;
+	newAttachmentPlaceholders?: MiDriveFile[];
 	poll?: IPoll | null;
 	localOnly?: boolean | null;
 	reactionAcceptance?: MiNote['reactionAcceptance'];
@@ -649,7 +649,6 @@ export class NoteCreateService implements OnApplicationShutdown {
 		const insert = new MiNote({
 			id: this.idService.gen(data.createdAt?.getTime()),
 			fileIds: data.files ? data.files.map(file => file.id) : [],
-			hasOversizedAttachments: data.hasOversizedAttachments ?? false,
 			replyId: data.reply ? data.reply.id : null,
 			renoteId: data.renote ? data.renote.id : null,
 			channelId: data.channel ? data.channel.id : null,
@@ -706,24 +705,29 @@ export class NoteCreateService implements OnApplicationShutdown {
 
 		// 投稿を作成
 		try {
-			if (insert.hasPoll) {
-				// Start transaction
+			const poll = data.poll;
+			const placeholders = data.newAttachmentPlaceholders ?? [];
+			if (poll || placeholders.length > 0) {
 				await this.db.transaction(async transactionalEntityManager => {
+					if (placeholders.length > 0) {
+						await transactionalEntityManager.insert(MiDriveFile, placeholders);
+					}
 					await transactionalEntityManager.insert(MiNote, insert);
+					if (poll == null) return;
 
-					const poll = new MiPoll({
+					const pollEntity = new MiPoll({
 						noteId: insert.id,
-						choices: data.poll!.choices,
-						expiresAt: data.poll!.expiresAt,
-						multiple: data.poll!.multiple,
-						votes: new Array(data.poll!.choices.length).fill(0),
+						choices: poll.choices,
+						expiresAt: poll.expiresAt,
+						multiple: poll.multiple,
+						votes: new Array(poll.choices.length).fill(0),
 						noteVisibility: insert.visibility,
 						userId: user.id,
 						userHost: user.host,
 						channelId: insert.channelId,
 					});
 
-					await transactionalEntityManager.insert(MiPoll, poll);
+					await transactionalEntityManager.insert(MiPoll, pollEntity);
 				});
 			} else {
 				await this.notesRepository.insert(insert);
@@ -972,14 +976,13 @@ export class NoteCreateService implements OnApplicationShutdown {
 
 	@bindThis
 	private isQuote(note: Option & { renote: MiNote }): note is Option & { renote: MiNote } & (
-		{ text: string } | { cw: string } | { reply: MiNote } | { poll: IPoll } | { files: MiDriveFile[] } | { hasOversizedAttachments: true }
+		{ text: string } | { cw: string } | { reply: MiNote } | { poll: IPoll } | { files: MiDriveFile[] }
 	) {
 		// NOTE: SYNC WITH misc/is-quote.ts
 		return note.text != null ||
 			note.reply != null ||
 			note.cw != null ||
 			note.poll != null ||
-			note.hasOversizedAttachments === true ||
 			(note.files != null && note.files.length > 0);
 	}
 

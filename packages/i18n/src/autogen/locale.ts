@@ -773,9 +773,9 @@ export interface Locale extends ILocale {
      */
     "showOnRemote": string;
     /**
-     * このサーバーのサイズ上限を超えたため、表示できない添付があります。
+     * この添付はサーバーのサイズ上限を超えています。
      */
-    "oversizedNoteAttachments": string;
+    "oversizedNoteAttachment": string;
     /**
      * リモートで続行
      */

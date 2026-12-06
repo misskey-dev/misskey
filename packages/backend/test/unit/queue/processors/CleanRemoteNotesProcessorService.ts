@@ -8,6 +8,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import * as Redis from 'ioredis';
 import ms from 'ms';
 import {
+	type DriveFilesRepository,
 	type MiNote,
 	type MiUser,
 	type NotesRepository,
@@ -30,6 +31,7 @@ describe('CleanRemoteNotesProcessorService', () => {
 	let service: CleanRemoteNotesProcessorService;
 	let idService: IdService;
 	let notesRepository: NotesRepository;
+	let driveFilesRepository: DriveFilesRepository;
 	let noteFavoritesRepository: NoteFavoritesRepository;
 	let noteReactionsRepository: NoteReactionsRepository;
 	let userNotePiningsRepository: UserNotePiningsRepository;
@@ -117,6 +119,7 @@ describe('CleanRemoteNotesProcessorService', () => {
 		service = app.get(CleanRemoteNotesProcessorService);
 		idService = app.get(IdService);
 		notesRepository = app.get(DI.notesRepository);
+		driveFilesRepository = app.get(DI.driveFilesRepository);
 		noteFavoritesRepository = app.get(DI.noteFavoritesRepository);
 		noteReactionsRepository = app.get(DI.noteReactionsRepository);
 		userNotePiningsRepository = app.get(DI.userNotePiningsRepository);
@@ -192,11 +195,25 @@ describe('CleanRemoteNotesProcessorService', () => {
 		}, 3000);
 
 		test('should clean remote notes and return stats', async () => {
+			const placeholderId = idService.gen();
+			await driveFilesRepository.insert({
+				id: placeholderId,
+				userId: bob.id,
+				userHost: bob.host,
+				unavailableReason: 'tooLarge',
+				storedInternal: false,
+				isLink: true,
+				url: 'https://local.example/static-assets/attachment-too-large.png',
+				name: 'attachment-too-large.png',
+				md5: '7158e60570a66168fc3f92bdd4d29ea2',
+				size: 0,
+				type: 'image/png',
+			});
 			// Remote notes
 			const remoteNotes = await Promise.all([
 				createNote({}, bob),
 				createNote({}, carol),
-				createNote({}, bob, Date.now() - ms(`${meta.remoteNotesCleaningExpiryDaysForEachNotes} days`) - 1000),
+				createNote({ fileIds: [placeholderId] }, bob, Date.now() - ms(`${meta.remoteNotesCleaningExpiryDaysForEachNotes} days`) - 1000),
 				createNote({}, carol, Date.now() - ms(`${meta.remoteNotesCleaningExpiryDaysForEachNotes} days`) - 2000), // Note older than expiry
 			]);
 
@@ -230,6 +247,7 @@ describe('CleanRemoteNotesProcessorService', () => {
 			expect(remainingNotes.some(n => n.id === remoteNotes[3].id)).toBe(false);
 			expect(remainingNotes.some(n => n.id === localNotes[0].id)).toBe(true);
 			expect(remainingNotes.some(n => n.id === localNotes[1].id)).toBe(true);
+			expect(await driveFilesRepository.existsBy({ id: placeholderId })).toBe(false);
 		});
 	});
 

@@ -178,6 +178,12 @@ export class MiDriveFile {
 	})
 	public isLink: boolean;
 
+	@Column('varchar', {
+		length: 32,
+		nullable: true,
+	})
+	public unavailableReason: 'tooLarge' | null;
+
 	@Column('jsonb', {
 		default: {},
 		nullable: true,

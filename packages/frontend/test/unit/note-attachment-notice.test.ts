@@ -6,8 +6,10 @@
 import { cleanup, render, screen } from '@testing-library/vue';
 import { afterEach, describe, expect, test } from 'vitest';
 import { note } from 'misskey-js';
-import NoteAttachmentNotice from '@@/components/NoteAttachmentNotice.vue';
 import type { entities } from 'misskey-js';
+import NoteAttachmentNotice from '@@/components/NoteAttachmentNotice.vue';
+import MkMediaList from '@/components/MkMediaList.vue';
+import { i18n } from '@/i18n.js';
 
 describe('Oversized attachment notice', () => {
 	const props = {
@@ -17,27 +19,48 @@ describe('Oversized attachment notice', () => {
 
 	afterEach(cleanup);
 
-	test.each([
-		{ url: 'https://remote.example/post', uri: 'https://remote.example/ap/post', expected: 'https://remote.example/post' },
-		{ uri: 'https://remote.example/ap/post', expected: 'https://remote.example/ap/post' },
-		{ url: '', uri: 'https://remote.example/ap/empty-url', expected: 'https://remote.example/ap/empty-url' },
-	])('links to the original post at $expected', ({ expected, ...links }) => {
-		render(NoteAttachmentNotice, { props: { ...props, note: { ...links, hasOversizedAttachments: true } } });
+	test('links to the original post', () => {
+		const originalNoteUrl = 'https://remote.example/post';
+		render(NoteAttachmentNotice, { props: { ...props, originalNoteUrl } });
 		expect(screen.getByText(props.message)).toBeDefined();
 		const link = screen.getByRole('link', { name: props.linkLabel });
-		expect(link.getAttribute('href')).toBe(expected);
+		expect(link.getAttribute('href')).toBe(originalNoteUrl);
 		expect(link.getAttribute('target')).toBe('_blank');
 		expect(link.getAttribute('rel')).toContain('noopener');
 	});
 
-	test.each([{}, { hasOversizedAttachments: true, isHidden: true }])('hides the notice for %j', state => {
-		render(NoteAttachmentNotice, { props: { ...props, note: { uri: 'https://remote.example/post', ...state } } });
-		expect(screen.queryByText(props.message)).toBeNull();
+	test('displays a notice without a link when the post URL is unavailable', () => {
+		render(NoteAttachmentNotice, { props });
+		expect(screen.getByText(props.message)).toBeDefined();
+		expect(screen.queryByRole('link')).toBeNull();
+	});
+
+	test('shows the notice between the surrounding media', () => {
+		const file = (id: string, unavailableReason?: 'tooLarge') => ({
+			id, name: id, type: 'image/png', properties: {}, unavailableReason,
+		}) as entities.DriveFile;
+		const { container } = render(MkMediaList, {
+			props: {
+				mediaList: [file('first'), file('oversized', 'tooLarge'), file('last')],
+				originalNoteUrl: 'https://remote.example/post',
+			},
+			global: {
+				stubs: {
+					XImage: { props: ['image'], template: '<span>{{ image.name }}</span>' },
+				},
+			},
+		});
+		const text = container.textContent ?? '';
+		const notice = screen.getByText(i18n.ts.oversizedNoteAttachment);
+		expect(text).toContain('first');
+		expect(text).toContain('last');
+		expect(text.indexOf('first')).toBeLessThan(text.indexOf(notice.textContent ?? ''));
+		expect(text.indexOf(notice.textContent ?? '')).toBeLessThan(text.indexOf('last'));
+		expect(text).not.toContain('oversized');
 	});
 
 	test('keeps a quote whose sole attachment exceeded the limit', () => {
-		const quote = { renoteId: 'quoted', text: null, fileIds: [] } as unknown as entities.Note;
-		expect(note.isPureRenote(quote)).toBe(true);
-		expect(note.isPureRenote({ ...quote, hasOversizedAttachments: true })).toBe(false);
+		const quote = { renoteId: 'quoted', text: null, fileIds: ['oversized'] } as unknown as entities.Note;
+		expect(note.isPureRenote(quote)).toBe(false);
 	});
 });

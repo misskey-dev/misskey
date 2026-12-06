@@ -87,9 +87,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 					</div>
 					<div v-if="appearNote.files && appearNote.files.length > 0" style="margin-top: 8px;">
-						<MkMediaList ref="galleryEl" :mediaList="appearNote.files" :user="appearNote.user"/>
+						<MkMediaList ref="galleryEl" :mediaList="appearNote.files" :user="appearNote.user" :originalNoteUrl="appearNote.url || appearNote.uri"/>
 					</div>
-					<NoteAttachmentNotice :note="appearNote" :message="i18n.ts.oversizedNoteAttachments" :linkLabel="i18n.ts.showOnRemote"/>
 					<MkPoll
 						v-if="appearNote.poll"
 						:noteId="appearNote.id"
@@ -216,7 +215,6 @@ import MkNoteSub from '@/components/MkNoteSub.vue';
 import MkNoteHeader from '@/components/MkNoteHeader.vue';
 import MkNoteSimple from '@/components/MkNoteSimple.vue';
 import MkReactionsViewer from '@/components/MkReactionsViewer.vue';
-import NoteAttachmentNotice from '@@/components/NoteAttachmentNotice.vue';
 import MkMediaList from '@/components/MkMediaList.vue';
 import MkCwButton from '@/components/MkCwButton.vue';
 import MkPoll from '@/components/MkPoll.vue';

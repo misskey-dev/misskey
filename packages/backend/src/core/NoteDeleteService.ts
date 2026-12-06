@@ -23,6 +23,7 @@ import { bindThis } from '@/decorators.js';
 import { SearchService } from '@/core/SearchService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { isQuote, isRenote } from '@/misc/is-renote.js';
+import { deleteNotesWithAttachmentPlaceholders } from '@/misc/delete-notes-with-attachment-placeholders.js';
 
 @Injectable()
 export class NoteDeleteService {
@@ -110,10 +111,12 @@ export class NoteDeleteService {
 
 		this.searchService.unindexNote(note);
 
-		await this.notesRepository.delete({
-			id: note.id,
-			userId: user.id,
-		});
+		const where = { id: note.id, userId: user.id };
+		if (note.userHost != null && note.fileIds.length > 0) {
+			await deleteNotesWithAttachmentPlaceholders(this.notesRepository, where);
+		} else {
+			await this.notesRepository.delete(where);
+		}
 
 		if (deleter && (note.userId !== deleter.id)) {
 			const user = await this.usersRepository.findOneByOrFail({ id: note.userId });
