@@ -28,6 +28,8 @@
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1654)
 - Fix: ドロワーメニューの背後のタッチ操作により意図しない動作が発生する問題を修正  
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1691)
+- Fix: ファイルのアップロード中に通信エラーが起きると、エラーが表示されず投稿できなくなることがある問題を修正  
+  (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1724)
 
 ### Server
 - Enhance: パフォーマンス向上
