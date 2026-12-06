@@ -7,6 +7,7 @@ import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { In } from 'typeorm';
 import * as Redis from 'ioredis';
 import { DI } from '@/di-symbols.js';
+import { DownloadSizeExceededError } from '@/core/DownloadService.js';
 import type { PollsRepository, EmojisRepository, MiMeta } from '@/models/_.js';
 import type { Config } from '@/config.js';
 import type { MiRemoteUser } from '@/models/User.js';
@@ -230,11 +231,17 @@ export class ApNoteService {
 
 		// 添付ファイル
 		const files: MiDriveFile[] = [];
+		let hasOversizedAttachments = false;
 
 		for (const attach of toArray(note.attachment)) {
 			attach.sensitive ??= note.sensitive;
-			const file = await this.apImageService.resolveImage(actor, attach);
-			if (file) files.push(file);
+			try {
+				const file = await this.apImageService.resolveImage(actor, attach);
+				if (file) files.push(file);
+			} catch (err) {
+				if (!(err instanceof DownloadSizeExceededError)) throw err;
+				hasOversizedAttachments = true;
+			}
 		}
 
 		// リプライ
@@ -327,6 +334,7 @@ export class ApNoteService {
 			return await this.noteCreateService.create(actor, {
 				createdAt: note.published ? new Date(note.published) : null,
 				files,
+				hasOversizedAttachments,
 				reply,
 				renote: quote,
 				name: note.name,

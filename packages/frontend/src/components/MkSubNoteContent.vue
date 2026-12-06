@@ -16,6 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<summary>({{ i18n.tsx.withNFiles({ n: note.files.length }) }})</summary>
 		<MkMediaList :mediaList="note.files" :user="note.user"/>
 	</details>
+	<NoteAttachmentNotice :note="note" :message="i18n.ts.oversizedNoteAttachments" :linkLabel="i18n.ts.showOnRemote"/>
 	<details v-if="note.poll">
 		<summary>{{ i18n.ts.poll }}</summary>
 		<MkPoll
@@ -41,6 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { shouldCollapsed } from '@@/js/collapsed.js';
+import NoteAttachmentNotice from '@@/components/NoteAttachmentNotice.vue';
 import MkMediaList from '@/components/MkMediaList.vue';
 import MkPoll from '@/components/MkPoll.vue';
 import { i18n } from '@/i18n.js';

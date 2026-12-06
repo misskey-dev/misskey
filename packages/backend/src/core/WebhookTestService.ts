@@ -91,6 +91,7 @@ function generateDummyNote(override?: Partial<MiNote>): MiNote {
 		uri: null,
 		url: null,
 		fileIds: [],
+		hasOversizedAttachments: false,
 		attachedFileTypes: [],
 		visibleUserIds: [],
 		mentions: [],

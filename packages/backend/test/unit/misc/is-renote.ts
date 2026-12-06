@@ -30,6 +30,7 @@ const base: MiNote = {
 	uri: null,
 	url: null,
 	fileIds: [],
+	hasOversizedAttachments: false,
 	attachedFileTypes: [],
 	visibleUserIds: [],
 	mentions: [],
@@ -57,6 +58,11 @@ describe('misc:is-renote', () => {
 		const note: MiNote = { ...base, renoteId: 'some-renote-id' };
 		expect(isRenote(note)).toBe(true);
 		expect(isQuote(note as any)).toBe(false);
+	});
+
+	test('quote with only an oversized attachment is still a quote', () => {
+		const note = { ...base, renoteId: 'some-renote-id', hasOversizedAttachments: true };
+		expect(isQuote(note)).toBe(true);
 	});
 
 	test('note with renoteId and text should be Quote', () => {

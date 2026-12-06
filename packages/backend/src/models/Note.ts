@@ -155,6 +155,11 @@ export class MiNote {
 	})
 	public fileIds: MiDriveFile['id'][];
 
+	@Column('boolean', {
+		default: false,
+	})
+	public hasOversizedAttachments: boolean;
+
 	@Column('varchar', {
 		length: 256, array: true, default: '{}',
 	})

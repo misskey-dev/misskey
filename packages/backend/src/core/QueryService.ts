@@ -328,7 +328,8 @@ export class QueryService {
 					qb.andWhere(`note.userId NOT IN (${ mutingQuery.getQuery() })`);
 				}))
 				.orWhere('note.renoteId IS NULL')
-				.orWhere('note.text IS NOT NULL');
+				.orWhere('note.text IS NOT NULL')
+				.orWhere('note.hasOversizedAttachments = TRUE');
 		}));
 
 		q.setParameters(mutingQuery.getParameters());

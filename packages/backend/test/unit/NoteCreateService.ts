@@ -47,6 +47,7 @@ describe('NoteCreateService', () => {
 			uri: null,
 			url: null,
 			fileIds: [],
+			hasOversizedAttachments: false,
 			attachedFileTypes: [],
 			visibleUserIds: [],
 			mentions: [],

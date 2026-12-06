@@ -27,9 +27,11 @@ import { CoreModule } from '@/core/CoreModule.js';
 import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { MiMeta, MiNote, UserProfilesRepository } from '@/models/_.js';
+import type { DriveFilesRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
-import { DownloadService } from '@/core/DownloadService.js';
+import { DownloadService, DownloadSizeExceededError } from '@/core/DownloadService.js';
+import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { genAidx } from '@/misc/id/aidx.js';
 
 const _filename = fileURLToPath(import.meta.url);
@@ -95,6 +97,9 @@ async function createRandomRemoteUser(
 describe('ActivityPub', () => {
 	let userProfilesRepository: UserProfilesRepository;
 	let imageService: ApImageService;
+	let driveFilesRepository: DriveFilesRepository;
+	let noteEntityService: NoteEntityService;
+	let oversizedTempPath: string;
 	let noteService: ApNoteService;
 	let personService: ApPersonService;
 	let rendererService: ApRendererService;
@@ -128,7 +133,14 @@ describe('ActivityPub', () => {
 		})
 			.overrideProvider(DownloadService).useValue({
 				async downloadUrl(url: string, path: string): Promise<{ filename: string }> {
-					if (url.endsWith('.png')) {
+					if (url.endsWith('/oversized.png')) {
+						oversizedTempPath = path;
+						throw new DownloadSizeExceededError();
+					}
+					if (url.endsWith('/interrupted.png')) throw new Error('Download interrupted');
+					if (url.endsWith('/last.jpg')) {
+						fs.copyFileSync(_dirname + '/../resources/192.jpg', path);
+					} else if (url.endsWith('.png')) {
 						fs.copyFileSync(
 							_dirname + '/../resources/hw.png',
 							path,
@@ -146,6 +158,8 @@ describe('ActivityPub', () => {
 		app.enableShutdownHooks();
 
 		userProfilesRepository = app.get(DI.userProfilesRepository);
+		driveFilesRepository = app.get(DI.driveFilesRepository);
+		noteEntityService = app.get(NoteEntityService);
 
 		noteService = app.get<ApNoteService>(ApNoteService);
 		personService = app.get<ApPersonService>(ApPersonService);
@@ -161,6 +175,7 @@ describe('ActivityPub', () => {
 
 	beforeEach(() => {
 		resolver.clear();
+		updateMeta(metaInitial);
 	});
 
 	describe('Parse minimum object', () => {
@@ -396,6 +411,99 @@ describe('ActivityPub', () => {
 
 			const note = await noteService.createNote(firstNote.id as string, undefined, resolver);
 			assert.strictEqual(note?.uri, firstNote.id);
+		});
+	});
+
+	describe('Oversized attachments', () => {
+		const attachment = (file: string): IApDocument => ({
+			type: 'Document',
+			mediaType: 'image/png',
+			url: `${host}/files/${file}`,
+		});
+
+		test.each([true, false])('preserves valid attachments in order with cacheRemoteFiles=%s', async cacheRemoteFiles => {
+			updateMeta({ ...metaInitial, cacheRemoteFiles });
+			const actor = createRandomActor();
+			resolver.register(actor.id, actor);
+			const post = createRandomNote(actor);
+			post.to = ['https://www.w3.org/ns/activitystreams#Public'];
+			const first = attachment('first.png');
+			const oversized = attachment('oversized.png');
+			const last = attachment('last.jpg');
+			post.attachment = [first, oversized, last];
+			const note = await noteService.createNote(post, undefined, resolver, true);
+			assert.ok(note);
+			assert.strictEqual(note.text, post.content);
+			assert.strictEqual(await driveFilesRepository.countBy({ uri: oversized.url as string, userId: note.userId }), 0);
+			const packed = await noteEntityService.pack(note);
+			assert.strictEqual(packed.hasOversizedAttachments, true);
+			const files = await Promise.all(note.fileIds.map(id => driveFilesRepository.findOneByOrFail({ id })));
+			assert.deepStrictEqual(files.map(file => file.uri), [first.url, last.url]);
+		});
+
+		test('persists an attachment-only note and reuses it on lookup', async () => {
+			const actor = createRandomActor();
+			resolver.register(actor.id, actor);
+			const post = createRandomNote(actor);
+			delete post.content;
+			post.to = ['https://www.w3.org/ns/activitystreams#Public'];
+			post.attachment = [attachment('oversized.png')];
+			// createTemp enables cleanup in production.
+			vi.stubEnv('NODE_ENV', 'production');
+			let note: MiNote | null;
+			try {
+				note = await noteService.createNote(post, undefined, resolver, true);
+			} finally {
+				vi.unstubAllEnvs();
+			}
+			assert.ok(note);
+			assert.ok(!fs.existsSync(oversizedTempPath));
+			assert.strictEqual(note.text, null);
+			assert.deepStrictEqual(note.fileIds, []);
+			const originalTempPath = oversizedTempPath;
+			const fetched = await noteService.resolveNote(post.id);
+			assert.strictEqual(fetched?.id, note.id);
+			assert.strictEqual(fetched?.hasOversizedAttachments, true);
+			assert.strictEqual(oversizedTempPath, originalTempPath);
+		});
+
+		test('persists a quote with only an oversized attachment', async () => {
+			const actor = createRandomActor();
+			resolver.register(actor.id, actor);
+			const quoted = createRandomNote(actor);
+			quoted.to = ['https://www.w3.org/ns/activitystreams#Public'];
+			const original = await noteService.createNote(quoted, undefined, resolver, true);
+			assert.ok(original);
+			const post = { ...createRandomNote(actor), to: quoted.to, quoteUrl: quoted.id };
+			delete post.content;
+			post.attachment = [attachment('oversized.png')];
+			const note = await noteService.createNote(post, undefined, resolver, true);
+			assert.ok(note);
+			assert.strictEqual(note.renoteId, original.id);
+			const packed = await noteEntityService.pack(note);
+			assert.strictEqual(packed.hasOversizedAttachments, true);
+			assert.strictEqual(packed.renote?.id, original.id);
+		});
+
+		test('omits the attachment notice from hidden notes', async () => {
+			const actor = createRandomActor();
+			resolver.register(actor.id, actor);
+			const post = createRandomNote(actor);
+			post.to = [`${actor.id}/followers`];
+			post.attachment = [attachment('oversized.png')];
+			const note = await noteService.createNote(post, undefined, resolver, true);
+			assert.ok(note?.hasOversizedAttachments);
+			const packed = await noteEntityService.pack(note);
+			assert.strictEqual(packed.isHidden, true);
+			assert.ok(!Object.hasOwn(packed, 'hasOversizedAttachments'));
+		});
+
+		test('propagates an unrelated download failure', async () => {
+			const actor = createRandomActor();
+			resolver.register(actor.id, actor);
+			const post = createRandomNote(actor);
+			post.attachment = [attachment('interrupted.png')];
+			await assert.rejects(noteService.createNote(post, undefined, resolver, true), /Download interrupted/);
 		});
 	});
 

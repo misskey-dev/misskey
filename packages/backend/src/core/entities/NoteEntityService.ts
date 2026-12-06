@@ -33,7 +33,8 @@ function isPureRenote(note: MiNote): note is MiNote & { renoteId: MiNote['id']; 
 		note.text == null &&
 		note.cw == null &&
 		(note.fileIds == null || note.fileIds.length === 0) &&
-		!note.hasPoll
+		!note.hasPoll &&
+		!note.hasOversizedAttachments
 	);
 }
 
@@ -187,6 +188,7 @@ export class NoteEntityService implements OnModuleInit {
 		packedNote.visibleUserIds = undefined;
 		packedNote.fileIds = [];
 		packedNote.files = [];
+		delete packedNote.hasOversizedAttachments;
 		packedNote.text = null;
 		packedNote.poll = undefined;
 		packedNote.cw = null;
@@ -446,6 +448,7 @@ export class NoteEntityService implements OnModuleInit {
 			emojis: host != null ? this.customEmojiService.populateEmojis(note.emojis, host) : undefined,
 			tags: note.tags.length > 0 ? note.tags : undefined,
 			fileIds: note.fileIds,
+			hasOversizedAttachments: note.hasOversizedAttachments || undefined,
 			files: packedFiles != null ? this.packAttachedFiles(note.fileIds, packedFiles) : this.driveFileEntityService.packManyByIds(note.fileIds),
 			replyId: note.replyId,
 			renoteId: note.renoteId,

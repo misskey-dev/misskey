@@ -4477,6 +4477,7 @@ export type components = {
             mentions?: string[];
             visibleUserIds?: string[];
             fileIds?: string[];
+            hasOversizedAttachments?: boolean;
             files?: components['schemas']['DriveFile'][];
             tags?: string[];
             poll?: {

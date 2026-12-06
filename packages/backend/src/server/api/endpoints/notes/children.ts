@@ -61,6 +61,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 									qb
 										.where('note.text IS NOT NULL')
 										.orWhere('note.fileIds != \'{}\'')
+										.orWhere('note.hasOversizedAttachments = TRUE')
 										.orWhere('note.hasPoll = TRUE');
 								}));
 						}));

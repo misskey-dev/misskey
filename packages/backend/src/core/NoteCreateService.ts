@@ -175,6 +175,7 @@ type Option = {
 	reply?: MiNote | null;
 	renote?: MiNote | null;
 	files?: MiDriveFile[] | null;
+	hasOversizedAttachments?: boolean;
 	poll?: IPoll | null;
 	localOnly?: boolean | null;
 	reactionAcceptance?: MiNote['reactionAcceptance'];
@@ -648,6 +649,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 		const insert = new MiNote({
 			id: this.idService.gen(data.createdAt?.getTime()),
 			fileIds: data.files ? data.files.map(file => file.id) : [],
+			hasOversizedAttachments: data.hasOversizedAttachments ?? false,
 			replyId: data.reply ? data.reply.id : null,
 			renoteId: data.renote ? data.renote.id : null,
 			channelId: data.channel ? data.channel.id : null,
@@ -970,13 +972,14 @@ export class NoteCreateService implements OnApplicationShutdown {
 
 	@bindThis
 	private isQuote(note: Option & { renote: MiNote }): note is Option & { renote: MiNote } & (
-		{ text: string } | { cw: string } | { reply: MiNote } | { poll: IPoll } | { files: MiDriveFile[] }
+		{ text: string } | { cw: string } | { reply: MiNote } | { poll: IPoll } | { files: MiDriveFile[] } | { hasOversizedAttachments: true }
 	) {
 		// NOTE: SYNC WITH misc/is-quote.ts
 		return note.text != null ||
 			note.reply != null ||
 			note.cw != null ||
 			note.poll != null ||
+			note.hasOversizedAttachments === true ||
 			(note.files != null && note.files.length > 0);
 	}
 
