@@ -878,11 +878,11 @@ export class DriveService {
 		file.id = this.idService.gen();
 		file.userId = user.id;
 		file.userHost = user.host;
-		file.name = 'attachment-too-large.png';
-		file.url = `${this.config.url}/static-assets/${file.name}`;
+		file.name = 'dummy.png';
+		file.url = `${this.config.url}/client-assets/${file.name}`;
 		file.type = 'image/png';
-		file.md5 = '7158e60570a66168fc3f92bdd4d29ea2'; // MD5 of the bundled PNG
-		file.properties = { width: 320, height: 180 };
+		file.md5 = '596aac5343d20c602ff2868ea54176bb'; // MD5 of packages/frontend/assets/dummy.png
+		file.properties = { width: 256, height: 256 };
 		file.size = 0;
 		file.storedInternal = false;
 		file.isLink = true;

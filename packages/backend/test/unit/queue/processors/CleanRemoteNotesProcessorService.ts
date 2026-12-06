@@ -203,9 +203,9 @@ describe('CleanRemoteNotesProcessorService', () => {
 				unavailableReason: 'tooLarge',
 				storedInternal: false,
 				isLink: true,
-				url: 'https://local.example/static-assets/attachment-too-large.png',
-				name: 'attachment-too-large.png',
-				md5: '7158e60570a66168fc3f92bdd4d29ea2',
+				url: 'https://local.example/client-assets/dummy.png',
+				name: 'dummy.png',
+				md5: '596aac5343d20c602ff2868ea54176bb',
 				size: 0,
 				type: 'image/png',
 			});

@@ -422,6 +422,7 @@ describe('ActivityPub', () => {
 	});
 
 	describe('Oversized attachments', () => {
+		const fallbackImage = new URL('../../../frontend/assets/dummy.png', import.meta.url);
 		const attachment = (file: string): IApDocument => ({
 			type: 'Document',
 			mediaType: 'image/png',
@@ -447,11 +448,12 @@ describe('ActivityPub', () => {
 			const files = await Promise.all(note.fileIds.map(id => driveFilesRepository.findOneByOrFail({ id })));
 			assert.deepStrictEqual(files.map(file => file.uri), [first.url, null, last.url]);
 			const placeholder = files[1];
-			assert.ok(placeholder.url.endsWith('/static-assets/attachment-too-large.png'));
+			assert.ok(placeholder.url.endsWith('/client-assets/dummy.png'));
 			assert.notStrictEqual(placeholder.url, oversized.url);
 			assert.strictEqual(placeholder.type, 'image/png');
-			const fallback = fs.readFileSync(new URL('../../assets/attachment-too-large.png', import.meta.url));
+			const fallback = fs.readFileSync(fallbackImage);
 			assert.strictEqual(placeholder.md5, createHash('md5').update(fallback).digest('hex'));
+			assert.deepStrictEqual(placeholder.properties, { width: fallback.readUInt32BE(16), height: fallback.readUInt32BE(20) });
 			assert.strictEqual(placeholder.isLink, true);
 			assert.strictEqual(placeholder.storedInternal, false);
 			assert.strictEqual(placeholder.src, null);
@@ -539,7 +541,7 @@ describe('ActivityPub', () => {
 			const placeholder = await driveFilesRepository.findOneByOrFail({ id: note.fileIds[0] });
 			await driveService.deleteFileSync(placeholder, true);
 			assert.strictEqual(await driveFilesRepository.existsBy({ id: placeholder.id }), false);
-			assert.ok(fs.existsSync(new URL('../../assets/attachment-too-large.png', import.meta.url)));
+			assert.ok(fs.existsSync(fallbackImage));
 		});
 
 		test('deleting the note removes its placeholder and keeps the available attachment', async () => {
