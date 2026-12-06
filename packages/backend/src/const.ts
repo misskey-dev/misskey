@@ -10,6 +10,8 @@ export const USER_ACTIVE_THRESHOLD = 1000 * 60 * 60 * 24 * 3; // 3days
 
 export const PER_NOTE_REACTION_USER_PAIR_CACHE_MAX = 16;
 
+export const MAX_USER_EMOJIS = 128;
+
 //#region hard limits
 // If you change DB_* values, you must also change the DB schema.
 
