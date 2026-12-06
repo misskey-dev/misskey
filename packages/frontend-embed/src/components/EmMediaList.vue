@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				count === 1 ? [$style.n1] : count === 2 ? $style.n2 : count === 3 ? $style.n3 : count === 4 ? $style.n4 : $style.nMany,
 			]"
 		>
-			<div v-for="media in mediaList.filter(media => previewable(media))" :key="media.id" :class="$style.media">
+			<div v-for="media in mediaList.filter(media => previewable(media))" :class="$style.media">
 				<NoteAttachmentNotice
 					v-if="media.unavailableReason === 'tooLarge'"
 					:class="$style.mediaInner"
@@ -53,7 +53,6 @@ const props = defineProps<{
 const count = computed(() => props.mediaList.filter(media => previewable(media)).length);
 
 const previewable = (file: Misskey.entities.DriveFile): boolean => {
-	if (file.unavailableReason != null) return true;
 	if (file.type === 'image/svg+xml') return true; // svgのwebpublic/thumbnailはpngなのでtrue
 	// FILE_TYPE_BROWSERSAFEに適合しないものはブラウザで表示するのに不適切
 	return (file.type.startsWith('video') || file.type.startsWith('image')) && FILE_TYPE_BROWSERSAFE.includes(file.type);

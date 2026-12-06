@@ -807,7 +807,7 @@ export class DriveService {
 	@bindThis
 	private async deletePostProcess(file: MiDriveFile, isExpired = false, deleter?: MiUser) {
 		// リモートファイル期限切れ削除後は直リンクにする
-		if (isExpired && file.unavailableReason == null && file.userHost !== null && file.uri != null) {
+		if (isExpired && file.userHost !== null && file.uri != null) {
 			await this.driveFilesRepository.update(file.id, {
 				isLink: true,
 				url: file.uri,

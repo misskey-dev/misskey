@@ -705,29 +705,29 @@ export class NoteCreateService implements OnApplicationShutdown {
 
 		// 投稿を作成
 		try {
-			const poll = data.poll;
 			const placeholders = data.newAttachmentPlaceholders ?? [];
-			if (poll || placeholders.length > 0) {
+			if (insert.hasPoll || placeholders.length > 0) {
+				// Start transaction
 				await this.db.transaction(async transactionalEntityManager => {
 					if (placeholders.length > 0) {
 						await transactionalEntityManager.insert(MiDriveFile, placeholders);
 					}
 					await transactionalEntityManager.insert(MiNote, insert);
-					if (poll == null) return;
+					if (!insert.hasPoll) return;
 
-					const pollEntity = new MiPoll({
+					const poll = new MiPoll({
 						noteId: insert.id,
-						choices: poll.choices,
-						expiresAt: poll.expiresAt,
-						multiple: poll.multiple,
-						votes: new Array(poll.choices.length).fill(0),
+						choices: data.poll!.choices,
+						expiresAt: data.poll!.expiresAt,
+						multiple: data.poll!.multiple,
+						votes: new Array(data.poll!.choices.length).fill(0),
 						noteVisibility: insert.visibility,
 						userId: user.id,
 						userHost: user.host,
 						channelId: insert.channelId,
 					});
 
-					await transactionalEntityManager.insert(MiPoll, pollEntity);
+					await transactionalEntityManager.insert(MiPoll, poll);
 				});
 			} else {
 				await this.notesRepository.insert(insert);

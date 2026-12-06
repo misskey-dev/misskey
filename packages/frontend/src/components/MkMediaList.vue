@@ -20,6 +20,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			]"
 		>
 			<template v-for="media in medias.previewable">
+				<XAudio
+					v-if="media.type.startsWith('audio')"
+					:key="`audio:${media.id}`"
+					:class="$style.media"
+					:audio="media"
+					@mediaClick="onMediaClick(media)"
+				/>
 				<NoteAttachmentNotice
 					v-if="media.unavailableReason === 'tooLarge'"
 					:key="media.id"
@@ -27,13 +34,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:originalNoteUrl="originalNoteUrl"
 					:message="i18n.ts.oversizedNoteAttachment"
 					:linkLabel="i18n.ts.showOnRemote"
-				/>
-				<XAudio
-					v-else-if="media.type.startsWith('audio')"
-					:key="`audio:${media.id}`"
-					:class="$style.media"
-					:audio="media"
-					@mediaClick="onMediaClick(media)"
 				/>
 				<XVideo
 					v-else-if="media.type.startsWith('video')"
@@ -88,7 +88,7 @@ const medias = computed(() => {
 	const previewable: Misskey.entities.DriveFile[] = [];
 	const nonPreviewable: Misskey.entities.DriveFile[] = [];
 	for (const file of props.mediaList) {
-		if (file.unavailableReason != null || isPreviewable(file.type)) {
+		if (isPreviewable(file.type)) {
 			previewable.push(file);
 		} else {
 			nonPreviewable.push(file);

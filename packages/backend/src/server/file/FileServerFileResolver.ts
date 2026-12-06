@@ -79,7 +79,6 @@ export class FileServerFileResolver {
 			.getOne();
 
 		if (file == null) return { kind: 'not-found' };
-		if (file.unavailableReason != null) return { kind: 'unavailable' };
 
 		const isThumbnail = file.thumbnailAccessKey === key;
 		const isWebpublic = file.webpublicAccessKey === key;
