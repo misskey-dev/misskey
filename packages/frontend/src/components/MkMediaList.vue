@@ -49,12 +49,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 		</div>
 	</div>
+	<NoteAttachmentNotice
+		v-if="hasOversizedAttachment"
+		:originalNoteUrl="originalNoteUrl"
+		:message="i18n.ts.oversizedNoteAttachment"
+		:linkLabel="i18n.ts.showOnRemote"
+	/>
 </div>
 </template>
 
 <script lang="ts" setup>
 import { computed, markRaw, onMounted, onUnmounted, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
+import NoteAttachmentNotice from '@@/components/NoteAttachmentNotice.vue';
+import { i18n } from '@/i18n.js';
 import type { Content } from '@/components/MkLightbox.item.vue';
 import type { MediaComponentExposes } from '@/types/media-component.js';
 import XBanner from '@/components/MkMediaBanner.vue';
@@ -70,13 +78,17 @@ const props = defineProps<{
 	mediaList: Misskey.entities.DriveFile[];
 	user?: Misskey.entities.User | null; // DriveFileのuserはnullになることがある。その場合に使用する所有者情報
 	raw?: boolean;
+	originalNoteUrl?: string | null;
+	limit?: number;
 }>();
 
 const gallery = useTemplateRef('gallery');
+const hasOversizedAttachment = computed(() => props.mediaList.some(file => file.unavailableReason === 'tooLarge'));
+const visibleFiles = computed(() => props.mediaList.filter(file => file.unavailableReason !== 'tooLarge').slice(0, props.limit));
 const medias = computed(() => {
 	const previewable: Misskey.entities.DriveFile[] = [];
 	const nonPreviewable: Misskey.entities.DriveFile[] = [];
-	for (const file of props.mediaList) {
+	for (const file of visibleFiles.value) {
 		if (isPreviewable(file.type)) {
 			previewable.push(file);
 		} else {
@@ -96,9 +108,9 @@ const markerId = genId();
 async function calcAspectRatio() {
 	if (!gallery.value) return;
 
-	const img = props.mediaList[0];
+	const img = visibleFiles.value[0];
 
-	if (props.mediaList.length !== 1 || !(img.properties.width && img.properties.height)) {
+	if (visibleFiles.value.length !== 1 || !(img.properties.width && img.properties.height)) {
 		gallery.value.style.aspectRatio = '';
 		return;
 	}
@@ -143,8 +155,9 @@ function onMediaClick(file: Misskey.entities.DriveFile) {
 }
 
 async function openGallery(id?: string) {
+	const galleryMedia = medias.value.previewable;
 	if (id == null) {
-		const firstImage = medias.value.previewable[0];
+		const firstImage = galleryMedia[0];
 		if (firstImage == null) return;
 		id = firstImage.id;
 	}
@@ -156,7 +169,7 @@ async function openGallery(id?: string) {
 		return markRaw(found);
 	};
 
-	const contents = medias.value.previewable.map<Content>(media => ({
+	const contents = galleryMedia.map<Content>(media => ({
 		id: media.id,
 		type: getType(media.type),
 		url: media.url,

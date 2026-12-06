@@ -34,6 +34,7 @@
 	},
 	"include": [
 		"@types/**/*.ts",
+		"components/**/*.vue",
 		"js/**/*"
 	],
 	"exclude": [

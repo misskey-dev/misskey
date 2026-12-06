@@ -76,6 +76,7 @@ describe('NoteCreateService', () => {
 			userId: null,
 			user: null,
 			userHost: null,
+			unavailableReason: null,
 			md5: '',
 			name: '',
 			type: '',

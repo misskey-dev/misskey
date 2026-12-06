@@ -12,10 +12,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<EmMfm v-if="note.text" :text="note.text" :author="note.user" :nyaize="'respect'" :emojiUrls="note.emojis"/>
 		<EmA v-if="note.renoteId" :class="$style.rp" :to="`/notes/${note.renoteId}`">RN: ...</EmA>
 	</div>
-	<details v-if="note.files && note.files.length > 0">
-		<summary>({{ i18n.tsx.withNFiles({ n: note.files.length }) }})</summary>
-		<EmMediaList :mediaList="note.files" :originalEntityUrl="`${url}/notes/${note.id}`"/>
+	<details v-if="availableFiles.length > 0">
+		<summary>({{ i18n.tsx.withNFiles({ n: availableFiles.length }) }})</summary>
+		<EmMediaList :mediaList="availableFiles" :originalEntityUrl="`${url}/notes/${note.id}`"/>
 	</details>
+	<NoteAttachmentNotice
+		v-if="note.files && note.files.length > availableFiles.length"
+		:originalNoteUrl="note.url || note.uri"
+		:message="i18n.ts.oversizedNoteAttachment"
+		:linkLabel="i18n.ts.showOnRemote"
+	/>
 	<details v-if="note.poll">
 		<summary>{{ i18n.ts.poll }}</summary>
 		<EmPoll :noteId="note.id" :poll="note.poll"/>
@@ -30,8 +36,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import * as Misskey from 'misskey-js';
+import NoteAttachmentNotice from '@@/components/NoteAttachmentNotice.vue';
 import EmMediaList from '@/components/EmMediaList.vue';
 import EmPoll from '@/components/EmPoll.vue';
 import { i18n } from '@/i18n.js';
@@ -44,6 +51,7 @@ const props = defineProps<{
 	note: Misskey.entities.Note;
 }>();
 
+const availableFiles = computed(() => props.note.files?.filter(file => file.unavailableReason !== 'tooLarge') ?? []);
 const isLong = shouldCollapsed(props.note, []);
 
 const collapsed = ref(isLong);

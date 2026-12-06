@@ -7,6 +7,8 @@ import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { In } from 'typeorm';
 import * as Redis from 'ioredis';
 import { DI } from '@/di-symbols.js';
+import { DownloadSizeExceededError } from '@/core/DownloadService.js';
+import { DriveService } from '@/core/DriveService.js';
 import type { PollsRepository, EmojisRepository, MiMeta } from '@/models/_.js';
 import type { Config } from '@/config.js';
 import type { MiRemoteUser } from '@/models/User.js';
@@ -70,6 +72,7 @@ export class ApNoteService {
 		private utilityService: UtilityService,
 		private apAudienceService: ApAudienceService,
 		private apMentionService: ApMentionService,
+		private driveService: DriveService,
 		private apImageService: ApImageService,
 		private apQuestionService: ApQuestionService,
 		private pollService: PollService,
@@ -230,11 +233,19 @@ export class ApNoteService {
 
 		// 添付ファイル
 		const files: MiDriveFile[] = [];
+		const newAttachmentPlaceholders: MiDriveFile[] = [];
 
 		for (const attach of toArray(note.attachment)) {
 			attach.sensitive ??= note.sensitive;
-			const file = await this.apImageService.resolveImage(actor, attach);
-			if (file) files.push(file);
+			try {
+				const file = await this.apImageService.resolveImage(actor, attach);
+				if (file) files.push(file);
+			} catch (err) {
+				if (!(err instanceof DownloadSizeExceededError)) throw err;
+				const placeholder = await this.driveService.buildOversizedAttachment(actor, attach.sensitive === true);
+				files.push(placeholder);
+				newAttachmentPlaceholders.push(placeholder);
+			}
 		}
 
 		// リプライ
@@ -327,6 +338,7 @@ export class ApNoteService {
 			return await this.noteCreateService.create(actor, {
 				createdAt: note.published ? new Date(note.published) : null,
 				files,
+				newAttachmentPlaceholders,
 				reply,
 				renote: quote,
 				name: note.name,

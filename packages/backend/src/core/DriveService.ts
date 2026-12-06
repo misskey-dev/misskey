@@ -511,6 +511,7 @@ export class DriveService {
 			const matched = await this.driveFilesRepository.findOneBy({
 				md5: info.md5,
 				userId: user.id,
+				unavailableReason: IsNull(),
 			});
 
 			if (matched) {
@@ -822,13 +823,15 @@ export class DriveService {
 			await this.driveFilesRepository.delete(file.id);
 		}
 
-		this.driveChart.update(file, false);
-		if (file.userHost == null) {
-			// ローカルユーザーのみ
-			this.perUserDriveChart.update(file, false);
-		} else {
-			if (this.meta.enableChartsForFederatedInstances) {
-				this.instanceChart.updateDrive(file, false);
+		if (file.unavailableReason == null) {
+			this.driveChart.update(file, false);
+			if (file.userHost == null) {
+				// ローカルユーザーのみ
+				this.perUserDriveChart.update(file, false);
+			} else {
+				if (this.meta.enableChartsForFederatedInstances) {
+					this.instanceChart.updateDrive(file, false);
+				}
 			}
 		}
 
@@ -866,6 +869,28 @@ export class DriveService {
 				});
 			}
 		}
+	}
+
+	/** Build a placeholder to be inserted in the same transaction as its note. */
+	@bindThis
+	public async buildOversizedAttachment(user: MiRemoteUser, sensitive: boolean): Promise<MiDriveFile> {
+		const file = new MiDriveFile();
+		file.id = this.idService.gen();
+		file.userId = user.id;
+		file.userHost = user.host;
+		file.name = 'dummy.png';
+		file.url = `${this.config.url}/client-assets/${file.name}`;
+		file.type = 'image/png';
+		file.md5 = '596aac5343d20c602ff2868ea54176bb'; // MD5 of packages/frontend/assets/dummy.png
+		file.properties = { width: 256, height: 256 };
+		file.size = 0;
+		file.storedInternal = false;
+		file.isLink = true;
+		file.unavailableReason = 'tooLarge';
+		file.isSensitive = sensitive
+			|| this.utilityService.isMediaSilencedHost(this.meta.mediaSilencedHosts, user.host)
+			|| (await this.roleService.getUserPolicies(user.id)).alwaysMarkNsfw;
+		return file;
 	}
 
 	@bindThis

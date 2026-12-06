@@ -773,6 +773,10 @@ export interface Locale extends ILocale {
      */
     "showOnRemote": string;
     /**
+     * サイズ上限を超えた添付ファイルを取得できませんでした。
+     */
+    "oversizedNoteAttachment": string;
+    /**
      * リモートで続行
      */
     "continueOnRemote": string;

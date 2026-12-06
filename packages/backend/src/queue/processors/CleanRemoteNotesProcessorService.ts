@@ -6,12 +6,13 @@
 import { setTimeout } from 'node:timers/promises';
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
-import { DataSource, IsNull, LessThan, QueryFailedError, Not } from 'typeorm';
+import { DataSource, Any, IsNull, LessThan, QueryFailedError, Not } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { MiMeta, MiNote, NotesRepository } from '@/models/_.js';
 import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
+import { deleteNotesWithAttachmentPlaceholders } from '@/misc/delete-notes-with-attachment-placeholders.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import type * as Bull from 'bullmq';
 
@@ -311,7 +312,7 @@ export class CleanRemoteNotesProcessorService {
 			const deletableNoteIds = noteIds.filter(result => result.isRemovable).map(result => result.id);
 			if (deletableNoteIds.length > 0) {
 				try {
-					await this.notesRepository.delete(deletableNoteIds);
+					await deleteNotesWithAttachmentPlaceholders(this.notesRepository, { id: Any(deletableNoteIds) });
 
 					for (const id of deletableNoteIds) {
 						const t = this.idService.parse(id).date.getTime();

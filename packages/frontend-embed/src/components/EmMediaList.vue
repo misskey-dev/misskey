@@ -5,28 +5,36 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div>
-	<div v-for="media in mediaList.filter(media => !previewable(media))" :key="media.id" :class="$style.banner">
+	<div v-for="media in availableMedia.filter(media => !previewable(media))" :key="media.id" :class="$style.banner">
 		<XBanner :media="media" :href="originalEntityUrl"/>
 	</div>
-	<div v-if="mediaList.filter(media => previewable(media)).length > 0" :class="$style.container">
+	<div v-if="count > 0" :class="$style.container">
 		<div
 			:class="[
 				$style.medias,
 				count === 1 ? [$style.n1] : count === 2 ? $style.n2 : count === 3 ? $style.n3 : count === 4 ? $style.n4 : $style.nMany,
 			]"
 		>
-			<div v-for="media in mediaList.filter(media => previewable(media))" :class="$style.media">
+			<div v-for="media in previewableMedia" :class="$style.media">
 				<XVideo v-if="media.type.startsWith('video')" :key="`video:${media.id}`" :class="$style.mediaInner" :video="media" :href="originalEntityUrl"/>
 				<XImage v-else-if="media.type.startsWith('image')" :key="`image:${media.id}`" :class="$style.mediaInner" class="image" :image="media" :raw="raw" :href="originalEntityUrl"/>
 			</div>
 		</div>
 	</div>
+	<NoteAttachmentNotice
+		v-if="hasOversizedAttachment"
+		:originalNoteUrl="originalNoteUrl"
+		:message="i18n.ts.oversizedNoteAttachment"
+		:linkLabel="i18n.ts.showOnRemote"
+	/>
 </div>
 </template>
 
 <script lang="ts" setup>
 import { computed } from 'vue';
 import * as Misskey from 'misskey-js';
+import NoteAttachmentNotice from '@@/components/NoteAttachmentNotice.vue';
+import { i18n } from '@/i18n.js';
 import XBanner from './EmMediaBanner.vue';
 import XImage from './EmMediaImage.vue';
 import XVideo from './EmMediaVideo.vue';
@@ -35,12 +43,16 @@ import { FILE_TYPE_BROWSERSAFE } from '@@/js/const.js';
 const props = defineProps<{
 	mediaList: Misskey.entities.DriveFile[];
 	raw?: boolean;
+	originalNoteUrl?: string | null;
 
 	/** 埋め込みページ用 親要素の正規URL */
 	originalEntityUrl: string;
 }>();
 
-const count = computed(() => props.mediaList.filter(media => previewable(media)).length);
+const availableMedia = computed(() => props.mediaList.filter(media => media.unavailableReason !== 'tooLarge'));
+const hasOversizedAttachment = computed(() => props.mediaList.some(media => media.unavailableReason === 'tooLarge'));
+const previewableMedia = computed(() => availableMedia.value.filter(previewable));
+const count = computed(() => previewableMedia.value.length);
 
 const previewable = (file: Misskey.entities.DriveFile): boolean => {
 	if (file.type === 'image/svg+xml') return true; // svgのwebpublic/thumbnailはpngなのでtrue

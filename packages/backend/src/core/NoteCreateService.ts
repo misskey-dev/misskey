@@ -14,7 +14,7 @@ import { extractHashtags } from '@/misc/extract-hashtags.js';
 import type { IMentionedRemoteUsers } from '@/models/Note.js';
 import { MiNote } from '@/models/Note.js';
 import type { BlockingsRepository, ChannelFollowingsRepository, ChannelsRepository, DriveFilesRepository, FollowingsRepository, InstancesRepository, MiFollowing, MiMeta, MutingsRepository, NotesRepository, NoteThreadMutingsRepository, UserListMembershipsRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
-import type { MiDriveFile } from '@/models/DriveFile.js';
+import { MiDriveFile } from '@/models/DriveFile.js';
 import type { MiApp } from '@/models/App.js';
 import { concat } from '@/misc/prelude/array.js';
 import { IdService } from '@/core/IdService.js';
@@ -175,6 +175,7 @@ type Option = {
 	reply?: MiNote | null;
 	renote?: MiNote | null;
 	files?: MiDriveFile[] | null;
+	newAttachmentPlaceholders?: MiDriveFile[];
 	poll?: IPoll | null;
 	localOnly?: boolean | null;
 	reactionAcceptance?: MiNote['reactionAcceptance'];
@@ -704,10 +705,15 @@ export class NoteCreateService implements OnApplicationShutdown {
 
 		// 投稿を作成
 		try {
-			if (insert.hasPoll) {
+			const placeholders = data.newAttachmentPlaceholders ?? [];
+			if (insert.hasPoll || placeholders.length > 0) {
 				// Start transaction
 				await this.db.transaction(async transactionalEntityManager => {
+					if (placeholders.length > 0) {
+						await transactionalEntityManager.insert(MiDriveFile, placeholders);
+					}
 					await transactionalEntityManager.insert(MiNote, insert);
+					if (!insert.hasPoll) return;
 
 					const poll = new MiPoll({
 						noteId: insert.id,
