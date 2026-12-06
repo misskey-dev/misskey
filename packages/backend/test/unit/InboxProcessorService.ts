@@ -59,7 +59,7 @@ describe('Inbox LD signature verification', () => {
 			{},
 			{ inbox: vi.fn() },
 			{ inbox: vi.fn() },
-			{ logger: { createSubLogger: () => ({ debug: vi.fn() }) } },
+			{ logger: { createSubLogger: () => ({ debug: vi.fn(), isLevelEnabled: () => false }) } },
 		] as unknown as ConstructorParameters<typeof InboxProcessorService>);
 		return { inbox, performActivity };
 	}
