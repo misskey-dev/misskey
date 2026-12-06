@@ -16,6 +16,7 @@ export type ImageCompositorFunction<PS extends ImageCompositorFunctionParams = I
 		u: Record<string, WebGLUniformLocation>;
 		width: number;
 		height: number;
+		bindDataTexture: (location: WebGLUniformLocation, data: Float32Array<ArrayBuffer>) => void;
 		textures: Map<string, { texture: WebGLTexture; width: number; height: number; }>;
 	}) => void;
 };
@@ -40,6 +41,7 @@ export class ImageCompositor<FNS extends Record<string, ImageCompositorFunction<
 	private renderWidth: number;
 	private renderHeight: number;
 	private baseTexture: WebGLTexture;
+	private dataTexture: WebGLTexture | null = null;
 	private shaderCache: Map<string, WebGLProgram> = new Map();
 	private perLayerResultTextures: Map<string, WebGLTexture> = new Map();
 	private perLayerResultFrameBuffers: Map<string, WebGLFramebuffer> = new Map();
@@ -122,13 +124,24 @@ export class ImageCompositor<FNS extends Record<string, ImageCompositorFunction<
 	}
 
 	private extractUniformNamesFromShader(shader: string): string[] {
-		const uniformRegex = /uniform\s+\w+\s+(\w+)\s*;/g;
+		const uniformRegex = /uniform\s+(?:(?:lowp|mediump|highp)\s+)?\w+\s+u_(\w+)\s*;/g;
 		const uniforms: string[] = [];
 		let match;
 		while ((match = uniformRegex.exec(shader)) !== null) {
-			uniforms.push(match[1].replace(/^u_/, ''));
+			uniforms.push(match[1]);
 		}
 		return uniforms;
+	}
+
+	private bindDataTexture(location: WebGLUniformLocation, data: Float32Array<ArrayBuffer>) {
+		const gl = this.gl;
+		gl.activeTexture(gl.TEXTURE1);
+		this.dataTexture ??= createTexture(gl);
+		gl.bindTexture(gl.TEXTURE_2D, this.dataTexture);
+		// Each RGBA32F texel holds four values. NEAREST sampling needs no float filtering extension.
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, data.length / 4, 1, 0, gl.RGBA, gl.FLOAT, data);
+		gl.uniform1i(location, 1);
+		gl.activeTexture(gl.TEXTURE0);
 	}
 
 	private renderLayer(layer: ImageCompositorLayer, preTexture: WebGLTexture, invert = false) {
@@ -172,6 +185,7 @@ export class ImageCompositor<FNS extends Record<string, ImageCompositorFunction<
 			u: Object.fromEntries(fn.uniforms.map(u => [u, gl.getUniformLocation(shaderProgram, 'u_' + u)!])),
 			width: this.renderWidth,
 			height: this.renderHeight,
+			bindDataTexture: (location, data) => this.bindDataTexture(location, data),
 			textures: this.registeredTextures,
 		});
 
@@ -303,6 +317,7 @@ export class ImageCompositor<FNS extends Record<string, ImageCompositorFunction<
 		}
 		this.registeredTextures.clear();
 
+		this.gl.deleteTexture(this.dataTexture);
 		this.gl.deleteTexture(this.baseTexture);
 
 		if (disposeCanvas) {

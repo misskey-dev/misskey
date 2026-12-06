@@ -29,6 +29,8 @@
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1654)
 - Fix: ドロワーメニューの背後のタッチ操作により意図しない動作が発生する問題を修正  
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1691)
+- Fix: 一部のモバイル端末で画像エフェクトの「ティアリング」「ブロックノイズ」が描画されない問題を修正  
+  (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1716)
 
 ### Server
 - Enhance: パフォーマンス向上
