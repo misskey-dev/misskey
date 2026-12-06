@@ -13,6 +13,8 @@ export const PER_NOTE_REACTION_USER_PAIR_CACHE_MAX = 16;
 //#region hard limits
 // If you change DB_* values, you must also change the DB schema.
 
+export const MAX_CHANNEL_PINNED_NOTES = 50;
+
 /**
  * Maximum note text length that can be stored in DB.
  * Surrogate pairs count as one
