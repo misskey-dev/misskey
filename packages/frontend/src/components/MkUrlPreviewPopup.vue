@@ -32,6 +32,12 @@ const top = ref(0);
 const left = ref(0);
 
 onMounted(() => {
+	// 描画前に閉じられた場合は Transition の afterLeave が発火しないため、ここで破棄を通知する
+	if (!props.showing) {
+		emit('closed');
+		return;
+	}
+
 	const rect = props.anchorElement.getBoundingClientRect();
 	const x = Math.max((rect.left + (props.anchorElement.offsetWidth / 2)) - (300 / 2), 6) + window.scrollX;
 	const y = rect.top + props.anchorElement.offsetHeight + window.scrollY;
