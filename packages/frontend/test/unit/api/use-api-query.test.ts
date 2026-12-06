@@ -691,6 +691,48 @@ describe('useApiQuery の失敗時の後始末', () => {
 		expect(q.error.value).toBeNull();
 	});
 
+	test.each(['isPending', 'data'] as const)('無効化後に %s の同期監視が再取得しても前のデータを残さない', async (observed) => {
+		const enabled = ref(true);
+		const q = inScope(() => useApiQuery('notes/show', {
+			params: () => ({ noteId: 'a' }),
+			enabled: () => enabled.value,
+		}));
+		calls[0].respond(ok({ id: 'a' }));
+		await flush();
+		const refresh = q.refetch();
+		expect(q.data.value?.id).toBe('a');
+
+		function restart() {
+			enabled.value = true;
+			void q.refetch();
+		}
+
+		q.scope.run(() => {
+			if (observed === 'isPending') {
+				watch(q.isPending, (pending) => {
+					if (!pending) restart();
+				}, { flush: 'sync', once: true });
+			} else {
+				watch(q.data, (data) => {
+					if (data == null) restart();
+				}, { flush: 'sync', once: true });
+			}
+		});
+
+		enabled.value = false;
+		await refresh;
+		await flush();
+
+		expect(q.data.value).toBeUndefined();
+		expect(calls).toHaveLength(3);
+		expect(calls[1].opts.signal?.aborted).toBe(true);
+		expect(calls[2].opts.signal?.aborted).toBe(false);
+		calls[2].respond(ng());
+		await flush();
+		expect(q.error.value).not.toBeNull();
+		expect(q.data.value).toBeUndefined();
+	});
+
 	test('手動取得で旧条件のエラーを消した同期監視が始めた取得を保持する', async () => {
 		const id = ref('a');
 		const q = inScope(() => useApiQuery('notes/show', { params: () => ({ noteId: id.value }), manual: true }));

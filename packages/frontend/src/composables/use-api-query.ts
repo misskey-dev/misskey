@@ -146,9 +146,11 @@ function useQuery<P, T>(method: 'POST' | 'GET', endpoint: string, opts: UseApiQu
 
 	function resetQuery(failure?: ApiFailure): void {
 		seenParams = null;
-		const resetGeneration = cancelInflight();
-		if (resetGeneration !== generation) return;
+		// isPending の監視から取り直しても、無効化されたデータは保持しない。
+		const generationBeforeClear = generation;
 		clearData();
+		if (generationBeforeClear !== generation) return;
+		const resetGeneration = cancelInflight();
 		if (resetGeneration !== generation) return;
 		const nextError = failure == null ? null : toQueryError(failure);
 		if (resetGeneration === generation) error.value = nextError;
