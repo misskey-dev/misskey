@@ -27,16 +27,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:audio="media"
 					@mediaClick="onMediaClick(media)"
 				/>
-				<NoteAttachmentNotice
-					v-if="media.unavailableReason === 'tooLarge'"
-					:key="media.id"
-					:class="$style.media"
-					:originalNoteUrl="originalNoteUrl"
-					:message="i18n.ts.oversizedNoteAttachment"
-					:linkLabel="i18n.ts.showOnRemote"
-				/>
 				<XVideo
-					v-else-if="media.type.startsWith('video')"
+					v-if="media.type.startsWith('video')"
 					:key="`video:${media.id}`"
 					:ref="(comp) => { mediaComponents.set(media.id, comp as InstanceType<typeof XVideo> | null); }"
 					:class="$style.media"
@@ -57,6 +49,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 		</div>
 	</div>
+	<NoteAttachmentNotice
+		v-if="hasOversizedAttachment"
+		:originalNoteUrl="originalNoteUrl"
+		:message="i18n.ts.oversizedNoteAttachment"
+		:linkLabel="i18n.ts.showOnRemote"
+	/>
 </div>
 </template>
 
@@ -81,13 +79,16 @@ const props = defineProps<{
 	user?: Misskey.entities.User | null; // DriveFileのuserはnullになることがある。その場合に使用する所有者情報
 	raw?: boolean;
 	originalNoteUrl?: string | null;
+	limit?: number;
 }>();
 
 const gallery = useTemplateRef('gallery');
+const hasOversizedAttachment = computed(() => props.mediaList.some(file => file.unavailableReason === 'tooLarge'));
+const visibleFiles = computed(() => props.mediaList.filter(file => file.unavailableReason !== 'tooLarge').slice(0, props.limit));
 const medias = computed(() => {
 	const previewable: Misskey.entities.DriveFile[] = [];
 	const nonPreviewable: Misskey.entities.DriveFile[] = [];
-	for (const file of props.mediaList) {
+	for (const file of visibleFiles.value) {
 		if (isPreviewable(file.type)) {
 			previewable.push(file);
 		} else {
@@ -107,9 +108,9 @@ const markerId = genId();
 async function calcAspectRatio() {
 	if (!gallery.value) return;
 
-	const img = props.mediaList[0];
+	const img = visibleFiles.value[0];
 
-	if (props.mediaList.length !== 1 || !(img.properties.width && img.properties.height)) {
+	if (visibleFiles.value.length !== 1 || !(img.properties.width && img.properties.height)) {
 		gallery.value.style.aspectRatio = '';
 		return;
 	}
@@ -154,7 +155,7 @@ function onMediaClick(file: Misskey.entities.DriveFile) {
 }
 
 async function openGallery(id?: string) {
-	const galleryMedia = medias.value.previewable.filter(media => media.unavailableReason == null);
+	const galleryMedia = medias.value.previewable;
 	if (id == null) {
 		const firstImage = galleryMedia[0];
 		if (firstImage == null) return;

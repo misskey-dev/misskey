@@ -5,8 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="$style.root">
+	<i class="ti ti-alert-triangle" :class="$style.icon" aria-hidden="true"></i>
 	<span>{{ message }}</span>
-	<a v-if="originalNoteUrl" :href="originalNoteUrl" target="_blank" rel="nofollow noopener noreferrer">{{ linkLabel }}</a>
+	<a v-if="originalNoteUrl" :class="$style.link" :href="originalNoteUrl" target="_blank" rel="nofollow noopener noreferrer">{{ linkLabel }}</a>
 </div>
 </template>
 
@@ -20,21 +21,24 @@ defineProps<{
 
 <style lang="scss" module>
 .root {
-	box-sizing: border-box;
-	display: flex;
-	flex-direction: column;
-	justify-content: safe center;
-	align-items: center;
-	gap: 4px;
-	padding: 8px;
-	overflow: auto;
-	text-align: center;
-	font-size: 0.85em;
-	background: var(--MI_THEME-bg);
-	cursor: auto;
+	font-size: 0.8em;
+	padding: 16px;
+	background: var(--MI_THEME-infoWarnBg);
+	color: var(--MI_THEME-fg);
+	border-radius: var(--MI-radius);
+
+	&:not(:first-child) {
+		margin-top: 8px;
+	}
 }
 
-.root a {
+.icon {
+	margin-inline-end: 8px;
+	color: var(--MI_THEME-infoWarnFg);
+}
+
+.link {
+	margin-inline-start: 4px;
 	text-decoration: underline;
 }
 </style>
