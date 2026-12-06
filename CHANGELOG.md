@@ -4,7 +4,9 @@
 - Redisとの接続ライブラリを ioredis v6 に更新しました。Redisとの接続には従来どおり RESP2 が使用されます。RESP3 を使用する場合は、設定ファイルの `redis` などの項目に `protocol: 3` を指定してください。
 
 ### General
--
+- Enhance: 人気ユーザーの算出基準を変更できるように  
+  (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/653, https://github.com/MisskeyIO/misskey/pull/664, https://github.com/MisskeyIO/misskey/pull/728, https://github.com/MisskeyIO/misskey/pull/734, https://github.com/MisskeyIO/misskey/pull/737)
+- Enhance: 人気ユーザーを表示しないようにできるように
 
 ### Client
 - Enhance: タッチ操作時のライトボックスの操作性を改善
