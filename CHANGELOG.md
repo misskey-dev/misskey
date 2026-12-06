@@ -28,6 +28,8 @@
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1654)
 - Fix: ドロワーメニューの背後のタッチ操作により意図しない動作が発生する問題を修正  
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1691)
+- Fix: 動画再生にブラウザのUIを使用しているとき、全画面表示が乱れる問題を修正  
+  (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1717)
 
 ### Server
 - Enhance: パフォーマンス向上
