@@ -563,9 +563,22 @@ export function useUploader(options: {
 		return menu;
 	}
 
-	async function uploadOne(item: UploaderItem): Promise<'failed' | void> {
-		if (item.uploading || item.uploaded != null) return;
+	// 進行中のアップロード
+	const inflightUploads = new Map<string, Promise<'failed' | void>>();
 
+	function uploadOne(item: UploaderItem): Promise<'failed' | void> {
+		const inflight = inflightUploads.get(item.id);
+		if (inflight != null) return inflight;
+		if (item.uploading || item.uploaded != null) return Promise.resolve();
+
+		const promise = doUploadOne(item).finally(() => {
+			inflightUploads.delete(item.id);
+		});
+		inflightUploads.set(item.id, promise);
+		return promise;
+	}
+
+	async function doUploadOne(item: UploaderItem): Promise<'failed' | void> {
 		item.uploadFailed = false;
 		item.uploading = true;
 		item.progress = null;
