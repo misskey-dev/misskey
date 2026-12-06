@@ -17,22 +17,20 @@ export const fn = defineImageCompositorFunction<{
 	seed: number;
 }>({
 	shader,
-	main: ({ gl, program, u, params }) => {
-		gl.uniform1i(u.amount, params.amount);
+	main: ({ gl, u, params, bindDataTexture }) => {
+		const amount = Math.min(128, Math.max(0, Math.trunc(params.amount) || 0));
+		gl.uniform1i(u.amount, amount);
 		gl.uniform1f(u.channelShift, params.channelShift);
 
 		const rnd = seedrandom(params.seed.toString());
-
-		for (let i = 0; i < params.amount; i++) {
-			const o = gl.getUniformLocation(program, `u_shiftOrigins[${i.toString()}]`);
-			gl.uniform1f(o, rnd());
-
-			const s = gl.getUniformLocation(program, `u_shiftStrengths[${i.toString()}]`);
-			gl.uniform1f(s, (1 - (rnd() * 2)) * params.strength);
-
-			const h = gl.getUniformLocation(program, `u_shiftHeights[${i.toString()}]`);
-			gl.uniform1f(h, rnd() * params.size);
+		const shifts = new Float32Array(Math.max(1, amount) * 4);
+		for (let i = 0; i < amount; i++) {
+			const offset = i * 4;
+			shifts[offset] = rnd();
+			shifts[offset + 1] = (1 - (rnd() * 2)) * params.strength;
+			shifts[offset + 2] = rnd() * params.size;
 		}
+		bindDataTexture(u.shifts, shifts);
 	},
 });
 

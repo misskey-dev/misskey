@@ -18,24 +18,21 @@ export const fn = defineImageCompositorFunction<{
 	seed: number;
 }>({
 	shader,
-	main: ({ gl, program, u, params }) => {
-		gl.uniform1i(u.amount, params.amount);
+	main: ({ gl, u, params, bindDataTexture }) => {
+		const amount = Math.min(128, Math.max(0, Math.trunc(params.amount) || 0));
+		gl.uniform1i(u.amount, amount);
 		gl.uniform1f(u.channelShift, params.channelShift);
-
-		const margin = 0;
+		gl.uniform2f(u.shiftSize, params.width, params.height);
 
 		const rnd = seedrandom(params.seed.toString());
-
-		for (let i = 0; i < params.amount; i++) {
-			const o = gl.getUniformLocation(program, `u_shiftOrigins[${i.toString()}]`);
-			gl.uniform2f(o, (rnd() * (1 + (margin * 2))) - margin, (rnd() * (1 + (margin * 2))) - margin);
-
-			const s = gl.getUniformLocation(program, `u_shiftStrengths[${i.toString()}]`);
-			gl.uniform1f(s, (1 - (rnd() * 2)) * params.strength);
-
-			const sizes = gl.getUniformLocation(program, `u_shiftSizes[${i.toString()}]`);
-			gl.uniform2f(sizes, params.width, params.height);
+		const shifts = new Float32Array(Math.max(1, amount) * 4);
+		for (let i = 0; i < amount; i++) {
+			const offset = i * 4;
+			shifts[offset] = rnd();
+			shifts[offset + 1] = rnd();
+			shifts[offset + 2] = (1 - (rnd() * 2)) * params.strength;
 		}
+		bindDataTexture(u.shifts, shifts);
 	},
 });
 
