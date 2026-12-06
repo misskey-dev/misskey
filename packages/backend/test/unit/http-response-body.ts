@@ -138,6 +138,15 @@ describe('HTTP response body lifecycle', () => {
 		await expectDiscarded(path);
 	});
 
+	test('reports a stable error code for a blocked target', async () => {
+		vi.stubEnv('NODE_ENV', 'production');
+		try {
+			await expect(service.send(url)).rejects.toMatchObject({ name: 'FetchError', code: 'MISSKEY_BLOCKED_ADDRESS' });
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
 	test('callers can read JSON and text and reuse the connection', async () => {
 		const json = await service.send(url);
 		expect(await json.json()).toEqual(payload);

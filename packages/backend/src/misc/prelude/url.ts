@@ -21,3 +21,8 @@ export function query(obj: Record<string, unknown>): string {
 export function appendQuery(url: string, query: string): string {
 	return `${url}${/\?/.test(url) ? url.endsWith('?') ? '' : '&' : '?'}${query}`;
 }
+
+export function getHttpHostname(value: unknown): string | undefined {
+	const url = typeof value === 'string' ? URL.parse(value) : null;
+	return url && (url.protocol === 'http:' || url.protocol === 'https:') ? url.hostname : undefined;
+}

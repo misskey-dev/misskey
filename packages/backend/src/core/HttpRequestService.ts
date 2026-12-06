@@ -28,9 +28,25 @@ export type HttpRequestSendOptions = {
 	validators?: ((res: Response) => void)[];
 };
 
+const credentialUrlErrors = new WeakSet<TypeError>();
+const blockedSockets = new WeakSet<net.Socket>();
+
+export function isCredentialUrlError(error: TypeError): boolean {
+	return credentialUrlErrors.has(error);
+}
+
 export function discardResponseBody(res: Response): void {
 	// node-fetch already listens for body errors. Destroying the body tears down its pipeline.
 	if (res.body instanceof stream.Readable) res.body.destroy();
+}
+
+export function isBlockedHttpSocket(socket: net.Socket | undefined): boolean {
+	return socket != null && blockedSockets.has(socket);
+}
+
+function destroyBlockedSocket(socket: net.Socket, address: string): void {
+	blockedSockets.add(socket);
+	socket.destroy(Object.assign(new Error(`Blocked address: ${address}`), { code: 'MISSKEY_BLOCKED_ADDRESS' }));
 }
 
 class HttpRequestServiceAgent extends http.Agent {
@@ -54,7 +70,7 @@ class HttpRequestServiceAgent extends http.Agent {
 				const address = socket.remoteAddress;
 				if (address && ipaddr.isValid(address)) {
 					if (this.isPrivateIp(address)) {
-						socket.destroy(new Error(`Blocked address: ${address}`));
+						destroyBlockedSocket(socket, address);
 					}
 				}
 			}
@@ -99,7 +115,7 @@ class HttpsRequestServiceAgent extends https.Agent {
 				const address = socket.remoteAddress;
 				if (address && ipaddr.isValid(address)) {
 					if (this.isPrivateIp(address)) {
-						socket.destroy(new Error(`Blocked address: ${address}`));
+						destroyBlockedSocket(socket, address);
 					}
 				}
 			}
@@ -372,6 +388,10 @@ export class HttpRequestService {
 		} catch (error) {
 			clearTimeout(timer);
 			if (res) discardResponseBody(res);
+			// node-fetch は、認証情報を含む URL を送信前に TypeError で拒否する。
+			if (!res && error instanceof TypeError && error.message.endsWith(' is an url with embedded credentials.')) {
+				credentialUrlErrors.add(error);
+			}
 			throw error;
 		}
 	}

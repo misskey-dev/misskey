@@ -11,6 +11,9 @@ import type { Sharp } from 'sharp';
 import { sharpBmp } from '@misskey-dev/sharp-read-bmp';
 import { In, IsNull } from 'typeorm';
 import { DeleteObjectCommandInput, PutObjectCommandInput, NoSuchKey } from '@aws-sdk/client-s3';
+import { RequestError, TimeoutError } from 'got';
+import { knownNetworkErrorCode, summarizeServiceError } from '@/logging/log-error-reasons.js';
+import { projectLogError } from '@/logging/project-log-error.js';
 import { DI } from '@/di-symbols.js';
 import type { DriveFilesRepository, UsersRepository, DriveFoldersRepository, UserProfilesRepository, MiMeta } from '@/models/_.js';
 import type { Config } from '@/config.js';
@@ -21,6 +24,7 @@ import { IdService } from '@/core/IdService.js';
 import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
 import { FILE_TYPE_BROWSERSAFE } from '@/const.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
+import { getHttpHostname } from '@/misc/prelude/url.js';
 import { contentDisposition } from '@/misc/content-disposition.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { VideoProcessingService } from '@/core/VideoProcessingService.js';
@@ -32,7 +36,8 @@ import { createTemp } from '@/misc/create-temp.js';
 import DriveChart from '@/core/chart/charts/drive.js';
 import PerUserDriveChart from '@/core/chart/charts/per-user-drive.js';
 import InstanceChart from '@/core/chart/charts/instance.js';
-import { DownloadService } from '@/core/DownloadService.js';
+import { DownloadService, isDownloadSizeLimitError } from '@/core/DownloadService.js';
+import { isBlockedHttpSocket } from '@/core/HttpRequestService.js';
 import { S3Service } from '@/core/S3Service.js';
 import { InternalStorageService } from '@/core/InternalStorageService.js';
 import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
@@ -44,6 +49,8 @@ import { correctFilename } from '@/misc/correct-filename.js';
 import { isMimeImage } from '@/misc/is-mime-image.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { UtilityService } from '@/core/UtilityService.js';
+
+const maxFileSizeExceededId = 'f9e4e5f3-4df4-40b5-b400-f236945f7073';
 
 type AddFileArgs = {
 	/** User who wish to add file */
@@ -549,7 +556,7 @@ export class DriveService {
 
 				if (maxFileSize < info.size) {
 					if (isLocalUser) {
-						throw new IdentifiableError('f9e4e5f3-4df4-40b5-b400-f236945f7073', 'Max file size exceeded.');
+						throw new IdentifiableError(maxFileSizeExceededId, 'Max file size exceeded.');
 					}
 				}
 
@@ -883,10 +890,12 @@ export class DriveService {
 	}: UploadFromUrlArgs): Promise<MiDriveFile> {
 		// Create temp file
 		const [path, cleanup] = await createTemp();
+		let stage: 'download' | 'store' = 'download';
 
 		try {
 			// write content at URL to temp file
 			const { filename: name } = await this.downloadService.downloadUrl(url, path);
+			stage = 'store';
 
 			// If the comment is same as the name, skip comment
 			// (image.name is passed in when receiving attachment)
@@ -898,9 +907,27 @@ export class DriveService {
 			this.downloaderLogger.succ(`Got: ${driveFile.id}`);
 			return driveFile!;
 		} catch (err) {
-			this.downloaderLogger.error(`Failed to create drive file: ${err}`, {
-				url: url,
-				e: err,
+			const hostname = getHttpHostname(url);
+			this.downloaderLogger.error({
+				eventName: 'drive.upload_from_url.failed',
+				message: 'Failed to create drive file',
+				error: projectLogError(err, cause => {
+					if ((cause instanceof Error && isDownloadSizeLimitError(cause)) ||
+						(cause instanceof IdentifiableError && cause.id === maxFileSizeExceededId)) {
+						return { message: 'Max file size exceeded' };
+					}
+					if (cause instanceof TimeoutError) return { message: 'Download request timed out' };
+					if (cause instanceof RequestError) {
+						// got がソケット遮断のエラーコードを置き換える場合がある。
+						const code = isBlockedHttpSocket(cause.request?.socket) ? 'MISSKEY_BLOCKED_ADDRESS' : knownNetworkErrorCode(cause.code);
+						return { message: code ? `Download request failed (${code})` : 'Download request failed' };
+					}
+					return summarizeServiceError(cause);
+				}),
+				attributes: {
+					'drive.upload.stage': stage,
+					...(hostname ? { 'server.address': hostname } : {}),
+				},
 			});
 			throw err;
 		} finally {

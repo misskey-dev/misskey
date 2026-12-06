@@ -32,6 +32,8 @@ import type { MiLocalUser } from '@/models/User.js';
 import { MemoryKVCache } from '@/misc/cache.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import Logger from '@/logger.js';
+import { summarizeServiceError } from '@/logging/log-error-reasons.js';
+import { projectLogError } from '@/logging/project-log-error.js';
 import { StatusError } from '@/misc/status-error.js';
 import { parseUntrustedHtml, UNTRUSTED_HTML_MAX_LENGTH } from '@/misc/parse-untrusted-html.js';
 import { HtmlTemplateService } from '@/server/web/HtmlTemplateService.js';
@@ -260,7 +262,11 @@ async function discoverClientInformation(logger: Logger, httpRequestService: Htt
 			logo,
 		};
 	} catch (err) {
-		logger.error('Error while fetching client information', { err });
+		logger.error({
+			eventName: 'oauth.client_metadata.discovery.failed',
+			message: 'Failed to discover OAuth client metadata',
+			error: projectLogError(err, summarizeServiceError),
+		});
 		if (err instanceof StatusError) {
 			throw new InvalidRequestError('Failed to fetch client information');
 		}
