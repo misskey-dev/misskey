@@ -1305,6 +1305,7 @@ keepOriginalFilenameDescription: "Si desactives aquesta opció els noms dels fit
 cannotSelectSensitiveMedia: "No podeu seleccionar mitjans sensibles"
 cannotSelectSensitiveMediaDescription: "Si aquest error apareix tot i que no heu marcat el contingut com a sensible vosaltres mateixos, pot ser que s'hagi considerat un mitjà sensible per una detecció automàtica.\nSi, d'acord amb les normes del servidor, no cal que ho sigui, desactiveu la configuració de contingut sensible del fitxer i torneu-ho a provar."
 noDescription: "No hi ha una descripció "
+driveFileSelectionLimitReached: "Podeu seleccionar fins a {max} fitxers alhora."
 alwaysConfirmFollow: "Confirma sempre els seguiments"
 inquiry: "Contacte"
 tryAgain: "Intenta-ho més tard."
