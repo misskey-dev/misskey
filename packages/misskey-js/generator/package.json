@@ -9,7 +9,7 @@
 	"devDependencies": {
 		"@readme/openapi-parser": "11.0.0",
 		"@scalar/openapi-types": "0.9.10",
-		"@types/node": "26.6.6",
+		"@types/node": "26.6.11",
 		"@typescript-eslint/eslint-plugin": "8.74.0",
 		"@typescript-eslint/parser": "8.74.0",
 		"openapi-typescript": "7.13.0",

@@ -169,7 +169,7 @@ describe('export-clips', () => {
 		assert.strictEqual(exported[1].clipNotes[0].note.text, 'baz2');
 	});
 
-	test('Clipping other user\'s note (followers only notes are excluded when not following)', async () => {
+	test('Clipping other user\'s note (followers only notes are excluded when not following, specified notes are included when specified)', async () => {
 		const res = await api('clips/create', {
 			name: 'kawaii',
 			description: 'kawaii',
@@ -182,20 +182,30 @@ describe('export-clips', () => {
 			visibility: 'followers',
 		});
 
-		const res2 = await api('clips/add-note', {
-			clipId: clip.id,
-			noteId: note.id,
-		}, alice);
-		assert.strictEqual(res2.status, 204);
+		// フォローしていなくても宛先に指定されていれば見れる
+		const specifiedNote = await post(bob, {
+			text: 'specified baz',
+			visibility: 'specified',
+			visibleUserIds: [alice.id],
+		});
+
+		for (const noteId of [note.id, specifiedNote.id]) {
+			const res2 = await api('clips/add-note', {
+				clipId: clip.id,
+				noteId,
+			}, alice);
+			assert.strictEqual(res2.status, 204);
+		}
 
 		const res3 = await api('i/export-clips', {}, alice);
 		assert.strictEqual(res3.status, 204);
 
 		const exported = await pollFirstDriveFile();
-		assert.strictEqual(exported[0].clipNotes.length, 0);
+		assert.strictEqual(exported[0].clipNotes.length, 1);
+		assert.strictEqual(exported[0].clipNotes[0].note.text, 'specified baz');
 	});
 
-	test('Clipping other user\'s note (followers only notes are included when following)', async () => {
+	test('Clipping other user\'s note (followers only notes are included when following, specified notes merely mentioning are excluded)', async () => {
 		// Alice follows Bob
 		await api('following/create', { userId: bob.id }, alice);
 
@@ -211,11 +221,19 @@ describe('export-clips', () => {
 			visibility: 'followers',
 		});
 
-		const res2 = await api('clips/add-note', {
-			clipId: clip.id,
-			noteId: note.id,
-		}, alice);
-		assert.strictEqual(res2.status, 204);
+		// フォローしていても、本文でメンションされているだけで宛先に指定されていなければ見れない
+		const specifiedNote = await post(bob, {
+			text: '@alice specified baz',
+			visibility: 'specified',
+		});
+
+		for (const noteId of [note.id, specifiedNote.id]) {
+			const res2 = await api('clips/add-note', {
+				clipId: clip.id,
+				noteId,
+			}, alice);
+			assert.strictEqual(res2.status, 204);
+		}
 
 		const res3 = await api('i/export-clips', {}, alice);
 		assert.strictEqual(res3.status, 204);
