@@ -25,7 +25,7 @@ description: GitHub 上で Issue / Pull Request を起票する際のルール�
 > 
 > AI がこの内容を起票することはできません。ご自身で以下の脆弱性報告専用フォームに直接記入し、非公開で報告を行ってください。
 > 
-> [脆弱性報告専用フォーム](https://github.com/misskey-dev/misskey/security/policy)
+> [脆弱性報告専用フォーム](https://github.com/misskey-dev/misskey/security/advisories/new)
 
 ## 起票前の確認プロセス
 
