@@ -20,7 +20,7 @@ git status --short
 
 ## 観点
 
-規約の正本は `docs/contributing/` と各ディレクトリの `AGENTS.md` にある。ここには写していない。
+規約は `docs/contributing/` と各ディレクトリの `AGENTS.md` にあり、ここには写していない。
 
 1. `docs/contributing/coding-guidelines.md` を読む。
 2. 変更した領域に対応するファイルを読む。`packages/backend/**` なら `docs/contributing/backend.md` と `packages/backend/AGENTS.md`、`packages/frontend*/**` なら `docs/contributing/frontend.md` と `packages/frontend/AGENTS.md`、`locales/**` なら `locales/README.md` と `locales/AGENTS.md`。migration を含むなら `.agents/references/backend-migration.md`、テストを変えているときは `docs/contributing/testing.md` も読む。

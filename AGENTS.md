@@ -5,7 +5,7 @@ AI コーディングエージェント (Claude Code / Codex / Copilot など) �
 
 ## ディレクトリ別の指示
 
-次のパスのファイルを追加・編集・削除する前に、リポジトリルートから見た右側のファイルを開いて、その指示に従う。複数の領域を変えるときは、該当するものをすべて読む。
+次のパスのファイルを追加・編集・削除する前に、矢印の右に書いたファイルを開いて、その指示に従う。パスはリポジトリルートからの相対パス。複数の領域を変えるときは、該当するものをすべて読む。
 
 - `packages/backend/**` → `packages/backend/AGENTS.md`
 - `packages/frontend/**`、`packages/frontend-embed/**`、`packages/frontend-shared/**` → `packages/frontend/AGENTS.md`
@@ -22,7 +22,7 @@ AI コーディングエージェント (Claude Code / Codex / Copilot など) �
 - PR の merge / close、GitHub などへの投稿、作業ブランチへの force push は、頼まれたときだけ行う。
 - Issue / PR を起票する前に `.claude/skills/creating-issues-and-prs/SKILL.md` を読む。
 
-## 変更を返す前、commit や PR 作成の前に
+## 変更を返す前と commit や PR 作成の前にすること
 
 1. `node scripts/check-shipping.mjs` を 1 回実行する。変更ファイルの ESLint (対象パッケージのみ)、SPDX、翻訳 YAML を検査し、SPDX ヘッダーの欠落は自動で補う。補われたファイルは差分を確かめてから stage する。PASS の項目を手で確認し直さない。統合先が `develop` / `master` 以外のときは `--base <ref>` を付ける。
 2. 型に関わる変更では `pnpm --filter <package> typecheck` を、挙動を変えたときは最も近いテストを実行する。backend のテストの前提は `docs/contributing/testing.md` にある。E2E は接続先 DB のスキーマを作り直すので、消えてよい DB でだけ実行する。
