@@ -82,6 +82,17 @@ describe('PrettyConsoleBackend', () => {
 		expect(output).toHaveBeenCalledWith(`${label} *\t[<white>root</white>]\t${message}`);
 	});
 
+	test('escapes line breaks and terminal control characters in the message', () => {
+		const output = vi.fn();
+		const backend = new PrettyConsoleBackend({ output, withLogTime: () => false });
+
+		backend.write(createRecord({
+			message: 'a\r\nINFO *\t[forged]\x1b[2J\x00\x7f\x9b\u2028b',
+		}));
+
+		expect(output).toHaveBeenCalledWith('<blue>INFO</blue> *\t[<white>root</white>]\ta\\r\\nINFO *\t[forged]\\u001b[2J\\u0000\\u007f\\u009b\\u2028b');
+	});
+
 	test('formats legacy success as DONE while retaining the info severity', () => {
 		const output = vi.fn();
 		const backend = new PrettyConsoleBackend({ output, withLogTime: () => false });

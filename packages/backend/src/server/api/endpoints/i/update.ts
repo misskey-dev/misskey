@@ -7,13 +7,13 @@ import RE2 from 're2';
 import * as mfm from 'mfm-js';
 import { Inject, Injectable } from '@nestjs/common';
 import ms from 'ms';
-import * as htmlParser from 'node-html-parser';
-import { extractCustomEmojisFromMfm } from '@/misc/extract-custom-emojis-from-mfm.js';
+import { extractCustomEmojisFromMfm, extractCustomEmojisFromProfileFields } from '@/misc/extract-custom-emojis-from-mfm.js';
 import { extractHashtags } from '@/misc/extract-hashtags.js';
 import * as Acct from '@/misc/acct.js';
 import type { UsersRepository, DriveFilesRepository, MiMeta, UserProfilesRepository, PagesRepository } from '@/models/_.js';
 import type { MiLocalUser, MiUser } from '@/models/User.js';
-import { birthdaySchema, descriptionSchema, followedMessageSchema, locationSchema, nameSchema } from '@/models/User.js';
+import { birthdaySchema, descriptionSchema, fieldNameSchema, fieldValueSchema, followedMessageSchema, locationSchema, nameSchema } from '@/models/User.js';
+import { MAX_USER_EMOJIS } from '@/const.js';
 import type { MiUserProfile } from '@/models/UserProfile.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
 import { langmap } from '@/misc/langmap.js';
@@ -33,6 +33,7 @@ import { HttpRequestService } from '@/core/HttpRequestService.js';
 import type { Config } from '@/config.js';
 import { AvatarDecorationService } from '@/core/AvatarDecorationService.js';
 import { notificationRecieveConfig } from '@/models/json-schema/user.js';
+import { parseUntrustedHtml } from '@/misc/parse-untrusted-html.js';
 import { ApiLoggerService } from '../../ApiLoggerService.js';
 import { ApiError } from '../../error.js';
 
@@ -179,8 +180,8 @@ export const paramDef = {
 			items: {
 				type: 'object',
 				properties: {
-					name: { type: 'string' },
-					value: { type: 'string' },
+					name: fieldNameSchema,
+					value: fieldValueSchema,
 				},
 				required: ['name', 'value'],
 			},
@@ -523,21 +524,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				tags = extractHashtags(tokens).map(tag => normalizeTag(tag)).splice(0, 32);
 			}
 
-			for (const field of newFields) {
-				const nameTokens = mfm.parseSimple(field.name);
-				const valueTokens = mfm.parseSimple(field.value);
-				emojis = emojis.concat([
-					...extractCustomEmojisFromMfm(nameTokens),
-					...extractCustomEmojisFromMfm(valueTokens),
-				]);
-			}
+			emojis = emojis.concat(extractCustomEmojisFromProfileFields(newFields));
 
 			if (newFollowedMessage != null) {
 				const tokens = mfm.parse(newFollowedMessage);
 				emojis = emojis.concat(extractCustomEmojisFromMfm(tokens));
 			}
 
-			updates.emojis = emojis;
+			updates.emojis = [...new Set(emojis)].slice(0, MAX_USER_EMOJIS);
 			updates.tags = tags;
 
 			// ハッシュタグ更新
@@ -589,7 +583,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		try {
 			const html = await this.httpRequestService.getHtml(url);
 
-			const doc = htmlParser.parse(html);
+			const doc = parseUntrustedHtml(html);
 
 			const myLink = `${this.config.url}/@${user.username}`;
 

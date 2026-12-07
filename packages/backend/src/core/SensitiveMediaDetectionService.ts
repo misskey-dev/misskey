@@ -6,7 +6,7 @@
 import { Injectable, Inject } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
-import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { discardResponseBody, HttpRequestService } from '@/core/HttpRequestService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import type { MiMeta } from '@/models/_.js';
 import type Logger from '@/logger.js';
@@ -154,6 +154,7 @@ export class SensitiveMediaDetectionService {
 			});
 
 			if (!res.ok) {
+				discardResponseBody(res);
 				this.logger.warn(`sensitive detection request failed: ${res.status} ${res.statusText}`);
 				return chunk.map(() => null);
 			}

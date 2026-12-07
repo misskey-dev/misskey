@@ -24,14 +24,27 @@ import { ApiLoggerService } from './ApiLoggerService.js';
 import { AuthenticateService, AuthenticationError } from './AuthenticateService.js';
 import type { Readable } from 'node:stream';
 import type { FastifyRequest, FastifyReply } from 'fastify';
+import type { MultipartFile } from '@fastify/multipart';
 import type { OnApplicationShutdown } from '@nestjs/common';
 import type { IEndpointMeta, IEndpoint } from './endpoints.js';
+
+/** IPの記録済みかどうかを覚えておくユーザー数の上限 */
+const MAX_USER_IP_HISTORIES = 20_000;
+/** 1ユーザーあたりに覚えておくIP数の上限 */
+const MAX_IPS_PER_USER = 32;
 
 const accessDenied = {
 	message: 'Access denied.',
 	code: 'ACCESS_DENIED',
 	id: '56f35758-7dd5-468b-8439-5d6fb8ec9b8e',
 };
+
+const MULTIPART_LIMIT_ERROR_CODES = new Set(['FST_PARTS_LIMIT', 'FST_FIELDS_LIMIT', 'FST_FILES_LIMIT']);
+
+function getMultipartErrorStatusCode(err: unknown): 400 | 413 {
+	const code = typeof err === 'object' && err != null && 'code' in err ? err.code : null;
+	return typeof code === 'string' && MULTIPART_LIMIT_ERROR_CODES.has(code) ? 413 : 400;
+}
 
 /**
  * multipartのpartを一時ファイルへ書き出す。
@@ -103,7 +116,7 @@ export class ApiCallService implements OnApplicationShutdown {
 
 		this.userIpHistoriesClearIntervalId = setInterval(() => {
 			this.userIpHistories.clear();
-		}, 1000 * 60 * 60);
+		}, 1000 * 60 * 60).unref();
 	}
 
 	#sendApiError(reply: FastifyReply, err: ApiError): void {
@@ -235,14 +248,21 @@ export class ApiCallService implements OnApplicationShutdown {
 		request: FastifyRequest<{ Body: Record<string, unknown>, Querystring: Record<string, unknown> }>,
 		reply: FastifyReply,
 	): Promise<void> {
-		const multipartData = await request.file().catch(() => {
-			/* Fastify throws if the remote didn't send multipart data. Return 400 below. */
-		});
-		if (multipartData == null) {
+		const files = request.files();
+		let first: IteratorResult<MultipartFile>;
+		try {
+			first = await files.next();
+		} catch (err) {
+			reply.code(getMultipartErrorStatusCode(err));
+			reply.send();
+			return;
+		}
+		if (first.done) {
 			reply.code(400);
 			reply.send();
 			return;
 		}
+		const multipartData = first.value;
 		const [path, cleanup] = await createTemp();
 
 		try {
@@ -260,6 +280,31 @@ export class ApiCallService implements OnApplicationShutdown {
 			// ファイルサイズが制限を超えていた場合
 			// truncated はストリームを読み切ってからでないと機能しないため、書き出しより後にある必要がある
 			if (multipartData.file.truncated) {
+				reply.code(413);
+				reply.send();
+				return;
+			}
+
+			// ファイルの後に送られたフィールドも受信してから検査する
+			try {
+				const rest = await files.next();
+				if (!rest.done) {
+					rest.value.file.resume();
+					reply.code(413);
+					reply.send();
+					return;
+				}
+			} catch (err) {
+				reply.code(getMultipartErrorStatusCode(err));
+				reply.send();
+				return;
+			}
+
+			// フィールド名・値がサイズ制限を超えて切り詰められていた場合
+			const truncatedField = Object.values(multipartData.fields)
+				.flatMap(v => v == null ? [] : Array.isArray(v) ? v : [v])
+				.some(v => v.type === 'field' && (v.fieldnameTruncated || v.valueTruncated));
+			if (truncatedField) {
 				reply.code(413);
 				reply.send();
 				return;
@@ -328,22 +373,31 @@ export class ApiCallService implements OnApplicationShutdown {
 	private logIp(request: FastifyRequest, user: MiLocalUser) {
 		if (!this.meta.enableIpLogging) return;
 		const ip = request.ip;
-		const ips = this.userIpHistories.get(user.id);
-		if (ips == null || !ips.has(ip)) {
-			if (ips == null) {
-				this.userIpHistories.set(user.id, new Set([ip]));
-			} else {
-				ips.add(ip);
-			}
+		let ips = this.userIpHistories.get(user.id);
+		if (ips?.has(ip)) return;
 
-			try {
-				this.userIpsRepository.createQueryBuilder().insert().values({
-					createdAt: new Date(),
-					userId: user.id,
-					ip: ip,
-				}).orIgnore(true).execute();
-			} catch {
+		// 1時間ごとに全てクリアするが、その間もアクティブなユーザー数やIP数に比例して増え続けないよう上限を設ける。
+		// (userId, ip) のユニーク制約とorIgnoreにより記録内容は重複しない
+		if (ips == null) {
+			if (this.userIpHistories.size >= MAX_USER_IP_HISTORIES) {
+				const oldest = this.userIpHistories.keys().next();
+				if (!oldest.done) this.userIpHistories.delete(oldest.value);
 			}
+			ips = new Set();
+			this.userIpHistories.set(user.id, ips);
+		} else if (ips.size >= MAX_IPS_PER_USER) {
+			const oldest = ips.values().next();
+			if (!oldest.done) ips.delete(oldest.value);
+		}
+		ips.add(ip);
+
+		try {
+			this.userIpsRepository.createQueryBuilder().insert().values({
+				createdAt: new Date(),
+				userId: user.id,
+				ip: ip,
+			}).orIgnore(true).execute();
+		} catch {
 		}
 	}
 
