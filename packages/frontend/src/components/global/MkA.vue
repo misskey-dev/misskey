@@ -36,8 +36,6 @@ const isWindow = inject<boolean>('inWindow', false);
 
 const el = useTemplateRef('el');
 
-defineExpose({ $el: el });
-
 const router = useRouter();
 
 const active = computed(() => {
@@ -112,4 +110,14 @@ function nav(ev: PointerEvent) {
 
 	router.pushByPath(props.to, ev.ctrlKey ? 'forcePage' : null);
 }
+
+function focus() {
+	el.value?.focus();
+}
+
+
+defineExpose({
+	focus,
+	$el: el,
+});
 </script>

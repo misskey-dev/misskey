@@ -46,7 +46,7 @@
 		"sass-embedded": "1.108.2",
 		"tsx": "4.23.15",
 		"vite": "8.4.0",
-		"vize": "0.745.0",
+		"vize": "0.857.0",
 		"vue-component-type-helpers": "3.3.14",
 		"vue-eslint-parser": "10.4.2"
 	}

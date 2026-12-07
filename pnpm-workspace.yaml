@@ -58,6 +58,8 @@ minimumReleaseAgeExclude:
   - vize
   - '@tsrs/*'
   - tsrs
+  - '@typescript/typescript-*'
+  - typescript
   # そのうち消す
   - tar@8.0.5
 overrides:
