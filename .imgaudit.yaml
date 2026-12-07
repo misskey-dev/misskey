@@ -1,0 +1,8 @@
+# Advisory configuration: report findings, never fail the build.
+fail-on: none
+
+# Misskey's own published images are built from this repository, so their tags
+# are expected to exist and are not third-party dependencies to audit.
+ignore-images:
+  - misskey/misskey*
+  - ghcr.io/misskey-dev/misskey*
