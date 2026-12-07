@@ -1,6 +1,6 @@
 # Copilot Instructions for Misskey
 
-AI エージェント向けの指示の正本は、リポジトリルートの `AGENTS.md` と、各ディレクトリの `AGENTS.md` (`packages/backend/`、`packages/frontend/`、`locales/`) にある。人間向けの規約は `CONTRIBUTING.md` と `docs/contributing/` にある。
+AI エージェント向けの指示は、リポジトリルートの `AGENTS.md` と、各ディレクトリの `AGENTS.md` (`packages/backend/`、`packages/frontend/`、`locales/`) にある。人間向けの規約は `CONTRIBUTING.md` と `docs/contributing/` にある。
 
 `AGENTS.md` を読まない環境でも、次の 2 つは守る。
 
