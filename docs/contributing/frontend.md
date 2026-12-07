@@ -10,11 +10,38 @@ Misskey uses Vue(v3) as its front-end framework.
 - **When creating a new component, please use the Composition API (with [`<script setup>`](https://vuejs.org/api/sfc-script-setup.html), [`ref`](https://vuejs.org/guide/essentials/reactivity-fundamentals.html), and [`computed`](https://vuejs.org/guide/essentials/computed.html)) instead of the Options API.**
 	- Some of the existing components are implemented in the Options API, but it is an old implementation. Refactors that migrate those components to the Composition API are also welcome.
 
+## i18n
+UIの文言は `locales/ja-JP.yml` にキーを足し、コードからは `@/i18n.js` の `i18n` を通して参照します。実装は `packages/frontend-shared/js/i18n.ts` です。
+
+- `{name}` のようなプレースホルダを含まないキーは `i18n.ts.key` で参照します。
+- プレースホルダを含むキーは `i18n.tsx.key({ name })` で呼びます。`i18n.ts.key` でも型チェックは通りますが、`{name}` が置換されないまま表示されます (開発ビルドではコンソールに `Missing locale parameters` が出ます)。プレースホルダを含まないキーは `i18n.tsx` にはありません。
+- プレースホルダにリンクやコンポーネントを埋め込むときは、`<I18n>` コンポーネント (`packages/frontend/src/components/global/I18n.vue`) にキーを渡し、プレースホルダと同じ名前の slot を書きます。例は `packages/frontend/src/components/MkDonation.vue` にあります。
+
+```vue
+<I18n :src="i18n.ts.pleaseDonate" tag="span">
+	<template #host>{{ instance.name ?? host }}</template>
+</I18n>
+```
+
+- 一部の翻訳文字列は `<b>` などのHTMLを含み、`v-html` で表示されています。`i18n.tsx` は引数をエスケープせずに埋め込むので、ユーザーやリモートサーバー由来の文字列を `i18n.tsx` の引数にしたり翻訳文字列に連結したりして `v-html` に渡すと、HTMLとして解釈されます。`<I18n>` の slot に渡した値はHTMLとして解釈されません。`<I18n>` は翻訳文字列の中のHTMLも、タグではなく文字として表示します。
+
+キーの型定義は、次のコマンドで再生成されます。
+
+```bash
+pnpm --filter i18n build
+```
+
+再生成されるのは `packages/i18n/src/autogen/locale.ts` で、このファイルはリポジトリで管理されています。フロントエンドは `packages/i18n/built/` の型を参照するため、`pnpm --filter i18n generate` だけでは新しいキーが型チェックで見えません。`pnpm dev` の実行中は、`ja-JP.yml` の変更を検知して同じ再生成が行われます (`packages/i18n/build.ts` の watch)。
+
 ## Tabler Icons
 アイコンは、Production Build時に使用されていないものが削除されるようになっています。
 
 **アイコンを動的に設定する際には、 `ti-${someVal}` のような、アイコン名のみを動的に変化させる実装を行わないでください。**
 必ず `ti-xxx` のような完全なクラス名を含めるようにしてください。
+
+間引きは `packages/icons-subsetter/src/generator.ts` が行います。`packages/frontend/src` と `packages/frontend-embed/src` の `.ts` / `.vue` を別々に文字列として走査し、見つかった `ti-xxx` だけを含むCSSをアプリごとに作ります。`packages/frontend-shared` は走査されないので、そこにだけ書いたクラス名のアイコンは本番ビルドで表示されません。
+
+開発サーバーは全アイコン入りのCSSを読み込むため (`packages/frontend/src/_boot_.ts`)、手元では表示されていても本番ビルドで消えることがあります。
 
 ## nirax
 niraxは、Misskeyで使用しているオリジナルのフロントエンドルーティングシステムです。
@@ -38,6 +65,11 @@ niraxは、Misskeyで使用しているオリジナルのフロントエンド�
 > [!WARNING]
 > 現状、ルートは定義された順に評価されます。
 > たとえば、`/foo/:id`ルート定義の次に`/foo/bar`ルート定義がされていた場合、後者がマッチすることはありません。
+
+ルートは `packages/frontend/src/router.definition.ts` に定義されています。
+たとえば `/my/antennas/create` は `/my/antennas/:antennaId` より前に置かれています。順序が逆だと、`/my/antennas/create` は `antennaId` が `create` の編集画面として解決されます。
+また、配列の最後にある `/:(*)` (not-found) は `/` 以外のすべてのパスに一致するので、これより後ろに足したルートは使われません。
+どちらも型チェックやlintでは検出されません。
 
 ### 複数のルーター
 vue-routerとの最大の違いは、niraxは複数のルーターが存在することを許可している点です。
@@ -122,7 +154,7 @@ export const argTypes = {
 };
 ```
 
-Also, you can use msw to mock API requests in the storybook. Creating a `MyComponent.stories.msw.ts` file to define the mock handlers.
+Also, you can use msw to mock API requests in the storybook. Creating a `MyComponent.msw.ts` file to define the mock handlers.
 
 ```ts
 import { HttpResponse, http } from 'msw';
@@ -144,6 +176,10 @@ marginはそのコンポーネントを使う側が設定する
 
 ## HTMLのクラス名で follow という単語は使わない
 広告ブロッカーで誤ってブロックされる
+
+対象は、`class="..."` に直接書くクラス名など、そのままの名前でHTMLに出るクラス名です。
+CSS Modules (`$style.xxx`) のクラス名は、本番ビルドでは `x` と4文字のハッシュに置き換わるので該当しません (`packages/frontend/vite.config.ts` の `generateScopedName`)。
+ただし開発サーバーでは `components-MkUserInfo-follow` のようにファイル名とクラス名をつないだ名前で出るので、開発サーバーでは該当することがあります。
 
 ## CSS Recipe
 
