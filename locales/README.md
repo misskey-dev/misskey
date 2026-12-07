@@ -14,4 +14,4 @@ Other language files keep the old text until it is translated again on Crowdin, 
 - If all placeholders are removed and the key is read with `i18n.ts.<key>`, the old `{name}` is shown as is.
 - If a string without placeholders gets one, in production `i18n.tsx.<key>()` returns the old text without the value where the call is inlined at build time, and throws a `TypeError` where it is not (for example when the `i18n` object itself is passed around).
 
-CI does not catch any of these.
+The locale job in CI (`.github/workflows/locale.yml`) is allowed to fail (`continue-on-error`), so none of these block a pull request.

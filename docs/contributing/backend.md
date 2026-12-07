@@ -131,7 +131,7 @@ export * as 'foo/bar' from './endpoints/foo/bar.js';
 - `secure: true`: アカウント自身のトークン (Misskey の Web クライアントが使うもの) でだけ呼べる。アクセストークンと未ログインのリクエストは 400 (`ACCESS_DENIED`) になる。この判定はほかの項目より先に行うので、`requireCredential: true` を併用しても未ログインは 401 ではなく 400 になる。`secure` だけでは凍結されたユーザーを拒否しない。
 
 ### エラー
-- `meta.errors` に定義したエラーは `throw new ApiError(meta.errors.<key>)` で投げられ、api.json に載る。`meta.errors` に無いエラーは api.json に載らず、クライアントは返りうる `code` / `id` を事前に知れない。
+- `meta.errors` に定義したエラーは `throw new ApiError(meta.errors.<key>)` で投げられ、api.json に載る。`meta.errors` にも、全 endpoint に共通で足されるエラー (`INVALID_PARAM` など。`src/server/api/openapi/errors.ts`) にも無いエラーは api.json に載らず、クライアントは返りうる `code` / `id` を事前に知れない。
 - `ApiError` はそのまま返る。ステータスは `httpStatusCode` を指定すればその値で、指定しなければ `kind` で決まる (既定の `client` は 400、`permission` は 403、`server` は 500)。
 - endpoint の処理 (`exec`) が投げた `ApiError` 以外の例外は、ログに記録され (telemetry を設定していればそこにも送られ)、500 (`INTERNAL_ERROR`) になる。`ApiError` で包んだ例外は記録されない。
 
@@ -247,7 +247,7 @@ pnpm --filter backend exec typeorm migration:generate -d ormconfig.js -o --esm m
 - CI の migration テスト (`.github/workflows/test-backend.yml` の `migration` ジョブ) は空の DB に `migrate` と `check-migrations` を実行するだけで、`down()` は実行しない。行の有無やテーブルの大きさで結果が変わる問題も見つからない。
 
 ### 列名の変更
-TypeORM がエンティティの列名の変更を `RENAME COLUMN` として出力するのは、テーブルの列数が変わらず、相手側に名前・型・NULL 可否・UNIQUE がすべて一致する列の無い列が、エンティティ側と DB 側に 1 つずつだけあるときに限られる (`typeorm/schema-builder/RdbmsSchemaBuilder.js` の `renameColumns`)。同じテーブルで列の追加・削除や別の列の型の変更を同時にする、複数の列の名前を同時に変える、といった場合は `DROP COLUMN` と `ADD COLUMN` になり、そのまま適用すると列のデータが消える。
+TypeORM がエンティティの列名の変更を `RENAME COLUMN` として出力するのは、テーブルの列数が変わらず、相手側に名前・型・NULL 可否・UNIQUE がすべて一致する列の無い列が、エンティティ側と DB 側に 1 つずつだけあるときに限られる (`typeorm/schema-builder/RdbmsSchemaBuilder.js` の `renameColumns`)。同じテーブルで列の追加・削除や別の列の型の変更を同時にする、複数の列の名前を同時に変える、といった場合は `DROP COLUMN` と `ADD COLUMN` になり、そのまま適用すると列のデータが消える。同じ列の名前と型を同時に変えた場合は、名前の変更が `RENAME COLUMN` になっても、型の変更が別に `DROP COLUMN` と `ADD COLUMN` として出力され、やはり列のデータが消える。
 
 ### `CREATE INDEX CONCURRENTLY`
 PostgreSQL は `CREATE INDEX CONCURRENTLY` をトランザクションの中で実行できない。`ormconfig.js` は、環境変数 `MISSKEY_MIGRATION_CREATE_INDEX_CONCURRENTLY=1` のときだけ migration を 1 つずつ別のトランザクションで実行し (`migrationsTransactionMode: 'each'`)、それ以外は未適用の migration 全体を 1 つのトランザクションで実行する (`'all'`)。
@@ -255,4 +255,4 @@ PostgreSQL は `CREATE INDEX CONCURRENTLY` をトランザクションの中で�
 - `migration/1745378064470-composite-note-index.js` は、クラスに `transaction = isConcurrentIndexMigrationEnabled ? false : undefined;` を書き、`up()` と `down()` で環境変数に応じて `CONCURRENTLY` を付け外ししている。
 - 無条件に `transaction = false` とした migration があると、既定の `'all'` では TypeORM が `ForbiddenTransactionModeOverrideError` を投げ、その migration を含む未適用の migration が 1 つも実行されない。
 - `pnpm revert` は migration の `transaction` を見ず、`down()` をトランザクションの中で実行する。環境変数を付けたまま戻すと `down()` の `CREATE INDEX CONCURRENTLY` は失敗する。環境変数を外すか、`MISSKEY_MIGRATION_CREATE_INDEX_CONCURRENTLY=1 pnpm revert -t none` でトランザクションを使わずに実行すれば戻せる。
-- `CREATE INDEX CONCURRENTLY` が途中で失敗すると、無効なインデックス (`pg_index.indisvalid` が `false`) が残る。上記の migration は `indisvalid` を確かめ、無効なら `DROP INDEX` してから作り直している。
+- `CREATE INDEX CONCURRENTLY` が途中で失敗すると、無効なインデックス (`pg_index.indisvalid` が `false`) が残る。上記の migration の `up()` は、環境変数を付けて実行したときに `indisvalid` を確かめ、無効なら `DROP INDEX` してから作り直す。環境変数を外して再実行した場合は、`CREATE INDEX IF NOT EXISTS` が無効なインデックスを残したまま成功する。`down()` には `indisvalid` の確認が無い。
