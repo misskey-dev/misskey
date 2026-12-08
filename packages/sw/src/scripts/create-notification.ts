@@ -242,6 +242,12 @@ async function composeNotification(data: PushNotificationDataMap[keyof PushNotif
 						data,
 					}];
 
+				case 'searchIndexMaintenance':
+					return [i18n.ts._notification._searchIndexMaintenance[data.body.operation][data.body.status], {
+						badge: iconUrl(data.body.status === 'completed' ? 'circle-check' : 'bell'),
+						data,
+					}];
+
 				case 'app':
 					return [data.body.header ?? data.body.body, {
 						body: data.body.header ? data.body.body : '',

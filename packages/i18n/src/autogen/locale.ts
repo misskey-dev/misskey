@@ -11103,6 +11103,28 @@ export interface Locale extends ILocale {
          * 心当たりがない場合は「{text}」を通じてアクセストークンを削除してください。
          */
         "createTokenDescription": ParameterizedString<"text">;
+        "_searchIndexMaintenance": {
+            "reindex": {
+                /**
+                 * Meilisearchの再インデックスが完了しました
+                 */
+                "completed": string;
+                /**
+                 * Meilisearchの再インデックスに失敗しました
+                 */
+                "failed": string;
+            };
+            "reset": {
+                /**
+                 * Meilisearchのノート検索インデックスの全件削除が完了しました
+                 */
+                "completed": string;
+                /**
+                 * Meilisearchのノート検索インデックスの全件削除に失敗しました
+                 */
+                "failed": string;
+            };
+        };
         "_types": {
             /**
              * すべて
@@ -11172,6 +11194,10 @@ export interface Locale extends ILocale {
              * エクスポートが完了した
              */
             "exportCompleted": string;
+            /**
+             * Meilisearchの検索インデックスのメンテナンス結果
+             */
+            "searchIndexMaintenance": string;
             /**
              * ログイン
              */

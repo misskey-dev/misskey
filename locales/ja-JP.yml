@@ -2934,6 +2934,14 @@ _notification:
   createToken: "アクセストークンが作成されました"
   createTokenDescription: "心当たりがない場合は「{text}」を通じてアクセストークンを削除してください。"
 
+  _searchIndexMaintenance:
+    reindex:
+      completed: "Meilisearchの再インデックスが完了しました"
+      failed: "Meilisearchの再インデックスに失敗しました"
+    reset:
+      completed: "Meilisearchのノート検索インデックスの全件削除が完了しました"
+      failed: "Meilisearchのノート検索インデックスの全件削除に失敗しました"
+
   _types:
     all: "すべて"
     note: "ユーザーの新規投稿"
@@ -2952,6 +2960,7 @@ _notification:
     chatRoomInvitationReceived: "ダイレクトメッセージのグループへ招待された"
     achievementEarned: "実績の獲得"
     exportCompleted: "エクスポートが完了した"
+    searchIndexMaintenance: "Meilisearchの検索インデックスのメンテナンス結果"
     login: "ログイン"
     createToken: "アクセストークンの作成"
     test: "通知のテスト"

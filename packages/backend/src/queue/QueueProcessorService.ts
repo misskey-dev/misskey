@@ -278,6 +278,8 @@ export class QueueProcessorService implements OnApplicationShutdown {
 			{ ...baseWorkerOptions(this.config, QUEUE.SEARCH_INDEX_MAINTENANCE), autorun: false },
 		);
 		this.searchIndexMaintenanceWorker
+			.on('completed', job => this.searchIndexMaintenanceProcessorService.notifyResult(job, 'completed'))
+			.on('failed', job => this.searchIndexMaintenanceProcessorService.notifyResult(job, 'failed'))
 			.on('error', err => this.logger.error(err))
 			.on('lockRenewalFailed', jobIds => {
 				for (const id of jobIds) this.searchIndexMaintenanceWorker.cancelJob(id, 'Lost the search maintenance job lock.');

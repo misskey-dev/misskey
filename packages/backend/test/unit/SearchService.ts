@@ -21,7 +21,7 @@ import { CoreModule } from '@/core/CoreModule.js';
 import { QueueService } from '@/core/QueueService.js';
 import { QueryService } from '@/core/QueryService.js';
 import { LoggerService } from '@/core/LoggerService.js';
-import { ModerationLogService } from '@/core/ModerationLogService.js';
+import { NotificationService } from '@/core/NotificationService.js';
 import { QueueLoggerService } from '@/queue/QueueLoggerService.js';
 import { baseQueueOptions, baseWorkerOptions, QUEUE } from '@/queue/const.js';
 import type { SearchIndexMaintenanceJobData } from '@/queue/types.js';
@@ -623,7 +623,6 @@ describe('SearchService', () => {
 			await meilisearch.tasks.waitForTask(clearTask.taskUid);
 		});
 
-
 		const runMutation: RunSearchIndexMutation = async (submit, noteIds) => {
 			const taskUid = await submit();
 			await ctx.service.waitForMeilisearchTask(taskUid);
@@ -744,7 +743,7 @@ describe('SearchService', () => {
 			};
 			const maintenance = new SearchIndexMaintenanceQueue(queueConfig);
 			const processor = new SearchIndexMaintenanceProcessorService(
-				ctx.service, maintenance, ctx.app.get(ModerationLogService),
+				ctx.service, maintenance, ctx.app.get(NotificationService),
 				new QueueLoggerService(ctx.app.get(LoggerService)),
 			);
 			const queueName = QUEUE.SEARCH_INDEX_MAINTENANCE;
@@ -858,7 +857,7 @@ describe('SearchService', () => {
 			const submit = vi.fn().mockRejectedValue(new Error('Missing response'));
 			const clear = vi.spyOn(ctx.service, 'clearNoteIndex').mockImplementation(async run => (await run(submit)).taskUid);
 			const wait = vi.spyOn(ctx.service, 'waitForMeilisearchTask').mockResolvedValue();
-			const processor = new SearchIndexMaintenanceProcessorService(ctx.service, maintenance, ctx.app.get(ModerationLogService), new QueueLoggerService(ctx.app.get(LoggerService)));
+			const processor = new SearchIndexMaintenanceProcessorService(ctx.service, maintenance, ctx.app.get(NotificationService), new QueueLoggerService(ctx.app.get(LoggerService)));
 			const client = await maintenance.queue.getBackend().client;
 			const lockKey = maintenance.queue.toKey(`${jobId}:lock`);
 
@@ -893,7 +892,7 @@ describe('SearchService', () => {
 			const submit = vi.fn().mockResolvedValue(2);
 			vi.spyOn(ctx.service, 'clearNoteIndex').mockImplementation(async run => (await run(submit)).taskUid);
 			const wait = vi.spyOn(ctx.service, 'waitForMeilisearchTask').mockResolvedValue();
-			const processor = new SearchIndexMaintenanceProcessorService(ctx.service, maintenance, ctx.app.get(ModerationLogService), new QueueLoggerService(ctx.app.get(LoggerService)));
+			const processor = new SearchIndexMaintenanceProcessorService(ctx.service, maintenance, ctx.app.get(NotificationService), new QueueLoggerService(ctx.app.get(LoggerService)));
 
 			try {
 				const job = (await maintenance.queue.getJob(jobId))!;
@@ -914,7 +913,7 @@ describe('SearchService', () => {
 			const user = await createUser(ctx);
 			const deleted = await createNote({ ...ctx, indexer: undefined }, user);
 			const maintenance = ctx.app.get(SearchIndexMaintenanceQueue);
-			const processor = new SearchIndexMaintenanceProcessorService(ctx.service, maintenance, ctx.app.get(ModerationLogService), new QueueLoggerService(ctx.app.get(LoggerService)));
+			const processor = new SearchIndexMaintenanceProcessorService(ctx.service, maintenance, ctx.app.get(NotificationService), new QueueLoggerService(ctx.app.get(LoggerService)));
 			const { jobId } = await maintenance.enqueue({ operation: 'reindex' }, null);
 			const client = await maintenance.queue.getBackend().client;
 			const lockKey = maintenance.queue.toKey(`${jobId}:lock`);
@@ -946,7 +945,7 @@ describe('SearchService', () => {
 			const user = await createUser(ctx);
 			const note = await createNote(ctx, user);
 			const maintenance = ctx.app.get(SearchIndexMaintenanceQueue);
-			const processor = new SearchIndexMaintenanceProcessorService(ctx.service, maintenance, ctx.app.get(ModerationLogService), new QueueLoggerService(ctx.app.get(LoggerService)));
+			const processor = new SearchIndexMaintenanceProcessorService(ctx.service, maintenance, ctx.app.get(NotificationService), new QueueLoggerService(ctx.app.get(LoggerService)));
 			const { jobId } = await maintenance.enqueue({ operation: 'reindex' }, null);
 			const client = await maintenance.queue.getBackend().client;
 			const lockKey = maintenance.queue.toKey(`${jobId}:lock`);

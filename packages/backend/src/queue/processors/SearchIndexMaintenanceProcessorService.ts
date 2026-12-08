@@ -5,16 +5,15 @@
 
 import { Injectable } from '@nestjs/common';
 import { MeilisearchTaskFailedError, SearchService } from '@/core/SearchService.js';
-import { ModerationLogService } from '@/core/ModerationLogService.js';
+import { NotificationService } from '@/core/NotificationService.js';
 import { bindThis } from '@/decorators.js';
 import { SearchIndexMaintenanceQueue } from '../SearchIndexMaintenanceQueue.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import type { Job } from 'bullmq';
 import type { RunSearchIndexMutation } from '@/core/SearchService.js';
 import type Logger from '@/logger.js';
-import type { ModerationLogPayloads } from '@/types.js';
 import type { SearchIndexMutation } from '../SearchIndexMaintenanceQueue.js';
-import type { SearchIndexMaintenanceJobData, ThinUser } from '../types.js';
+import type { SearchIndexMaintenanceJobData } from '../types.js';
 
 function isResetMutationForJob(mutation: SearchIndexMutation, job: Job<SearchIndexMaintenanceJobData>): boolean {
 	return job.data.operation === 'reset' && mutation.jobId === job.id && mutation.noteIds == null && !mutation.cleanup;
@@ -27,7 +26,7 @@ export class SearchIndexMaintenanceProcessorService {
 	constructor(
 		private searchService: SearchService,
 		private maintenanceQueue: SearchIndexMaintenanceQueue,
-		private moderationLogService: ModerationLogService,
+		private notificationService: NotificationService,
 		queueLoggerService: QueueLoggerService,
 	) {
 		this.logger = queueLoggerService.logger.createSubLogger('meilisearch-maintenance');
@@ -37,40 +36,40 @@ export class SearchIndexMaintenanceProcessorService {
 	public async process(job: Job<SearchIndexMaintenanceJobData>, signal?: AbortSignal): Promise<string> {
 		const data = job.data;
 		const jobId = String(job.id);
-		const isReset = data.operation === 'reset';
 		this.logger.info(`Starting ${job.name} (${jobId}, actor=${data.actor?.id ?? 'CLI'})`);
 
-		try {
-			signal?.throwIfAborted();
-			const pending = await this.maintenanceQueue.getPendingMutation();
-			if (pending != null) {
-				if (pending.taskUid == null) {
-					throw new Error('A Meilisearch write may have been submitted. See docs/meilisearch-maintenance.md before retrying.');
-				}
-				await this.finishMutation(job, pending, pending.taskUid, signal);
+		signal?.throwIfAborted();
+		const pending = await this.maintenanceQueue.getPendingMutation();
+		if (pending != null) {
+			if (pending.taskUid == null) {
+				throw new Error('A Meilisearch write may have been submitted. See docs/meilisearch-maintenance.md before retrying.');
 			}
-
-			if (isReset) {
-				const taskUid = pending?.taskUid != null && isResetMutationForJob(pending, job)
-					? pending.taskUid
-					: await this.resetIndex(job, signal);
-				await this.log(data.actor, 'resetNoteIndexCompleted', { jobId, taskUid });
-				return `Cleared the Meilisearch note index (task ${taskUid}).`;
-			}
-
-			const indexedCount = await this.searchService.reIndexNotes({
-				sinceDate: data.sinceDate,
-				untilDate: data.untilDate,
-				runMutation: (submit, noteIds) => this.runMutation(job, submit, signal, noteIds),
-				onBatch: async count => await job.updateProgress({ indexedCount: count }),
-			});
-			await this.log(data.actor, 'reIndexNotesCompleted', { jobId, indexedCount });
-			return `Re-indexed ${indexedCount} notes.`;
-		} catch (err) {
-			const reason = err instanceof Error ? err.message : String(err);
-			await this.log(data.actor, isReset ? 'resetNoteIndexFailed' : 'reIndexNotesFailed', { jobId, reason });
-			throw err;
+			await this.finishMutation(job, pending, pending.taskUid, signal);
 		}
+
+		if (data.operation === 'reset') {
+			const taskUid = pending?.taskUid != null && isResetMutationForJob(pending, job)
+				? pending.taskUid
+				: await this.resetIndex(job, signal);
+			return `Cleared the Meilisearch note index (task ${taskUid}).`;
+		}
+
+		const indexedCount = await this.searchService.reIndexNotes({
+			sinceDate: data.sinceDate,
+			untilDate: data.untilDate,
+			runMutation: (submit, noteIds) => this.runMutation(job, submit, signal, noteIds),
+			onBatch: async count => await job.updateProgress({ indexedCount: count }),
+		});
+		return `Re-indexed ${indexedCount} notes.`;
+	}
+
+	public notifyResult(job: Job<SearchIndexMaintenanceJobData> | undefined, status: 'completed' | 'failed'): void {
+		if (job?.id == null || job.data.actor == null) return;
+		this.notificationService.createNotification(job.data.actor.id, 'searchIndexMaintenance', {
+			jobId: job.id,
+			operation: job.data.operation,
+			status,
+		});
 	}
 
 	private async resetIndex(job: Job<SearchIndexMaintenanceJobData>, signal?: AbortSignal): Promise<number> {
@@ -143,16 +142,5 @@ export class SearchIndexMaintenanceProcessorService {
 		}
 		await this.maintenanceQueue.releaseMutation(mutation);
 		return indexedCount;
-	}
-
-	private async log<T extends 'resetNoteIndexCompleted' | 'resetNoteIndexFailed' | 'reIndexNotesCompleted' | 'reIndexNotesFailed'>(
-		actor: ThinUser | null, type: T, payload: ModerationLogPayloads[T],
-	): Promise<void> {
-		if (actor == null) return;
-		try {
-			await this.moderationLogService.log(actor, type, payload);
-		} catch (err) {
-			this.logger.error(`Failed to log ${type} for ${payload.jobId}`, { error: err });
-		}
 	}
 }
