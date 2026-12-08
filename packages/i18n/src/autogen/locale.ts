@@ -12809,11 +12809,11 @@ export interface Locale extends ILocale {
          */
         "description": string;
         /**
-         * 開始日（この日の0時から、サーバの現地時刻）
+         * 開始日（ブラウザのタイムゾーンでこの日の0時から）
          */
         "sinceDate": string;
         /**
-         * 終了日（この日の0時より前まで、サーバの現地時刻）
+         * 終了日（ブラウザのタイムゾーンでこの日の0時より前）
          */
         "untilDate": string;
         /**
