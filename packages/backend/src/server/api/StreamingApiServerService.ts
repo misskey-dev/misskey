@@ -14,6 +14,7 @@ import type { MiLocalUser } from '@/models/User.js';
 import { UserService } from '@/core/UserService.js';
 import { AuthenticateService, AuthenticationError } from './AuthenticateService.js';
 import MainStreamConnection, { ConnectionRequest } from './stream/Connection.js';
+import { StreamingChannelFanout } from './stream/StreamingChannelFanout.js';
 import type * as http from 'node:http';
 import { ContextIdFactory, ModuleRef } from '@nestjs/core';
 
@@ -102,11 +103,11 @@ export class StreamingApiServerService {
 			});
 		});
 
-		const globalEv = new EventEmitter();
+		const fanout = new StreamingChannelFanout();
 
 		this.redisForSub.on('message', (_: string, data: string) => {
 			const parsed = JSON.parse(data);
-			globalEv.emit('message', parsed);
+			fanout.dispatch(parsed.channel, parsed.message);
 		});
 
 		this.#wss.on('connection', async (connection: WebSocket.WebSocket, request: http.IncomingMessage, ctx: {
@@ -117,12 +118,9 @@ export class StreamingApiServerService {
 			const { stream, user } = ctx;
 
 			const ev = new EventEmitter();
-
-			function onRedisMessage(data: any): void {
-				ev.emit(data.channel, data.message);
-			}
-
-			globalEv.on('message', onRedisMessage);
+			
+			// チャンネルの購読 (ev へのリスナー登録) を索引に反映するため、listen より前に登録する
+			const detachFromFanout = fanout.attach(ev);
 
 			await stream.listen(ev, connection);
 
@@ -133,7 +131,7 @@ export class StreamingApiServerService {
 			connection.once('close', () => {
 				ev.removeAllListeners();
 				stream.dispose();
-				globalEv.off('message', onRedisMessage);
+				detachFromFanout();
 				this.#connections.delete(connection);
 				if (user) this.onUserDisconnected(user);
 			});

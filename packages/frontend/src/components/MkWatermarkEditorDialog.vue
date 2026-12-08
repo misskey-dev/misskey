@@ -86,7 +86,7 @@ function createTextLayer(): WatermarkPreset['layers'][number] {
 	return {
 		id: genId(),
 		type: 'text',
-		text: `(c) @${$i.username}`,
+		text: `© @${$i.username}`,
 		align: { x: 'right', y: 'bottom', margin: 0 },
 		scale: 0.3,
 		angle: 0,

@@ -128,6 +128,12 @@ describe('MfmService', () => {
 			assert.deepStrictEqual(mfmService.fromHtml('<p>a <ruby><strong>Misskey</strong><rp>(</rp><rt>ミスキー</rt><rp>)</rp> b</ruby> c</p>'), 'a **Misskey**(ミスキー) b c');
 		});
 
+		test('ruby with tags in rt', () => {
+			assert.deepStrictEqual(mfmService.fromHtml('<p>a <ruby>Misskey<rp>(</rp><rt><b>ミスキー</b></rt><rp>)</rp></ruby> b</p>'), 'a Misskey(**ミスキー**) b');
+			assert.deepStrictEqual(mfmService.fromHtml('<p>a <ruby>Miss<rt><ruby>key<rt>キー</rt></ruby></rt></ruby> b</p>'), 'a Miss$[ruby key キー] b');
+			assert.deepStrictEqual(mfmService.fromHtml('<ruby>作者<rp>(</rp><rt><a href="/users/alice">@alice</a></rt><rp>)</rp></ruby>'), '作者(@alice)');
+		});
+
 		test('mention', () => {
 			assert.deepStrictEqual(mfmService.fromHtml('<p>a <a href="https://example.com/@user" class="u-url mention">@user</a> d</p>'), 'a @user@example.com d');
 		});
