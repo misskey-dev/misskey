@@ -35,6 +35,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template #label>{{ i18n.ts._imageFrameEditor.borderThickness }}</template>
 				</MkRange>
 
+				<MkRange v-model="params.borderRadius" :min="0" :max="0.2" :step="0.01" :textConverter="v => `${Math.round(v * 100)}%`" :continuousUpdate="true">
+					<template #label>{{ i18n.ts._imageFrameEditor.borderRadius }}</template>
+				</MkRange>
+
 				<MkInput :modelValue="getHex(params.bgColor)" type="color" @update:modelValue="v => { const c = getRgb(v); if (c != null) params.bgColor = c; }">
 					<template #label>{{ i18n.ts._imageFrameEditor.backgroundColor }}</template>
 				</MkInput>
