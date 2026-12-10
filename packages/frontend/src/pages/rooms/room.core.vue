@@ -171,6 +171,7 @@ import { useInterval } from '@@/js/use-interval.js';
 import { url } from '@@/js/config.js';
 import { getDefaultCustomMadoriEnvOptions, getDefaultJapaneseEnvOptions, getDefaultMuseumEnvOptions, getDefaultSimpleEnvOptions } from 'misskey-world/src/room/env.js';
 import { throttle } from 'throttle-debounce';
+import { userPage } from '@@/js/user.js';
 import XEnvOptions from './room.env-options.vue';
 import XOverlayPanel from './OverlayPanel.vue';
 import type { RoomControllerOptions } from '@/world/room/controller.js';
@@ -191,7 +192,6 @@ import { miLocalStorage } from '@/local-storage.js';
 import { FURNITURE_UI_DEFS } from '@/world/room/furniture-ui-defs.js';
 import { Multiplayer } from '@/world/Multiplayer.js';
 import { $i } from '@/i.js';
-import { userPage } from '@/filters/user.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import MkVirtualJoystick from '@/components/MkVirtualJoystick.vue';
 

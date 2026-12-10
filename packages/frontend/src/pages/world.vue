@@ -72,6 +72,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, defineAsyncComponent, markRaw, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { GRAPHICS_QUALITY } from 'misskey-world-engine/src/utility.js';
 import { useInterval } from '@@/js/use-interval.js';
+import { userPage } from '@@/js/user.js';
 import XOverlayPanel from './rooms/OverlayPanel.vue';
 import type { WorldEngineControllerOptions } from '@/world/controller.js';
 import type { PlayerProfile } from 'misskey-world-engine/src/PlayerContainer.js';
@@ -91,7 +92,6 @@ import { deviceKind } from '@/utility/device-kind.js';
 import MkProgressBar from '@/components/MkProgressBar.vue';
 import { Multiplayer } from '@/world/Multiplayer.js';
 import { $i } from '@/i.js';
-import { userPage } from '@/filters/user.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import MkVirtualJoystick from '@/components/MkVirtualJoystick.vue';
 
