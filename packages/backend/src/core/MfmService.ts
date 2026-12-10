@@ -9,10 +9,11 @@ import * as htmlParser from 'node-html-parser';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import { intersperse } from '@/misc/prelude/array.js';
-import { normalizeForSearch } from '@/misc/normalize-for-search.js';
+import { normalizeTag } from '@/misc/normalize-tag.js';
 import type { IMentionedRemoteUsers } from '@/models/Note.js';
 import { bindThis } from '@/decorators.js';
 import { escapeHtml } from '@/misc/escape-html.js';
+import { parseUntrustedHtml } from '@/misc/parse-untrusted-html.js';
 import type * as mfm from 'mfm-js';
 
 const urlRegex = /^https?:\/\/[\w\/:%#@$&?!()\[\]~.,=+\-]+/;
@@ -27,15 +28,30 @@ export class MfmService {
 	}
 
 	@bindThis
-	public fromHtml(html: string, hashtagNames?: string[]): string {
+	public fromHtml(
+		html: string,
+		options: {
+			hashtagNames?: string[],
+			hasQuote?: boolean,
+		} = {},
+	): string {
 		// some AP servers like Pixelfed use br tags as well as newlines
 		html = html.replace(/<br\s?\/?>\r?\n/gi, '\n');
 
-		const normalizedHashtagNames = hashtagNames == null ? undefined : new Set<string>(hashtagNames.map(x => normalizeForSearch(x)));
+		const normalizedHashtagNames = options.hashtagNames == null ? undefined : new Set<string>(options.hashtagNames.map(x => normalizeTag(x)));
 
-		const doc = htmlParser.parse(`<div>${html}</div>`);
+		const doc = parseUntrustedHtml(`<div>${html}</div>`);
 
 		let text = '';
+
+		if (options.hasQuote) {
+			for (const n of doc.children[0].children) {
+				if (n.classList.contains('quote-inline') && n.querySelector('a') != null) {
+					n.remove();
+					break;
+				}
+			}
+		}
 
 		for (const n of doc.childNodes) {
 			analyze(n);
@@ -86,7 +102,7 @@ export class MfmService {
 					const href = node.attributes.href;
 
 					// ハッシュタグ
-					if (normalizedHashtagNames && href != null && normalizedHashtagNames.has(normalizeForSearch(txt))) {
+					if (normalizedHashtagNames && href != null && normalizedHashtagNames.has(normalizeTag(txt))) {
 						text += txt;
 						// メンション
 					} else if (txt.startsWith('@') && !(rel != null && rel.startsWith('me '))) {
@@ -94,8 +110,8 @@ export class MfmService {
 
 						if (part.length === 2 && href) {
 							//#region ホスト名部分が省略されているので復元する
-							const acct = `${txt}@${(new URL(href)).hostname}`;
-							text += acct;
+							const hostname = URL.parse(href)?.hostname;
+							text += hostname ? `${txt}@${hostname}` : txt;
 							//#endregion
 						} else if (part.length === 3) {
 							text += txt;
@@ -180,7 +196,8 @@ export class MfmService {
 							continue;
 						}
 
-						if (child.tagName === 'RT' && ruby.length > 0) {
+						// 要素を含むrtは、部分木の走査を避けるため通常のテキストとして扱う
+						if (child.tagName === 'RT' && ruby.length > 0 && !child.childNodes.some(n => n instanceof htmlParser.HTMLElement)) {
 							const rt = getText(child);
 							if (/\s|\[|\]/.test(rt)) {
 								// If any space is included in rt, it is treated as a normal text

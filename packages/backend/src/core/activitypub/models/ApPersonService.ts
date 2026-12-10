@@ -11,16 +11,18 @@ import { DI } from '@/di-symbols.js';
 import type { FollowingsRepository, InstancesRepository, MiMeta, UserProfilesRepository, UserPublickeysRepository, UsersRepository } from '@/models/_.js';
 import type { Config } from '@/config.js';
 import type { MiLocalUser, MiRemoteUser } from '@/models/User.js';
-import { MiUser } from '@/models/User.js';
+import { MiUser, fieldNameSchema, fieldValueSchema } from '@/models/User.js';
 import { truncate } from '@/misc/truncate.js';
+import { sliceCodePoints, sliceCodeUnits } from '@/misc/slice-code-points.js';
+import { MAX_USER_EMOJIS } from '@/const.js';
 import type { CacheService } from '@/core/CacheService.js';
-import { normalizeForSearch } from '@/misc/normalize-for-search.js';
+import { normalizeTag } from '@/misc/normalize-tag.js';
 import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
 import type Logger from '@/logger.js';
 import type { MiNote } from '@/models/Note.js';
 import type { IdService } from '@/core/IdService.js';
 import type { MfmService } from '@/core/MfmService.js';
-import { toArray } from '@/misc/prelude/array.js';
+import { toArray, toSingle } from '@/misc/prelude/array.js';
 import type { GlobalEventService } from '@/core/GlobalEventService.js';
 import type { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
 import type { FetchInstanceMetadataService } from '@/core/FetchInstanceMetadataService.js';
@@ -38,7 +40,7 @@ import { RoleService } from '@/core/RoleService.js';
 import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
 import type { AccountMoveService } from '@/core/AccountMoveService.js';
 import { checkHttps } from '@/misc/check-https.js';
-import { getApId, getApType, getOneApHrefNullable, isActor, isCollection, isCollectionOrOrderedCollection, isPropertyValue } from '../type.js';
+import { getApId, getApType, getOneApHrefNullable, isActor, isCollection, isCollectionOrOrderedCollection, isEmoji, isPropertyValue } from '../type.js';
 import { extractApHashtags } from './tag.js';
 import type { OnModuleInit } from '@nestjs/common';
 import type { ApNoteService } from './ApNoteService.js';
@@ -51,6 +53,8 @@ import type { IActor, ICollection, IObject, IOrderedCollection } from '../type.j
 
 const nameLength = 128;
 const summaryLength = 2048;
+const MAX_REMOTE_PROFILE_FIELDS = 16;
+const MAX_REMOTE_PROFILE_FIELD_VALUE_HTML_LENGTH = 8192;
 
 type Field = Record<'name' | 'value', string>;
 
@@ -321,7 +325,7 @@ export class ApPersonService implements OnModuleInit {
 
 		const fields = this.analyzeAttachments(person.attachment ?? []);
 
-		const tags = extractApHashtags(person.tag).map(normalizeForSearch).splice(0, 32);
+		const tags = extractApHashtags(person.tag).splice(0, 32).map(normalizeTag);
 
 		const isBot = getApType(object) === 'Service' || getApType(object) === 'Application';
 
@@ -356,7 +360,7 @@ export class ApPersonService implements OnModuleInit {
 		let user: MiRemoteUser | null = null;
 
 		//#region カスタム絵文字取得
-		const emojis = await this.apNoteService.extractEmojis(person.tag ?? [], host)
+		const emojis = await this.apNoteService.extractEmojis(this.limitEmojiTags(person.tag), host)
 			.then(_emojis => _emojis.map(emoji => emoji.name))
 			.catch(err => {
 				this.logger.error('error occurred while fetching user emojis', { stack: err });
@@ -389,9 +393,9 @@ export class ApPersonService implements OnModuleInit {
 					tags,
 					isBot,
 					isCat: (person as any).isCat === true,
-					requireSigninToViewContents: (person as any).requireSigninToViewContents === true,
-					makeNotesFollowersOnlyBefore: (person as any).makeNotesFollowersOnlyBefore ?? null,
-					makeNotesHiddenBefore: (person as any).makeNotesHiddenBefore ?? null,
+					requireSigninToViewContents: person._misskey_requireSigninToViewContents === true,
+					makeNotesFollowersOnlyBefore: person._misskey_makeNotesFollowersOnlyBefore ?? null,
+					makeNotesHiddenBefore: person._misskey_makeNotesHiddenBefore ?? null,
 					emojis,
 				})) as MiRemoteUser;
 
@@ -400,7 +404,7 @@ export class ApPersonService implements OnModuleInit {
 				if (person._misskey_summary) {
 					_description = truncate(person._misskey_summary, summaryLength);
 				} else if (person.summary) {
-					_description = this.apMfmService.htmlToMfm(truncate(person.summary, summaryLength), person.tag);
+					_description = this.apMfmService.htmlToMfm(truncate(person.summary, summaryLength), { tag: person.tag });
 				}
 
 				await transactionalEntityManager.save(new MiUserProfile({
@@ -509,7 +513,7 @@ export class ApPersonService implements OnModuleInit {
 		this.logger.info(`Updating the Person: ${person.id}`);
 
 		// カスタム絵文字取得
-		const emojis = await this.apNoteService.extractEmojis(person.tag ?? [], exist.host).catch(e => {
+		const emojis = await this.apNoteService.extractEmojis(this.limitEmojiTags(person.tag), exist.host).catch(e => {
 			this.logger.info(`extractEmojis: ${e}`);
 			return [];
 		});
@@ -518,7 +522,7 @@ export class ApPersonService implements OnModuleInit {
 
 		const fields = this.analyzeAttachments(person.attachment ?? []);
 
-		const tags = extractApHashtags(person.tag).map(normalizeForSearch).splice(0, 32);
+		const tags = extractApHashtags(person.tag).splice(0, 32).map(normalizeTag);
 
 		const [followingVisibility, followersVisibility] = await Promise.all(
 			[
@@ -566,6 +570,9 @@ export class ApPersonService implements OnModuleInit {
 			tags,
 			isBot: getApType(object) === 'Service' || getApType(object) === 'Application',
 			isCat: (person as any).isCat === true,
+			requireSigninToViewContents: person._misskey_requireSigninToViewContents === true,
+			makeNotesFollowersOnlyBefore: person._misskey_makeNotesFollowersOnlyBefore ?? null,
+			makeNotesHiddenBefore: person._misskey_makeNotesHiddenBefore ?? null,
 			isLocked: person.manuallyApprovesFollowers,
 			movedToUri: person.movedTo ?? null,
 			alsoKnownAs: person.alsoKnownAs ? toArray(person.alsoKnownAs) : null,
@@ -610,7 +617,7 @@ export class ApPersonService implements OnModuleInit {
 		if (person._misskey_summary) {
 			_description = truncate(person._misskey_summary, summaryLength);
 		} else if (person.summary) {
-			_description = this.apMfmService.htmlToMfm(truncate(person.summary, summaryLength), person.tag);
+			_description = this.apMfmService.htmlToMfm(truncate(person.summary, summaryLength), { tag: person.tag });
 		}
 
 		await this.userProfilesRepository.update({ userId: exist.id }, {
@@ -688,15 +695,35 @@ export class ApPersonService implements OnModuleInit {
 		const fields: Field[] = [];
 
 		if (Array.isArray(attachments)) {
-			for (const attachment of attachments.filter(isPropertyValue)) {
+			for (const attachment of attachments) {
+				if (fields.length === MAX_REMOTE_PROFILE_FIELDS) break;
+				if (!isPropertyValue(attachment)) continue;
 				fields.push({
-					name: attachment.name,
-					value: this.mfmService.fromHtml(attachment.value),
+					name: sliceCodePoints(attachment.name, fieldNameSchema.maxLength),
+					value: sliceCodePoints(this.mfmService.fromHtml(sliceCodeUnits(attachment.value, MAX_REMOTE_PROFILE_FIELD_VALUE_HTML_LENGTH)), fieldValueSchema.maxLength),
 				});
 			}
 		}
 
 		return fields;
+	}
+
+	@bindThis
+	private limitEmojiTags(tags: IObject | IObject[] | undefined): IObject[] {
+		const names = new Set<string>();
+		const result: IObject[] = [];
+		for (const tag of toArray(tags)) {
+			if (result.length >= MAX_USER_EMOJIS) break;
+			// extractEmojis と同じ検査を通るものだけを対象にする
+			if (getApType(tag) !== 'Emoji' || tag.icon == null || !isEmoji(tag) || typeof tag.name !== 'string') continue;
+			const url = toSingle(tag.icon)?.url;
+			if (typeof url !== 'string' || !checkHttps(url)) continue;
+			const name = tag.name.replaceAll(':', '');
+			if (names.has(name)) continue;
+			names.add(name);
+			result.push(tag);
+		}
+		return result;
 	}
 
 	@bindThis
@@ -758,8 +785,8 @@ export class ApPersonService implements OnModuleInit {
 		let dst = await this.fetchPerson(src.movedToUri);
 
 		if (dst && this.userEntityService.isLocalUser(dst)) {
-			// targetがローカルユーザーだった場合データベースから引っ張ってくる
-			dst = await this.usersRepository.findOneByOrFail({ uri: src.movedToUri }) as MiLocalUser;
+			// ローカルユーザーの uri は null なので、ID で最新の移行設定を取得する
+			dst = await this.usersRepository.findOneByOrFail({ id: dst.id }) as MiLocalUser;
 		} else if (dst) {
 			if (movePreventUris.includes(src.movedToUri)) return 'skip: circular move';
 
@@ -777,8 +804,9 @@ export class ApPersonService implements OnModuleInit {
 			dst = await this.resolvePerson(src.movedToUri);
 		}
 
-		if (dst.movedToUri === dst.uri) return 'skip: movedTo itself (dst)'; // ？？？
-		if (src.movedToUri !== dst.uri) return 'skip: missmatch uri'; // ？？？
+		const dstUri = this.userEntityService.getUserUri(dst);
+		if (dst.movedToUri === dstUri) return 'skip: movedTo itself (dst)'; // ？？？
+		if (src.movedToUri !== dstUri) return 'skip: missmatch uri'; // ？？？
 		if (dst.movedToUri === src.uri) return 'skip: dst.movedToUri === src.uri';
 		if (!dst.alsoKnownAs || dst.alsoKnownAs.length === 0) {
 			return 'skip: dst.alsoKnownAs is empty';

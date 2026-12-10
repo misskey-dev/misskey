@@ -6,7 +6,7 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
-import { describe, beforeAll, beforeEach, afterEach, test } from 'vitest';
+import { describe, beforeAll, beforeEach, afterEach, test, vi } from 'vitest';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
 import { api, ApiRequest, failedApiCall, hiddenNote, post, signup, successfulApiCall } from '../utils.js';
 import type * as Misskey from 'misskey-js';
@@ -24,6 +24,7 @@ describe('クリップ', () => {
 	let bobHomeNote: Misskey.entities.Note;
 	let bobFollowersNote: Misskey.entities.Note;
 	let bobSpecifiedNote: Misskey.entities.Note;
+	let bobSpecifiedMentionNote: Misskey.entities.Note;
 
 	const compareBy = <T extends { id: string }, >(selector: (s: T) => string = (s: T): string => s.id) => (a: T, b: T): number => {
 		return selector(a).localeCompare(selector(b));
@@ -129,6 +130,7 @@ describe('クリップ', () => {
 		bobHomeNote = await post(bob, { text: 'home only', visibility: 'home' });
 		bobFollowersNote = await post(bob, { text: 'followers only', visibility: 'followers' });
 		bobSpecifiedNote = await post(bob, { text: 'specified only', visibility: 'specified' });
+		bobSpecifiedMentionNote = await post(bob, { text: '@alice specified only', visibility: 'specified' });
 	}, 1000 * 60 * 2);
 
 	afterEach(async () => {
@@ -811,6 +813,42 @@ describe('クリップ', () => {
 			assert.deepStrictEqual(await notes({ clipId: aliceClip.id }), []);
 		});
 
+		test('に追加されていないノートは削除できず、clippedCount も減らない', async () => {
+			const showNote = async () => successfulApiCall({
+				endpoint: 'notes/show',
+				parameters: { noteId: aliceNote.id },
+				user: alice,
+			});
+			const clippedCountBefore = (await showNote()).clippedCount;
+			assert.ok(clippedCountBefore !== undefined);
+
+			await failedApiCall({
+				endpoint: 'clips/remove-note',
+				parameters: {
+					clipId: aliceClip.id,
+					noteId: aliceNote.id,
+				},
+				user: alice,
+			}, {
+				status: 400,
+				code: 'NO_SUCH_NOTE',
+				id: 'aff017de-190e-434b-893e-33a9ff5049d8',
+			});
+
+			// 誤って減算されていれば再追加後も +1 に届かず waitFor がタイムアウトする
+			await addNote({ clipId: aliceClip.id, noteId: aliceNote.id });
+			await vi.waitFor(async () => {
+				assert.strictEqual((await showNote()).clippedCount, clippedCountBefore + 1);
+			});
+
+			await removeNote({ clipId: aliceClip.id, noteId: aliceNote.id });
+			await vi.waitFor(async () => {
+				assert.strictEqual((await showNote()).clippedCount, clippedCountBefore);
+			});
+
+			assert.deepStrictEqual(await notes({ clipId: aliceClip.id }), []);
+		});
+
 		test.each([
 			{ label: 'clipId未指定', parameters: { clipId: undefined } },
 			{ label: 'noteId未指定', parameters: { noteId: undefined } },
@@ -844,7 +882,7 @@ describe('クリップ', () => {
 		}));
 
 		test('を取得できる。', async () => {
-			const noteList = sampleNotes();
+			const noteList = [...sampleNotes(), bobSpecifiedMentionNote];
 			for (const note of noteList) {
 				await addNote({ clipId: aliceClip.id, noteId: note.id });
 			}
@@ -852,7 +890,7 @@ describe('クリップ', () => {
 			const res = await notes({ clipId: aliceClip.id });
 
 			// 自分のノートは非公開でも入れられるし、見える
-			// 他人の非公開ノートは入れられるけど、除外される
+			// 他人の非公開ノートは入れられるけど、除外される (メンションされていても指定されていない specified ノートを含む)
 			const expects = [
 				aliceNote, aliceHomeNote, aliceFollowersNote, aliceSpecifiedNote,
 				bobNote, bobHomeNote,

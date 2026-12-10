@@ -10,6 +10,9 @@ import type { Ref } from 'vue';
 import type { CompleteInfo } from '@/components/MkAutocomplete.vue';
 import { popup } from '@/os.js';
 
+/** 末尾が `$[タグ名.引数` の形になっているかを判定する。1: タグ名, 2: 引数部分 */
+const MFM_PARAM_QUERY_REGEX = /\$\[([a-zA-Z0-9]+)\.([^\s\]]*)$/;
+
 export type SuggestionType = 'user' | 'hashtag' | 'emoji' | 'mfmTag' | 'mfmParam';
 
 type CompleteProps<T extends keyof CompleteInfo> = {
@@ -94,7 +97,6 @@ export class Autocomplete {
 		const hashtagIndex = text.lastIndexOf('#');
 		const emojiIndex = text.lastIndexOf(':');
 		const mfmTagIndex = text.lastIndexOf('$');
-		const mfmParamIndex = text.lastIndexOf('.');
 
 		const max = Math.max(
 			mentionIndex,
@@ -107,11 +109,12 @@ export class Autocomplete {
 			return;
 		}
 
-		const afterLastMfmParam = text.split(/\$\[[a-zA-Z]+/).pop();
+		// キャレットが `$[タグ名.引数` の引数部分にある場合のみ引数補完の対象とする
+		const mfmParamMatch = MFM_PARAM_QUERY_REGEX.exec(text);
 
 		const maybeMention = mentionIndex !== -1;
 		const isHashtag = hashtagIndex !== -1;
-		const isMfmParam = mfmParamIndex !== -1 && afterLastMfmParam?.includes('.') && !afterLastMfmParam.includes(' ');
+		const isMfmParam = mfmParamMatch != null;
 		const isMfmTag = mfmTagIndex !== -1 && !isMfmParam;
 		const isEmoji = emojiIndex !== -1 && text.split(/:[a-z0-9_+\-]+:/).pop()!.includes(':');
 		// :ok:などを🆗にするたいおぷ
@@ -175,15 +178,12 @@ export class Autocomplete {
 			}
 		}
 
-		if (isMfmParam && !opened && this.onlyType.includes('mfmParam')) {
-			const mfmParam = text.substring(mfmParamIndex + 1);
-			if (!mfmParam.includes(' ')) {
-				this.open('mfmParam', {
-					tag: text.substring(mfmTagIndex + 2, mfmParamIndex),
-					params: mfmParam.split(','),
-				});
-				opened = true;
-			}
+		if (mfmParamMatch != null && !opened && this.onlyType.includes('mfmParam')) {
+			this.open('mfmParam', {
+				tag: mfmParamMatch[1],
+				params: mfmParamMatch[2].split(','),
+			});
+			opened = true;
 		}
 
 		if (!opened) {
@@ -353,16 +353,20 @@ export class Autocomplete {
 			const source = this.text;
 
 			const before = source.substring(0, caret);
-			const trimmedBefore = before.substring(0, before.lastIndexOf('.'));
+			const mfmParamMatch = MFM_PARAM_QUERY_REGEX.exec(before);
+			// 引数部分 (`$[タグ名.` より後ろ) を置き換える
+			const trimmedBefore = mfmParamMatch != null
+				? before.substring(0, before.length - mfmParamMatch[2].length)
+				: before;
 			const after = source.substring(caret);
 
 			// 挿入
-			this.text = `${trimmedBefore}.${props.value}${after}`;
+			this.text = `${trimmedBefore}${props.value}${after}`;
 
 			// キャレットを戻す
 			nextTick(() => {
 				this.textarea.focus();
-				const pos = trimmedBefore.length + (props.value.length + 1);
+				const pos = trimmedBefore.length + props.value.length;
 				this.textarea.setSelectionRange(pos, pos);
 			});
 		}
