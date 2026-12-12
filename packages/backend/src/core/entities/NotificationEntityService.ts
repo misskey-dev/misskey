@@ -9,6 +9,7 @@ import { In } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { FollowRequestsRepository, NotesRepository, MiUser, UsersRepository } from '@/models/_.js';
 import { awaitAll } from '@/misc/prelude/await-all.js';
+import { canonicalizeUnicodeEmoji } from '@/misc/normalize-unicode-emoji.js';
 import type { MiGroupedNotification, MiNotification } from '@/models/Notification.js';
 import type { MiNote } from '@/models/Note.js';
 import type { Packed } from '@/misc/json-schema.js';
@@ -110,7 +111,7 @@ export class NotificationEntityService implements OnModuleInit {
 					: await this.userEntityService.pack(reaction.userId, { id: meId });
 				return {
 					user,
-					reaction: reaction.reaction,
+					reaction: canonicalizeUnicodeEmoji(reaction.reaction),
 				};
 			}))).filter(r => r.user != null);
 			// if all users have been deleted, don't show this notification
@@ -171,7 +172,7 @@ export class NotificationEntityService implements OnModuleInit {
 			...(userIfNeed != null ? { user: userIfNeed } : {}),
 			...(noteIfNeed != null ? { note: noteIfNeed } : {}),
 			...(notification.type === 'reaction' ? {
-				reaction: notification.reaction,
+				reaction: canonicalizeUnicodeEmoji(notification.reaction),
 			} : {}),
 			...(notification.type === 'roleAssigned' ? {
 				role: role,

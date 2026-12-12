@@ -7,6 +7,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import type { MiUser, ChatMessagesRepository, MiChatMessage, ChatRoomsRepository, MiChatRoom, MiChatRoomInvitation, ChatRoomInvitationsRepository, MiChatRoomMembership, ChatRoomMembershipsRepository } from '@/models/_.js';
 import { awaitAll } from '@/misc/prelude/await-all.js';
+import { canonicalizeUnicodeEmoji } from '@/misc/normalize-unicode-emoji.js';
 import type { Packed } from '@/misc/json-schema.js';
 import type { } from '@/models/Blocking.js';
 import { bindThis } from '@/decorators.js';
@@ -61,7 +62,7 @@ export class ChatEntityService {
 			const [userId, reaction] = record.split('/');
 			reactions.push({
 				user: packedUsers?.get(userId) ?? (await this.userEntityService.pack(userId).catch(() => null)),
-				reaction,
+				reaction: canonicalizeUnicodeEmoji(reaction),
 			});
 		}
 
@@ -140,7 +141,7 @@ export class ChatEntityService {
 		for (const record of message.reactions) {
 			const [, reaction] = record.split('/');
 			reactions.push({
-				reaction,
+				reaction: canonicalizeUnicodeEmoji(reaction),
 			});
 		}
 

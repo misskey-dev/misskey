@@ -25,7 +25,7 @@ import { MiChatRoomInvitation } from '@/models/ChatRoomInvitation.js';
 import { Packed } from '@/misc/json-schema.js';
 import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
 import { CustomEmojiService } from '@/core/CustomEmojiService.js';
-import { emojiRegex } from '@/misc/emoji-regex.js';
+import { getLegacyUnicodeEmojiAliases, normalizeUnicodeEmoji } from '@/misc/normalize-unicode-emoji.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 
@@ -35,18 +35,10 @@ const MAX_ROOM_MEMBERS = 50;
 const MAX_REACTIONS_PER_MESSAGE = 100;
 const isCustomEmojiRegexp = /^:([\w+-]+)(?:@\.)?:$/;
 
-// TODO: ReactionServiceのやつと共通化
 function normalizeEmojiString(x: string) {
-	const match = emojiRegex.exec(x);
-	if (match) {
-		// 合字を含む1つの絵文字
-		const unicode = match[0];
-
-		// 異体字セレクタ除去
-		return unicode.match('\u200d') ? unicode : unicode.replace(/\ufe0f/g, '');
-	} else {
-		throw new Error('invalid emoji');
-	}
+	const normalized = normalizeUnicodeEmoji(x);
+	if (normalized == null) throw new Error('invalid emoji');
+	return normalized;
 }
 
 @Injectable()
@@ -960,12 +952,15 @@ export class ChatService {
 			throw new ChatMessageAccessError('cannot unreact to others message');
 		}
 
+		// 過去の別名で保存されたリアクションも取り消せるようにする
+		const pairs = [reaction, ...getLegacyUnicodeEmojiAliases(reaction)].map(r => `${userId}/${r}`);
+
 		await this.chatMessagesRepository.createQueryBuilder().update()
 			.set({
-				reactions: () => `array_remove("reactions", :pair)`,
+				reactions: () => pairs.reduce((expr, _, i) => `array_remove(${expr}, :pair${i})`, '"reactions"'),
 			})
 			.where('id = :id', { id: message.id })
-			.setParameter('pair', `${userId}/${reaction}`)
+			.setParameters(Object.fromEntries(pairs.map((pair, i) => [`pair${i}`, pair])))
 			.execute();
 
 		// TODO: 実際に削除が行われたときのみイベントを発行する
