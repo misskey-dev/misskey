@@ -4,7 +4,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render } from '@testing-library/vue';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import { nextTick } from 'vue';
 import { preferState } from '../setup.unit.js';
 import MkLightboxItem from '@/components/MkLightbox.item.vue';
@@ -76,12 +76,51 @@ function touchstart(main: HTMLElement, x: number, y: number) {
 beforeEach(() => {
 	state.touch = true;
 	state.hidden = false;
+	preferState.animation = false;
 	preferState.useNativeUiForVideoAudioPlayer = false;
 });
 
 afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();
+});
+
+describe('Lightbox image loading', () => {
+	test('keeps the thumbnail visible until the original image is decoded', async () => {
+		const decoded = Promise.withResolvers<void>();
+		vi.spyOn(HTMLImageElement.prototype, 'decode').mockReturnValue(decoded.promise);
+		const view = setup({ thumbnailUrl: '/thumbnail.png', sourceElement: document.createElement('img') });
+		const [thumbnail, original] = view.main.querySelectorAll('img');
+
+		await fireEvent.load(thumbnail);
+		await fireEvent.load(original);
+		expect(thumbnail.isConnected).toBe(true);
+		expect(original.style.visibility).toBe('hidden');
+
+		decoded.resolve();
+		await decoded.promise;
+		await nextTick();
+		expect(thumbnail.isConnected).toBe(false);
+		expect(original.style.visibility).toBe('');
+	});
+
+	test('shows a decoded original without waiting for the thumbnail to load', async () => {
+		vi.spyOn(HTMLImageElement.prototype, 'decode').mockResolvedValue();
+		const view = setup({ thumbnailUrl: '/thumbnail.png' });
+		const [thumbnail, original] = view.main.querySelectorAll('img');
+		await waitFor(() => expect(thumbnail.isConnected).toBe(false));
+		expect(original.style.visibility).toBe('');
+	});
+
+	test('keeps the thumbnail and stops loading if decoding fails', async () => {
+		vi.spyOn(HTMLImageElement.prototype, 'decode').mockRejectedValue(new DOMException('Invalid image', 'EncodingError'));
+		const view = setup({ thumbnailUrl: '/thumbnail.png' });
+		const [thumbnail, original] = view.main.querySelectorAll('img');
+		await fireEvent.load(thumbnail);
+		await waitFor(() => expect(view.main.querySelector('mk-loading-stub')).toBeNull());
+		expect(thumbnail.isConnected).toBe(true);
+		expect(original.style.visibility).toBe('hidden');
+	});
 });
 
 describe('Lightbox pinch zoom', () => {
@@ -151,6 +190,7 @@ describe('Lightbox background taps', () => {
 	});
 
 	test('uses the loaded thumbnail while the original image dimensions are unknown', async () => {
+		vi.spyOn(HTMLImageElement.prototype, 'decode').mockReturnValue(Promise.withResolvers<void>().promise);
 		const view = setup({ width: null, height: null, thumbnailUrl: '/thumbnail.png' });
 		const thumbnail = view.main.querySelector('img')!;
 		Object.defineProperties(thumbnail, { naturalWidth: { value: 200 }, naturalHeight: { value: 400 } });
