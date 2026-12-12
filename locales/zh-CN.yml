@@ -1455,6 +1455,7 @@ _imageFrameEditor:
   header: "顶栏"
   footer: "页脚"
   borderThickness: "边框宽度"
+  borderRadius: "圆角"
   labelThickness: "标签宽度"
   labelScale: "标签比例"
   centered: "居中"
