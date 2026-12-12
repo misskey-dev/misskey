@@ -1455,6 +1455,7 @@ _imageFrameEditor:
   header: "Capçalera"
   footer: "Peu de pàgina "
   borderThickness: "Amplada de la vora"
+  borderRadius: "Rondat"
   labelThickness: "Amplada de l'etiqueta "
   labelScale: "Mida de l'etiqueta "
   centered: "Alinea al centre"
