@@ -65,12 +65,13 @@
 		"@types/node": "26.6.11",
 		"@typescript-eslint/eslint-plugin": "8.74.0",
 		"@typescript-eslint/parser": "8.74.0",
-		"@typescript/native": "npm:typescript@7.0.2",
+		"@typescript/native": "npm:typescript@7.1.1-rc",
 		"cross-env": "10.1.0",
 		"eslint": "9.39.5",
 		"globals": "17.14.0",
 		"ncp": "2.0.0",
 		"start-server-and-test": "3.0.13",
+		"tsrs": "7.1.0-rc.1",
 		"typescript": "npm:@typescript/typescript6@6.0.2"
 	}
 }

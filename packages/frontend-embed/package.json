@@ -5,7 +5,7 @@
 	"scripts": {
 		"watch": "vite",
 		"build": "tsx build.ts",
-		"typecheck": "vue-tsc --noEmit",
+		"typecheck": "tsrs --fast --runExternalCode --noEmit",
 		"eslint": "eslint --quiet \"src/**/*.{ts,vue}\"",
 		"lint": "pnpm typecheck && pnpm eslint"
 	},
@@ -45,10 +45,9 @@
 		"lightningcss": "1.33.0",
 		"sass-embedded": "1.108.2",
 		"tsx": "4.23.15",
-		"typescript": "6.0.3",
 		"vite": "8.4.0",
+		"vize": "0.857.0",
 		"vue-component-type-helpers": "3.3.14",
-		"vue-eslint-parser": "10.4.2",
-		"vue-tsc": "3.3.11"
+		"vue-eslint-parser": "10.4.2"
 	}
 }

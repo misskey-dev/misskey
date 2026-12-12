@@ -61,7 +61,7 @@ const emit = defineEmits<{
 	(ev: 'click', payload: PointerEvent): void;
 }>();
 
-const el = useTemplateRef('el');
+const el = useTemplateRef<HTMLLinkElement | HTMLButtonElement | InstanceType<typeof MkA>>('el');
 const ripples = useTemplateRef('ripples');
 
 const component = computed(() => {
