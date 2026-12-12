@@ -18,6 +18,7 @@ export const FN_frame = defineImageCompositorFunction<{
 	paddingRight: number;
 	borderRadius: number;
 	bg: [number, number, number];
+	opaque: boolean;
 }>({
 	shader,
 	main: ({ gl, u, params, textures }) => {
@@ -37,6 +38,7 @@ export const FN_frame = defineImageCompositorFunction<{
 		gl.uniform1f(u.paddingRight, params.paddingRight);
 		gl.uniform1f(u.borderRadius, params.borderRadius);
 		gl.uniform3f(u.bg, params.bg[0], params.bg[1], params.bg[2]);
+		gl.uniform1i(u.opaque, params.opaque ? 1 : 0);
 
 		if (params.topLabelEnabled && params.topLabel != null) {
 			const topLabel = textures.get(params.topLabel);

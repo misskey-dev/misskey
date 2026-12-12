@@ -187,7 +187,11 @@ export class ImageFrameRenderer {
 		return labelCanvasCtx.getImageData(0, 0, labelCanvasCtx.canvas.width, labelCanvasCtx.canvas.height); ;
 	}
 
-	public async render(params: ImageFrameParams): Promise<void> {
+	/**
+	 * @param options.opaque true のとき、外周の角丸で透明になる部分に背景色を敷いて不透明に描画する。
+	 * JPEG のように alpha を持てない形式へ書き出す場合に使う (画像自体の透明部分はそのまま)
+	 */
+	public async render(params: ImageFrameParams, options: { opaque?: boolean } = {}): Promise<void> {
 		let imageAreaW = this.image.width;
 		let imageAreaH = this.image.height;
 
@@ -236,6 +240,7 @@ export class ImageFrameRenderer {
 				paddingBottom: paddingBottom / renderHeight,
 				borderRadius: params.borderRadius,
 				bg: params.bgColor,
+				opaque: options.opaque ?? false,
 			},
 		}]);
 	}

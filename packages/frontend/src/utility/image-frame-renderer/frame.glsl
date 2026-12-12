@@ -20,6 +20,8 @@ uniform float u_paddingLeft;
 uniform float u_paddingRight;
 uniform float u_borderRadius;
 uniform vec3 u_bg;
+// true のとき、外周の角丸で透明になる部分に背景色を敷いて不透明にする (alpha を持てない形式で出力するため)
+uniform bool u_opaque;
 out vec4 out_color;
 
 float remap(float value, float inputMin, float inputMax, float outputMin, float outputMax) {
@@ -40,11 +42,10 @@ float squircleCoverage(vec2 uv, vec2 size) {
 	return clamp(0.5 - distanceToEdge, 0.0, 1.0);
 }
 
-void main() {
-	float frameCoverage = squircleCoverage(in_uv, in_resolution);
+// 枠の外周マスク (frameCoverage) を適用した、straight alpha の色
+vec4 frameColor(float frameCoverage) {
 	if (frameCoverage == 0.0) {
-		out_color = vec4(0.0);
-		return;
+		return vec4(0.0);
 	}
 
 	vec4 bg = vec4(u_bg, 1.0);
@@ -63,22 +64,38 @@ void main() {
 		remap(in_uv.y, 1.0 - u_paddingBottom, 1.0, 0.0, 1.0)
 	)) : bg;
 
+	vec4 color;
 	if (in_uv.y < u_paddingTop) {
-		out_color = vec4(blendAlpha(bg.rgb, topLabel_color), 1.0);
+		color = vec4(blendAlpha(bg.rgb, topLabel_color), 1.0);
 	} else if (in_uv.y > (1.0 - u_paddingBottom)) {
-		out_color = vec4(blendAlpha(bg.rgb, bottomLabel_color), 1.0);
+		color = vec4(blendAlpha(bg.rgb, bottomLabel_color), 1.0);
 	} else if (in_uv.x > u_paddingLeft && in_uv.x < (1.0 - u_paddingRight)) {
-		out_color = image_color;
+		color = image_color;
 		float imageCoverage = squircleCoverage(imageUv, imageSize * in_resolution);
 		if (imageCoverage < frameCoverage) {
 			float frameAlpha = frameCoverage - imageCoverage;
 			float imageAlpha = imageCoverage * image_color.a;
 			float alpha = imageAlpha + frameAlpha;
-			out_color = vec4(mix(bg.rgb, image_color.rgb, imageAlpha / alpha), alpha);
-			return;
+			return vec4(mix(bg.rgb, image_color.rgb, imageAlpha / alpha), alpha);
 		}
 	} else {
-		out_color = bg;
+		color = bg;
 	}
-	out_color.a *= frameCoverage;
+	color.a *= frameCoverage;
+	return color;
+}
+
+void main() {
+	float frameCoverage = squircleCoverage(in_uv, in_resolution);
+	vec4 color = frameColor(frameCoverage);
+
+	if (u_opaque && frameCoverage < 1.0) {
+		// 外周マスクで失われた分 (1 - frameCoverage) だけ背景色を敷く
+		// frameCoverage < 1.0 なので fillAlpha > 0 となり、alpha は 0 にならない
+		float fillAlpha = 1.0 - frameCoverage;
+		float alpha = color.a + fillAlpha;
+		color = vec4((color.rgb * color.a + u_bg * fillAlpha) / alpha, alpha);
+	}
+
+	out_color = color;
 }

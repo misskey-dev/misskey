@@ -697,6 +697,14 @@ export function useUploader(options: {
 			});
 		}
 
+		const compressionSettings = getCompressionSettings(item.compressionLevel);
+		const compressionMimeType: 'image/webp' | 'image/jpeg' | null = compressionSettings == null ? null : (isWebpSupported() ? 'image/webp' : 'image/jpeg');
+
+		// JPEG に圧縮するときの入力。フレームの角丸で透明になる部分に背景色を敷いたもの
+		// (JPEG は alpha を持てず、透明部分が黒くなるため)
+		let opaqueFrameImage: ImageBitmap | null = null;
+		let opaqueFrameImageFailed = false;
+
 		const needsImageFrame = item.imageFrameParams != null && IMAGE_EDITING_SUPPORTED_TYPES.includes(preprocessedFile.type);
 		if (needsImageFrame && item.imageFrameParams != null) {
 			const canvas = window.document.createElement('canvas');
@@ -711,45 +719,64 @@ export function useUploader(options: {
 				filename: item.name,
 			});
 
-			await frameRenderer.render(item.imageFrameParams);
+			try {
+				await frameRenderer.render(item.imageFrameParams);
 
-			preprocessedFile = await new Promise<Blob>((resolve) => {
-				canvas.toBlob((blob) => {
-					if (blob == null) {
-						throw new Error('Failed to convert canvas to blob');
+				preprocessedFile = await new Promise<Blob>((resolve) => {
+					canvas.toBlob((blob) => {
+						if (blob == null) {
+							throw new Error('Failed to convert canvas to blob');
+						}
+						resolve(blob);
+					}, 'image/png');
+				});
+
+				// 圧縮結果が元より大きければ上の alpha 付き PNG がそのまま使われるので、不透明版は圧縮の入力にだけ使う
+				// 角丸が無ければ枠由来の透明部分は無いので描き直さない
+				if (compressionMimeType === 'image/jpeg' && item.imageFrameParams.borderRadius > 0) {
+					try {
+						await frameRenderer.render(item.imageFrameParams, { opaque: true });
+						opaqueFrameImage = await window.createImageBitmap(canvas);
+					} catch (err) {
+						// alpha 付き PNG を JPEG にすると角が黒くなるので、圧縮せずに PNG のまま使う
+						console.error('Failed to render opaque image frame', err);
+						opaqueFrameImageFailed = true;
 					}
-					resolve(blob);
-					frameRenderer.destroy();
-				}, 'image/png');
-			});
+				}
+			} finally {
+				frameRenderer.destroy();
+			}
 		}
 
 		item.compressedSize = null;
 		item.suffix = '';
 
-		const compressionSettings = getCompressionSettings(item.compressionLevel);
-		const needsCompress = item.compressionLevel !== 0 && compressionSettings && IMAGE_EDITING_SUPPORTED_TYPES.includes(preprocessedFile.type) && !(await isAnimated(preprocessedFile));
+		try {
+			const needsCompress = item.compressionLevel !== 0 && compressionSettings && compressionMimeType != null && !opaqueFrameImageFailed && IMAGE_EDITING_SUPPORTED_TYPES.includes(preprocessedFile.type) && !(await isAnimated(preprocessedFile));
 
-		if (needsCompress) {
-			const config = {
-				mimeType: (isWebpSupported() ? 'image/webp' : 'image/jpeg') as 'image/webp' | 'image/jpeg',
-				maxWidth: compressionSettings.maxWidth,
-				maxHeight: compressionSettings.maxHeight,
-				quality: isWebpSupported() ? 0.85 : 0.8,
-			};
+			if (needsCompress) {
+				const config = {
+					mimeType: compressionMimeType,
+					maxWidth: compressionSettings.maxWidth,
+					maxHeight: compressionSettings.maxHeight,
+					quality: compressionMimeType === 'image/webp' ? 0.85 : 0.8,
+				};
 
-			try {
-				const result = await readAndCompressImage(preprocessedFile, config);
-				if (result.size < preprocessedFile.size || preprocessedFile.type === 'image/webp') {
-					// The compression may not always reduce the file size
-					// (and WebP is not browser safe yet)
-					preprocessedFile = result;
-					item.compressedSize = result.size;
-					item.suffix = '.' + mimeTypeMap[config.mimeType];
+				try {
+					const result = await readAndCompressImage(opaqueFrameImage ?? preprocessedFile, config);
+					if (result.size < preprocessedFile.size || preprocessedFile.type === 'image/webp') {
+						// The compression may not always reduce the file size
+						// (and WebP is not browser safe yet)
+						preprocessedFile = result;
+						item.compressedSize = result.size;
+						item.suffix = '.' + mimeTypeMap[config.mimeType];
+					}
+				} catch (err) {
+					console.error('Failed to resize image', err);
 				}
-			} catch (err) {
-				console.error('Failed to resize image', err);
 			}
+		} finally {
+			opaqueFrameImage?.close();
 		}
 
 		imageBitmap.close();
