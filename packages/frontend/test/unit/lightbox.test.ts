@@ -47,6 +47,18 @@ function pointer(target: Element, type: string, x: number, y: number, pointerId 
 	return fireEvent(target, new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId, pointerType: 'touch' }));
 }
 
+async function movePinch(main: HTMLElement, endX: number) {
+	await pointer(main, 'pointerdown', 100, 200);
+	await pointer(main, 'pointerdown', 300, 200, 2);
+	await pointer(main, 'pointermove', endX, 200, 2);
+}
+
+async function pinch(main: HTMLElement, endX: number) {
+	await movePinch(main, endX);
+	await pointer(main, 'pointerup', endX, 200, 2);
+	await pointer(main, 'pointerup', 100, 200);
+}
+
 async function tap(main: HTMLElement, x: number, y: number, endX = x, endY = y) {
 	await pointer(main.querySelector('img, video') ?? main, 'pointerdown', x, y);
 	await pointer(main, 'pointerup', endX, endY);
@@ -70,6 +82,43 @@ beforeEach(() => {
 afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();
+});
+
+describe('Lightbox pinch zoom', () => {
+	test('closes once when pinching from the default scale to 60%', async () => {
+		const view = setup();
+		await pinch(view.main, 220);
+		expect(view.emitted('close')).toHaveLength(1);
+		expect(view.transformer.style.transform).toContain('scale(0.6)');
+	});
+
+	test('restores the default scale when a pinch ends above the close threshold', async () => {
+		const view = setup();
+		await pinch(view.main, 222);
+		expect(view.emitted('close')).toBeUndefined();
+		expect(view.transformer.style.transform).toContain('scale(1)');
+	});
+
+	test('restores the default scale when pinching in from a zoomed-in state', async () => {
+		const view = setup();
+		await pinch(view.main, 360);
+		expect(view.transformer.style.transform).toContain('scale(1.3)');
+		await pinch(view.main, 180); // Shrink past the close threshold.
+		expect(view.emitted('close')).toBeUndefined();
+		expect(view.transformer.style.transform).toContain('scale(1)');
+		await pinch(view.main, 200);
+		expect(view.emitted('close')).toHaveLength(1);
+	});
+
+	test('restores the default scale after a cancelled pinch in', async () => {
+		const view = setup();
+		await movePinch(view.main, 200);
+		expect(view.transformer.style.transform).toContain('scale(0.5)');
+		await pointer(view.main, 'pointercancel', 200, 200, 2);
+		await pointer(view.main, 'pointerup', 100, 200);
+		expect(view.emitted('close')).toBeUndefined();
+		expect(view.transformer.style.transform).toContain('scale(1)');
+	});
 });
 
 describe('Lightbox background taps', () => {

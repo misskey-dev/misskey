@@ -15,7 +15,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:class="$style.menuDrawerBg"
 		class="_modalBg"
 		@click="drawerMenuShowing = false"
-		@touchstart.passive="drawerMenuShowing = false"
 	></div>
 </Transition>
 
@@ -41,7 +40,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:class="$style.widgetsDrawerBg"
 		class="_modalBg"
 		@click="widgetsShowing = false"
-		@touchstart.passive="widgetsShowing = false"
 	></div>
 </Transition>
 
@@ -89,6 +87,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <XStreamIndicator/>
 
+<div id="iosBlurFix"></div>
+
 <div v-if="pendingApiRequestsCount > 0" id="wait"></div>
 
 <div v-if="dev" id="devTicker"><span style="animation: dev-ticker-blink 2s infinite;">DEV BUILD</span></div>
@@ -104,9 +104,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { defineAsyncComponent, ref, TransitionGroup } from 'vue';
 import * as Misskey from 'misskey-js';
+import { isSafeMode } from '@@/js/config.js';
 import { swInject } from './sw-inject.js';
 import XNotification from './notification.vue';
-import { isSafeMode } from '@@/js/config.js';
 import { popups } from '@/os.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -446,5 +446,19 @@ if ($i) {
 	font-size: 14px;
 	pointer-events: none;
 	user-select: none;
+}
+
+// iOS 27のPWAで画面上部にブラーがかかる問題のワークアラウンド
+#iosBlurFix {
+	position: fixed;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 11px;
+	z-index: 2147483647;
+	pointer-events: none;
+	background-color: var(--MI_THEME-bg);
+	-webkit-background-clip: text;
+	background-clip: text;
 }
 </style>

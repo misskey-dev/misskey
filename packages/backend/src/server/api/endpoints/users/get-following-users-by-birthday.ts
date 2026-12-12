@@ -104,6 +104,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.andWhere('following.followerId = :userId', { userId: me.id })
 				.innerJoin(this.userProfilesRepository.metadata.targetName, 'followeeProfile', 'followeeProfile.userId = following.followeeId');
 
+			query.select('following.followeeId', 'user_id');
+			query.addSelect('get_birthday_date(followeeProfile.birthday)', 'birthday_date');
+
 			if (Object.hasOwn(ps.birthday, 'begin') && Object.hasOwn(ps.birthday, 'end')) {
 				const range = ps.birthday as { begin: { month: number; day: number }; end: { month: number; day: number }; };
 
@@ -113,22 +116,26 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 				if (begin <= end) {
 					query.andWhere('get_birthday_date(followeeProfile.birthday) BETWEEN :begin AND :end', { begin, end });
+					query.orderBy('birthday_date', 'ASC');
 				} else {
 					// 12/31 から 1/1 の範囲を取得するために OR で対応
 					query.andWhere(new Brackets(qb => {
 						qb.where('get_birthday_date(followeeProfile.birthday) BETWEEN :begin AND 1231', { begin });
 						qb.orWhere('get_birthday_date(followeeProfile.birthday) BETWEEN 101 AND :end', { end });
 					}));
+
+					// 年をまたぐので、単純に mmdd の昇順にすると翌年の分 (1/1 など) が今年の分 (12/31 など) より先に来てしまう。
+					// 今年の分 (begin 以降) を先に、翌年の分を後にしてから mmdd の昇順に並べる
+					query.addSelect('CASE WHEN get_birthday_date(followeeProfile.birthday) >= :begin THEN 0 ELSE 1 END', 'birthday_year_offset');
+					query.orderBy('birthday_year_offset', 'ASC');
+					query.addOrderBy('birthday_date', 'ASC');
 				}
 			} else {
 				const { month, day } = ps.birthday as { month: number; day: number };
 				// なぜか get_birthday_date() = :birthday だとインデックスが効かないので、BETWEEN で対応
 				query.andWhere('get_birthday_date(followeeProfile.birthday) BETWEEN :birthday AND :birthday', { birthday: month * 100 + day });
+				query.orderBy('birthday_date', 'ASC');
 			}
-
-			query.select('following.followeeId', 'user_id');
-			query.addSelect('get_birthday_date(followeeProfile.birthday)', 'birthday_date');
-			query.orderBy('birthday_date', 'ASC');
 
 			const birthdayUsers = await query
 				.offset(ps.offset).limit(ps.limit)
