@@ -1457,6 +1457,7 @@ _imageFrameEditor:
   header: "ヘッダー"
   footer: "フッター"
   borderThickness: "フチの幅"
+  borderRadius: "角丸"
   labelThickness: "ラベルの幅"
   labelScale: "ラベルのスケール"
   centered: "中央揃え"
