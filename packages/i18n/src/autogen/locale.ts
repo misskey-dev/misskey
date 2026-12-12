@@ -13166,6 +13166,10 @@ export interface Locale extends ILocale {
              */
             "grayscale": string;
             /**
+             * セピア
+             */
+            "sepia": string;
+            /**
              * ぼかし
              */
             "blur": string;
@@ -13367,6 +13371,10 @@ export interface Locale extends ILocale {
              * 円形
              */
             "circle": string;
+            /**
+             * 元の色味を残す
+             */
+            "sepiaKeepOriginalColor": string;
         };
     };
     /**
