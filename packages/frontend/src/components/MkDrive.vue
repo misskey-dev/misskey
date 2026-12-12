@@ -236,6 +236,10 @@ const selectedFiles = ref<Misskey.entities.DriveFile[]>([]);
 const selectedFolders = ref<Misskey.entities.DriveFolder[]>([]);
 const isRootSelected = ref(false);
 
+watch(isEditMode, (editing) => {
+	if (!editing) selectedFiles.value = [];
+});
+
 watch(selectedFiles, () => {
 	emit('changeSelectedFiles', selectedFiles.value);
 }, { deep: true });
