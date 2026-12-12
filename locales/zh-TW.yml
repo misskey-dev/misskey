@@ -1455,6 +1455,7 @@ _imageFrameEditor:
   header: "標題"
   footer: "頁尾"
   borderThickness: "邊框寬度"
+  borderRadius: "圓角半徑\n"
   labelThickness: "標籤寬度"
   labelScale: "標籤縮放比例"
   centered: "置中對齊"
