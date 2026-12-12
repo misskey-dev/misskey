@@ -17,6 +17,7 @@ import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
 import { QueueService } from '@/core/QueueService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { CacheService } from '@/core/CacheService.js';
+import { NotificationService } from '@/core/NotificationService.js';
 import type { UserBlockingService } from '@/core/UserBlockingService.js';
 
 describe('鍵解除時のフォローリクエスト承認', () => {
@@ -255,5 +256,135 @@ describe('Undo / Reject が元の Follow アクティビティの ID を参照�
 		await vi.waitFor(() => expect(queue.deliver).toHaveBeenCalled());
 		expect(lastDelivered()?.type).toBe('Reject');
 		expect(lastDelivered()?.object.id).toBe(REMOTE_FOLLOW_ID);
+	});
+});
+
+describe('保留中のフォローリクエストが再送されたときの重複通知の抑止', () => {
+	const LOCAL_URL = 'https://local.example';
+	const FIRST_FOLLOW_ID = 'https://remote.example/follows/1';
+	const SECOND_FOLLOW_ID = 'https://remote.example/follows/2';
+
+	let service: UserFollowingService;
+	let notifications: NotificationService;
+	const users = mockDeep<UsersRepository>();
+	const profiles = mockDeep<UserProfilesRepository>();
+	const requests = mockDeep<FollowRequestsRepository>();
+	const followings = mockDeep<FollowingsRepository>();
+	const userEntity = mockDeep<UserEntityService>();
+	const utility = mockDeep<UtilityService>();
+	const queue = mockDeep<QueueService>();
+	const cache = mockDeep<CacheService>();
+	const idService = mockDeep<IdService>();
+	const blocking = mockDeep<UserBlockingService>();
+
+	const localUser = {
+		id: 'local', host: null, uri: null, inbox: null, sharedInbox: null, movedToUri: null, isLocked: true,
+	} as MiLocalUser;
+	const remoteUser = {
+		id: 'remote', host: 'remote.example', uri: 'https://remote.example/users/remote', inbox: 'https://remote.example/inbox', sharedInbox: null, movedToUri: null,
+	} as MiRemoteUser;
+
+	beforeEach(async () => {
+		mockReset(users);
+		mockReset(profiles);
+		mockReset(requests);
+		mockReset(followings);
+		mockReset(userEntity);
+		mockReset(utility);
+		mockReset(queue);
+		mockReset(cache);
+		mockReset(idService);
+		mockReset(blocking);
+
+		const module = await Test.createTestingModule({
+			providers: [
+				UserFollowingService,
+				ApRendererService,
+				{ provide: DI.config, useValue: { url: LOCAL_URL } as Config },
+				{ provide: DI.meta, useValue: { enableStatsForFederatedInstances: false } as MiMeta },
+				{ provide: DI.usersRepository, useValue: users },
+				{ provide: DI.userProfilesRepository, useValue: profiles },
+				{ provide: DI.followRequestsRepository, useValue: requests },
+				{ provide: DI.followingsRepository, useValue: followings as unknown }, // 型推論が TS2590 (union type too complex) になるため unknown にする
+				{ provide: UserEntityService, useValue: userEntity },
+				{ provide: UtilityService, useValue: utility },
+				{ provide: QueueService, useValue: queue },
+				{ provide: CacheService, useValue: cache },
+				{ provide: IdService, useValue: idService },
+				{ provide: 'UserBlockingService', useValue: blocking },
+			],
+		}).useMocker(() => mockDeep()).compile();
+		service = module.get(UserFollowingService);
+		service.onModuleInit();
+		notifications = module.get(NotificationService);
+
+		userEntity.isLocalUser.mockImplementation(((user: { host: string | null }) => user.host == null) as never);
+		userEntity.isRemoteUser.mockImplementation(((user: { host: string | null }) => user.host != null) as never);
+		userEntity.getUserUri.mockImplementation(user => user.host == null ? `${LOCAL_URL}/users/${user.id}` : user.uri);
+		userEntity.pack.mockResolvedValue({} as never);
+		users.findOneByOrFail.mockImplementation((async ({ id }: { id: string }) => id === localUser.id ? localUser : remoteUser) as never);
+		profiles.findOneByOrFail.mockResolvedValue({} as Awaited<ReturnType<UserProfilesRepository['findOneByOrFail']>>);
+		idService.parse.mockReturnValue({ date: new Date(0) } as ReturnType<IdService['parse']>);
+	});
+
+	test('保留中のリモートアカウントからフォローリクエストが再送されても通知を作成しない', async () => {
+		const existing = {
+			id: 'req1', followerId: remoteUser.id, followeeId: localUser.id, requestId: FIRST_FOLLOW_ID, withReplies: false,
+		} as MiFollowRequest;
+		requests.findOneBy.mockResolvedValueOnce(null).mockResolvedValue(existing);
+		requests.insertOne.mockResolvedValue({ id: 'req1' } as MiFollowRequest);
+
+		await service.follow(remoteUser, localUser, { requestId: FIRST_FOLLOW_ID });
+
+		expect(requests.insertOne).toHaveBeenCalledTimes(1);
+		expect(notifications.createNotification).toHaveBeenCalledExactlyOnceWith(localUser.id, 'receiveFollowRequest', {}, remoteUser.id);
+
+		await service.follow(remoteUser, localUser, { requestId: SECOND_FOLLOW_ID });
+
+		// 2回目はリクエストを作り直さず、通知も作成しない
+		expect(requests.insertOne).toHaveBeenCalledTimes(1);
+		expect(notifications.createNotification).toHaveBeenCalledTimes(1);
+		// 以後の Accept / Reject が最新の Follow を参照できるように更新する
+		expect(requests.update).toHaveBeenCalledExactlyOnceWith({ id: 'req1' }, { requestId: SECOND_FOLLOW_ID });
+	});
+
+	test('同じ Follow が再送されたときはフォローリクエストを変更しない', async () => {
+		requests.findOneBy.mockResolvedValue({
+			id: 'req1', followerId: remoteUser.id, followeeId: localUser.id, requestId: FIRST_FOLLOW_ID, withReplies: false,
+		} as MiFollowRequest);
+
+		await service.follow(remoteUser, localUser, { requestId: FIRST_FOLLOW_ID });
+
+		expect(requests.insertOne).not.toHaveBeenCalled();
+		expect(requests.update).not.toHaveBeenCalled();
+		expect(notifications.createNotification).not.toHaveBeenCalled();
+	});
+
+	test('保留中のローカルからリモートへのフォローリクエストは再送でも Follow を配送する', async () => {
+		requests.findOneBy.mockResolvedValueOnce(null).mockResolvedValue({
+			id: 'req1', followerId: localUser.id, followeeId: remoteUser.id, requestId: null, withReplies: false,
+		} as MiFollowRequest);
+		requests.insertOne.mockResolvedValue({ id: 'req1' } as MiFollowRequest);
+
+		await service.follow(localUser, remoteUser, { withReplies: true });
+		await service.follow(localUser, remoteUser, { withReplies: true });
+
+		expect(requests.insertOne).toHaveBeenCalledTimes(1);
+		expect(queue.deliver).toHaveBeenCalledTimes(2);
+		expect(notifications.createNotification).not.toHaveBeenCalled();
+	});
+
+	test('保留中のフォローリクエストが取り消されたあとの再送では通知を作成する', async () => {
+		requests.findOneBy.mockResolvedValue(null);
+		requests.insertOne.mockResolvedValue({ id: 'req1' } as MiFollowRequest);
+
+		// 1回目のリクエスト（保留中）
+		await service.follow(remoteUser, localUser, { requestId: FIRST_FOLLOW_ID });
+		// Undo でリクエストが削除されたあとの再送
+		requests.findOneBy.mockResolvedValue(null);
+		await service.follow(remoteUser, localUser, { requestId: SECOND_FOLLOW_ID });
+
+		expect(requests.insertOne).toHaveBeenCalledTimes(2);
+		expect(notifications.createNotification).toHaveBeenCalledTimes(2);
 	});
 });

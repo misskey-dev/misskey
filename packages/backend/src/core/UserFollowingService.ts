@@ -19,7 +19,7 @@ import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
 import { UserWebhookService } from '@/core/UserWebhookService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { DI } from '@/di-symbols.js';
-import type { FollowingsRepository, FollowRequestsRepository, InstancesRepository, MiMeta, UserProfilesRepository, UsersRepository } from '@/models/_.js';
+import type { FollowingsRepository, FollowRequestsRepository, InstancesRepository, MiFollowRequest, MiMeta, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
 import { bindThis } from '@/decorators.js';
@@ -519,30 +519,49 @@ export class UserFollowingService implements OnModuleInit {
 		if (blocking) throw new Error('blocking');
 		if (blocked) throw new Error('blocked');
 
-		// Remove old follow requests before creating a new one.
-		await this.followRequestsRepository.delete({
+		const existingRequest = await this.followRequestsRepository.findOneBy({
 			followeeId: followee.id,
 			followerId: follower.id,
 		});
 
-		const followRequest = await this.followRequestsRepository.insertOne({
-			id: this.idService.gen(),
-			followerId: follower.id,
-			followeeId: followee.id,
-			requestId,
-			withReplies,
+		let followRequest: MiFollowRequest;
 
-			// 非正規化
-			followerHost: follower.host,
-			followerInbox: this.userEntityService.isRemoteUser(follower) ? follower.inbox : undefined,
-			followerSharedInbox: this.userEntityService.isRemoteUser(follower) ? follower.sharedInbox : undefined,
-			followeeHost: followee.host,
-			followeeInbox: this.userEntityService.isRemoteUser(followee) ? followee.inbox : undefined,
-			followeeSharedInbox: this.userEntityService.isRemoteUser(followee) ? followee.sharedInbox : undefined,
-		});
+		if (existingRequest != null) {
+			// 既に同じ相手からのフォローリクエストが保留されている場合、リクエストを作り直さずに使い回す。
+			// 作り直すとリクエストの再送のたびに通知が増えてしまい、フォローリクエストの繰り返し送信で通知をスパムできてしまうため。
+			// https://github.com/misskey-dev/misskey/issues/16582
+			const updates: Partial<Pick<MiFollowRequest, 'requestId' | 'withReplies'>> = {};
+
+			// 以後の Accept / Reject が最新の Follow を参照するように更新しておく
+			if (requestId != null && requestId !== existingRequest.requestId) updates.requestId = requestId;
+			if (withReplies != null && withReplies !== existingRequest.withReplies) updates.withReplies = withReplies;
+
+			if (Object.keys(updates).length > 0) {
+				await this.followRequestsRepository.update({ id: existingRequest.id }, updates);
+			}
+
+			followRequest = existingRequest;
+		} else {
+			followRequest = await this.followRequestsRepository.insertOne({
+				id: this.idService.gen(),
+				followerId: follower.id,
+				followeeId: followee.id,
+				requestId,
+				withReplies,
+
+				// 非正規化
+				followerHost: follower.host,
+				followerInbox: this.userEntityService.isRemoteUser(follower) ? follower.inbox : undefined,
+				followerSharedInbox: this.userEntityService.isRemoteUser(follower) ? follower.sharedInbox : undefined,
+				followeeHost: followee.host,
+				followeeInbox: this.userEntityService.isRemoteUser(followee) ? followee.inbox : undefined,
+				followeeSharedInbox: this.userEntityService.isRemoteUser(followee) ? followee.sharedInbox : undefined,
+			});
+		}
 
 		// Publish receiveRequest event
-		if (this.userEntityService.isLocalUser(followee)) {
+		// 既に保留中のリクエストがある場合は新規のリクエストではないので、通知もプッシュもしない
+		if (existingRequest == null && this.userEntityService.isLocalUser(followee)) {
 			this.userEntityService.pack(follower.id, followee).then(packed => this.globalEventService.publishMainStream(followee.id, 'receiveFollowRequest', packed));
 
 			this.userEntityService.pack(followee.id, followee, {
