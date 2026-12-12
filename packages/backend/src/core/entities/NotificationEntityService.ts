@@ -189,6 +189,11 @@ export class NotificationEntityService implements OnModuleInit {
 				exportedEntity: notification.exportedEntity,
 				fileId: notification.fileId,
 			} : {}),
+			...(notification.type === 'searchIndexMaintenance' ? {
+				jobId: notification.jobId,
+				operation: notification.operation,
+				status: notification.status,
+			} : {}),
 			...(notification.type === 'app' ? {
 				body: notification.customBody,
 				header: notification.customHeader,

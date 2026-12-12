@@ -105,6 +105,13 @@ export type MiNotification = {
 	exportedEntity: typeof userExportableEntities[number];
 	fileId: MiDriveFile['id'];
 } | {
+	type: 'searchIndexMaintenance';
+	id: string;
+	createdAt: string;
+	jobId: string;
+	operation: 'reindex' | 'reset';
+	status: 'completed' | 'failed';
+} | {
 	type: 'login';
 	id: string;
 	createdAt: string;
