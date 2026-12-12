@@ -130,48 +130,45 @@ export async function loadAudio(url: string, options?: { useCache?: boolean; }) 
  * @param type スプライトの種類を指定
  */
 export function playMisskeySfx(operationType: OperationType) {
-	const sound = prefer.s[`sound.on.${operationType}`];
-	playMisskeySfxFile(sound).then((succeed) => {
-		if (!succeed && sound.type === '_driveFile_') {
-			// ドライブファイルが存在しない場合はデフォルトのサウンドを再生する
-			const default_ = getInitialPrefValue(`sound.on.${operationType}`);
-			const soundName = default_.type as Exclude<SoundType, '_driveFile_'>;
-			if (_DEV_) console.log(`Failed to play sound: ${sound.fileUrl}, so play default sound: ${soundName}`);
-			playMisskeySfxFileInternal({
-				type: soundName,
-				volume: sound.volume,
-			});
-		}
-	});
+	void playMisskeySfxFile(prefer.s[`sound.on.${operationType}`], operationType);
 }
 
 /**
  * サウンド設定形式で指定された音声を再生する
  * @param soundStore サウンド設定
+ * @param fallbackOperation ドライブの音声を再生できない場合に、代わりにその操作の既定の音声を再生する
  */
-export async function playMisskeySfxFile(soundStore: SoundStore): Promise<boolean> {
+export async function playMisskeySfxFile(soundStore: SoundStore, fallbackOperation?: OperationType): Promise<boolean> {
 	// 連続して再生しない
 	if (!canPlay) return false;
 	// ユーザーアクティベーションが必要な場合はそれがない場合は再生しない
 	if ('userActivation' in navigator && !navigator.userActivation.hasBeenActive) return false;
 	// サウンドがない場合は再生しない
-	if (soundStore.type === null || soundStore.type === '_driveFile_' && !soundStore.fileUrl) return false;
+	if (soundStore.type === null || (soundStore.type === '_driveFile_' && !soundStore.fileUrl && fallbackOperation == null)) return false;
 
 	canPlay = false;
-	return await playMisskeySfxFileInternal(soundStore).finally(() => {
+	try {
+		const played = await playMisskeySfxFileInternal(soundStore);
+		if (played || soundStore.type !== '_driveFile_' || fallbackOperation == null) return played;
+
+		// ドライブの音声を再生できない (ファイルが存在しない等) 場合は既定の音声を再生する
+		// 連続再生の抑止やミュートなどの判定を通るように、この関数の中で再生する
+		const fallback = getInitialPrefValue(`sound.on.${fallbackOperation}`);
+		if (_DEV_) console.log(`Failed to play sound: ${soundStore.fileUrl}, so play default sound: ${fallback.type}`);
+		return await playMisskeySfxFileInternal({ ...fallback, volume: soundStore.volume });
+	} finally {
 		// ごく短時間に音が重複しないように
 		window.setTimeout(() => {
 			canPlay = true;
 		}, 25);
-	});
+	}
 }
 
 async function playMisskeySfxFileInternal(soundStore: SoundStore): Promise<boolean> {
 	if (soundStore.type === null || (soundStore.type === '_driveFile_' && !soundStore.fileUrl)) {
 		return false;
 	}
-	const masterVolume = prefer.s['sound.masterVolume'];
-	if (isMute() || masterVolume === 0 || soundStore.volume === 0) {
+	if (getSfxVolume(soundStore.volume) === 0) {
 		return true; // ミュート時は成功として扱う
 	}
 	const url = soundStore.type === '_driveFile_' ? soundStore.fileUrl : `/client-assets/sounds/${soundStore.type}.mp3`;
@@ -179,9 +176,14 @@ async function playMisskeySfxFileInternal(soundStore: SoundStore): Promise<boole
 		return undefined;
 	});
 	if (!buffer) return false;
-	const volume = soundStore.volume * masterVolume;
+	const volume = getSfxVolume(soundStore.volume);
+	if (volume === 0) return true;
 	createSourceNode(buffer, { volume }).soundSource.start();
 	return true;
+}
+
+function getSfxVolume(volume: number): number {
+	return isMute() ? 0 : volume * prefer.s['sound.masterVolume'];
 }
 
 export async function playUrl(url: string, opts: {
