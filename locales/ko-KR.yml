@@ -1455,6 +1455,7 @@ _imageFrameEditor:
   header: "헤더"
   footer: "꼬리말"
   borderThickness: "테두리의 폭"
+  borderRadius: "모서리 둥글게"
   labelThickness: "라벨의 폭"
   labelScale: "라벨의 스케일"
   centered: "중앙 정렬"
