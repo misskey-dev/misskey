@@ -22,6 +22,7 @@ import type { Config } from '@/config.js';
 import { UserListService } from '@/core/UserListService.js';
 import { FilterUnionByProperty, groupedNotificationTypes, obsoleteNotificationTypes } from '@/types.js';
 import { trackPromise } from '@/misc/promise-tracker.js';
+import { compareRedisStreamIds } from '@/misc/redis-stream-id.js';
 // import { escapeHtml } from '@/misc/escape-html.js';
 
 @Injectable()
@@ -63,9 +64,13 @@ export class NotificationService implements OnApplicationShutdown {
 
 		if (latestNotificationId == null) return;
 
-		this.redisClient.set(`latestReadNotification:${userId}`, latestNotificationId);
+		const hasNewerNotification = latestReadNotificationId == null || compareRedisStreamIds(latestReadNotificationId, latestNotificationId) < 0;
 
-		if (force || latestReadNotificationId == null || (latestReadNotificationId < latestNotificationId)) {
+		if (hasNewerNotification) {
+			await this.redisClient.set(`latestReadNotification:${userId}`, latestNotificationId);
+		}
+
+		if (force || hasNewerNotification) {
 			return this.postReadAllNotifications(userId);
 		}
 	}
@@ -190,7 +195,7 @@ export class NotificationService implements OnApplicationShutdown {
 		const interval = notification.type === 'test' ? 0 : 2000;
 		setTimeout(interval, 'unread notification', { signal: this.#shutdownController.signal }).then(async () => {
 			const latestReadNotificationId = await this.redisClient.get(`latestReadNotification:${notifieeId}`);
-			if (latestReadNotificationId && (latestReadNotificationId >= redisId)) return;
+			if (latestReadNotificationId && compareRedisStreamIds(latestReadNotificationId, redisId) >= 0) return;
 
 			this.globalEventService.publishMainStream(notifieeId, 'unreadNotification', packed);
 			this.pushNotificationService.pushNotification(notifieeId, 'notification', packed);
