@@ -62,7 +62,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div :class="$style.item_content_text_title">{{ item.text }}</div>
 						<div v-if="item.caption" :class="$style.item_content_text_caption">{{ item.caption }}</div>
 					</div>
-					<span v-if="item.indicate" :class="$style.indicator" class="_blink"><i class="_indicatorCircle"></i></span>
+					<span v-if="item.indicate" :class="$style.indicator" class="_blinkingIndicator"><i class="_indicatorCircle"></i></span>
 				</div>
 			</MkA>
 
@@ -85,7 +85,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div :class="$style.item_content_text_title">{{ item.text }}</div>
 						<div v-if="item.caption" :class="$style.item_content_text_caption">{{ item.caption }}</div>
 					</div>
-					<span v-if="item.indicate" :class="$style.indicator" class="_blink"><i class="_indicatorCircle"></i></span>
+					<span v-if="item.indicate" :class="$style.indicator" class="_blinkingIndicator"><i class="_indicatorCircle"></i></span>
 				</div>
 			</a>
 
@@ -100,7 +100,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			>
 				<MkAvatar :user="item.user" :class="$style.avatar"/><MkUserName :user="item.user"/>
 				<div v-if="item.indicate" :class="$style.item_content">
-					<span :class="$style.indicator" class="_blink"><i class="_indicatorCircle"></i></span>
+					<span :class="$style.indicator" class="_blinkingIndicator"><i class="_indicatorCircle"></i></span>
 				</div>
 			</button>
 
@@ -202,7 +202,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div :class="$style.item_content_text_title">{{ item.text }}</div>
 						<div v-if="item.caption" :class="$style.item_content_text_caption">{{ item.caption }}</div>
 					</div>
-					<span v-if="item.indicate" :class="$style.indicator" class="_blink"><i class="_indicatorCircle"></i></span>
+					<span v-if="item.indicate" :class="$style.indicator" class="_blinkingIndicator"><i class="_indicatorCircle"></i></span>
 				</div>
 			</button>
 		</template>

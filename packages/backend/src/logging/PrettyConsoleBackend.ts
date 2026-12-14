@@ -30,6 +30,18 @@ function toPrettyLogValue(value: LogAttributeValue): LogAttributeValue {
 	return value;
 }
 
+/** タブ以外の制御文字をエスケープします。 */
+function escapeControlCharacters(message: string): string {
+	// eslint-disable-next-line no-control-regex
+	return message.replace(/[\x00-\x08\x0a-\x1f\x7f-\x9f\u2028\u2029]/g, char => {
+		switch (char) {
+			case '\n': return '\\n';
+			case '\r': return '\\r';
+			default: return `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`;
+		}
+	});
+}
+
 /**
  * 人が読みやすい従来形式へ整形し、コンソールへ出力します。
  * 色、ラベル、時刻などの見た目だけを担当し、出力可否はLogManagerへ任せます。
@@ -66,12 +78,13 @@ export class PrettyConsoleBackend implements LogBackend {
 		const contexts = record.context.map(context => context.color
 			? chalk.rgb(...convertColor.keyword.rgb(context.color))(context.name)
 			: chalk.white(context.name));
+		const escapedMessage = escapeControlCharacters(record.message);
 		const message =
-			presentationLevel === 'error' ? chalk.red(record.message) :
-			presentationLevel === 'warn' ? chalk.yellow(record.message) :
-			presentationLevel === 'success' ? chalk.green(record.message) :
-			presentationLevel === 'debug' ? chalk.gray(record.message) :
-			presentationLevel === 'info' ? record.message :
+			presentationLevel === 'error' ? chalk.red(escapedMessage) :
+			presentationLevel === 'warn' ? chalk.yellow(escapedMessage) :
+			presentationLevel === 'success' ? chalk.green(escapedMessage) :
+			presentationLevel === 'debug' ? chalk.gray(escapedMessage) :
+			presentationLevel === 'info' ? escapedMessage :
 			null;
 		// 主プロセスは「*」で示し、子プロセスはワーカー番号で識別します。
 		const worker = record.isPrimary ? '*' : record.workerId;

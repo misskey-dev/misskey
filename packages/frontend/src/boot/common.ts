@@ -196,6 +196,10 @@ export async function common(createVue: () => Promise<App<Element>>) {
 		updateDeviceKind(kind);
 	}, { immediate: true });
 
+	watch(prefer.r.animation, enabled => {
+		html.style.setProperty('--MI-indicator-blink-iterations', enabled ? 'infinite' : '0');
+	}, { immediate: true });
+
 	watch(prefer.r.useBlurEffectForModal, v => {
 		window.document.documentElement.style.setProperty('--MI-modalBgFilter', v ? 'blur(4px)' : 'none');
 	}, { immediate: true });

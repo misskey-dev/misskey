@@ -37,6 +37,11 @@ export default class Logger {
 		return logger;
 	}
 
+	/** メッセージの組み立て前にログの出力条件を確認します。 */
+	public isLevelEnabled(level: LogLevel): boolean {
+		return logManager.isLevelEnabled(level, this.context);
+	}
+
 	/**
 	 * 従来APIの引数を共通形式へ変換し、LogManagerへ渡します。
 	 */
