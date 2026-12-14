@@ -49,10 +49,11 @@ import { setDragData } from '@/drag-and-drop.js';
 
 const props = withDefaults(defineProps<{
 	file: Misskey.entities.DriveFile;
-	folder: Misskey.entities.DriveFolder | null;
 	isSelected?: boolean;
 	isDisabled?: boolean;
+	moveSelectedFiles?: () => Promise<void>;
 }>(), {
+	moveSelectedFiles: undefined,
 	isSelected: false,
 	isDisabled: false,
 });
@@ -67,7 +68,8 @@ const isDragging = ref(false);
 const title = computed(() => `${props.file.name}\n${props.file.type} ${bytes(props.file.size)}`);
 
 function onContextmenu(ev: PointerEvent) {
-	os.contextMenu(getDriveFileMenu(props.file, props.folder), ev);
+	// 選択中のファイルでは、「移動」で選択中のファイルをまとめて移動する
+	os.contextMenu(getDriveFileMenu(props.file, props.isSelected ? props.moveSelectedFiles : undefined), ev);
 }
 
 function onDragstart(ev: DragEvent) {

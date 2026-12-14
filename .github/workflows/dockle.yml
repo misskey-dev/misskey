@@ -9,6 +9,19 @@ on:
   pull_request:
     branches-ignore:
       - master
+    paths-ignore:
+      - 'docs/**/*.md'
+      - '**/AGENTS.md'
+      - '**/CLAUDE.md'
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'CHANGELOG.md'
+      - 'locales/README.md'
+      - '.claude/**'
+      - '.agents/**'
+      - '.devcontainer/**'
+      - '.vscode/**'
+      - 'packages/*/.vscode/**'
 
 jobs:
   dockle:

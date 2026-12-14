@@ -7,7 +7,7 @@ import * as crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import { Injectable } from '@nestjs/common';
 import { RsaKeyPair } from 'slacc';
-import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { discardResponseBody, HttpRequestService } from '@/core/HttpRequestService.js';
 import { bindThis } from '@/decorators.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
 import { CONTEXT, PRELOADED_CONTEXTS } from './misc/contexts.js';
@@ -16,6 +16,8 @@ import type { JsonLdDocument } from 'jsonld';
 import type { JsonLd as JsonLdObject, RemoteDocument } from 'jsonld/jsonld-spec.js';
 
 // RsaSignature2017 implementation is based on https://github.com/transmute-industries/RsaSignature2017
+
+const LD_SIGNATURE_CANONICALIZATION_TIMEOUT_MS = 5000;
 
 export class JsonLdError extends IdentifiableError {
 	constructor(id: string, message?: string) {
@@ -38,6 +40,12 @@ export class JsonLdCacheFrozenError extends JsonLdError {
 export class JsonLdForbiddenDirectiveError extends JsonLdError {
 	constructor(public directive: string) {
 		super('0297f79b-0ed9-4b6c-875f-b0a82ff96781', `${directive} is forbidden by Misskey in ActivityPub documents`);
+	}
+}
+
+class JsonLdCanonicalizationTimeoutError extends JsonLdError {
+	constructor() {
+		super('8562cce7-8f40-4d38-9198-617015073251', 'LD signature canonicalization timed out');
 	}
 }
 
@@ -96,14 +104,21 @@ export class JsonLd {
 
 	@bindThis
 	public async verifyRsaSignature2017(data: any, publicKey: string): Promise<boolean> {
-		const toBeSigned = await this.createVerifyData(data, data.signature);
+		const signal = AbortSignal.timeout(LD_SIGNATURE_CANONICALIZATION_TIMEOUT_MS);
+		let toBeSigned: string;
+		try {
+			toBeSigned = await this.createVerifyData(data, data.signature, signal);
+		} catch (error) {
+			if (signal.aborted) throw new JsonLdCanonicalizationTimeoutError();
+			throw error;
+		}
 		const verifier = crypto.createVerify('sha256');
 		verifier.update(toBeSigned);
 		return verifier.verify(publicKey, data.signature.signatureValue, 'base64');
 	}
 
 	@bindThis
-	public async createVerifyData(data: any, options: any): Promise<string> {
+	public async createVerifyData(data: any, options: any, signal?: AbortSignal): Promise<string> {
 		const transformedOptions = {
 			...options,
 			'@context': 'https://w3id.org/identity/v1',
@@ -111,11 +126,11 @@ export class JsonLd {
 		delete transformedOptions['type'];
 		delete transformedOptions['id'];
 		delete transformedOptions['signatureValue'];
-		const canonizedOptions = await this.normalize(transformedOptions);
+		const canonizedOptions = await this.normalize(transformedOptions, signal);
 		const optionsHash = this.sha256(canonizedOptions.toString());
 		const transformedData = { ...data };
 		delete transformedData['signature'];
-		const cannonizedData = await this.normalize(transformedData);
+		const cannonizedData = await this.normalize(transformedData, signal);
 		if (this.debug) console.debug(`cannonizedData: ${cannonizedData}`);
 		const documentHash = this.sha256(cannonizedData.toString());
 		const verifyData = `${optionsHash}${documentHash}`;
@@ -133,11 +148,15 @@ export class JsonLd {
 	}
 
 	@bindThis
-	public async normalize(data: JsonLdDocument): Promise<string> {
-		const customLoader = this.getLoader();
-		return (await import('jsonld')).default.normalize(data, {
-			documentLoader: customLoader,
-		});
+	public async normalize(data: JsonLdDocument, signal?: AbortSignal): Promise<string> {
+		signal?.throwIfAborted();
+		const options = {
+			documentLoader: this.getLoader(),
+			canonizeOptions: { signal },
+		};
+		const normalized = await (await import('jsonld')).default.normalize(data, options);
+		signal?.throwIfAborted();
+		return normalized;
 	}
 
 	/**
@@ -224,6 +243,7 @@ export class JsonLd {
 			},
 		).then(res => {
 			if (!res.ok) {
+				discardResponseBody(res);
 				throw new Error(`${res.status} ${res.statusText}`);
 			} else {
 				return res.json();

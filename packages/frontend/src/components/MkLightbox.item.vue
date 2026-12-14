@@ -6,7 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div
 	ref="rootEl"
-	:class="$style.root"
+	:class="[$style.root, {
+		[$style.reduceAnimation]: !animationEnabled,
+	}]"
 >
 	<div
 		ref="mainEl"
@@ -275,6 +277,7 @@ const volume = ref(0.25);
 const isMediaReady = computed(() => mediaControl.value?.isReady ?? false);
 const isMediaPlaying = computed(() => mediaControl.value?.isPlaying ?? false);
 const isMediaActuallyPlaying = computed(() => mediaControl.value?.isActuallyPlaying ?? false);
+const animationEnabled = prefer.s.animation;
 let canOpenAnimation = false;
 
 const contentHideFileIcon = computed(() => {
@@ -405,7 +408,7 @@ function getScaleAndTranslationForSourceElement() {
 	});
 }
 
-if (props.content.sourceElement != null && props.activated) {
+if (animationEnabled && props.content.sourceElement != null && props.activated) {
 	const sourceTransform = getScaleAndTranslationForSourceElement();
 	if (sourceTransform != null) {
 		transform.value.scale = sourceTransform.scale;
@@ -415,7 +418,7 @@ if (props.content.sourceElement != null && props.activated) {
 	}
 }
 
-const hideForFallback = ref(!canOpenAnimation);
+const hideForFallback = ref(animationEnabled && !canOpenAnimation);
 
 const isZooming = ref(false);
 
@@ -472,12 +475,14 @@ function zoomInTo(x: number, y: number, factor = 1.1, withAnimation = false, cla
 		};
 }
 
-function resetToNeutral() {
+function resetToNeutral(withAnimation = true) {
 	if (rootEl.value == null) return;
 
 	isZooming.value = false;
 
-	enableTransition.value = true;
+	// 既に初期位置のときはtransitionendが発火せずtransitionが有効なまま残ってしまうため、有効にしない
+	const isNeutral = transform.value.x === 0 && transform.value.y === 0 && transform.value.scale === 1;
+	enableTransition.value = withAnimation && !isNeutral;
 	rootEl.value.offsetHeight; // reflow
 	transform.value.scale = 1;
 	transform.value.x = 0;
@@ -489,7 +494,7 @@ function closeThis() {
 
 	infoShowing.value = false;
 
-	if (rootEl.value == null) return;
+	if (rootEl.value == null || !animationEnabled) return;
 
 	const sourceTransform = getScaleAndTranslationForSourceElement();
 	if (sourceTransform != null) {
@@ -828,10 +833,10 @@ const doubleTapDetector = makeDoubleTapDetector((ev) => {
 
 	if (isZooming.value) {
 		isZooming.value = false;
-		resetToNeutral();
+		resetToNeutral(animationEnabled);
 	} else {
 		isZooming.value = true;
-		zoomInTo(ev.touches[0].clientX, ev.touches[0].clientY, 2, true);
+		zoomInTo(ev.touches[0].clientX, ev.touches[0].clientY, 2, animationEnabled);
 	}
 });
 
@@ -920,7 +925,7 @@ function animateFromSourceToNeutral() {
 	const sourceElement = props.content.sourceElement;
 	if (sourceElement == null || !props.activated) return;
 
-	enableTransition.value = true;
+	enableTransition.value = animationEnabled;
 	rootEl.value.offsetHeight; // reflow
 	transform.value.x = 0;
 	transform.value.y = 0;
@@ -974,7 +979,7 @@ function onClick(ev: MouseEvent) {
 	if (!isTouchUsing || wasBackgroundTap) {
 		if (isZooming.value) {
 			isZooming.value = false;
-			resetToNeutral();
+			resetToNeutral(animationEnabled);
 		} else {
 			closeThis();
 		}
@@ -1077,7 +1082,7 @@ function onActive() {
 function onDeactive() {
 	if (isZooming.value) {
 		isZooming.value = false;
-		resetToNeutral();
+		resetToNeutral(animationEnabled);
 	}
 	if (mediaEl.value != null && props.activated) {
 		mediaEl.value.pause();
@@ -1325,6 +1330,11 @@ defineExpose({
 .header.infoShowing {
 	top: 0px;
 	opacity: 1;
+}
+
+.reduceAnimation .header,
+.reduceAnimation .footer {
+	transition: none;
 }
 
 .title {

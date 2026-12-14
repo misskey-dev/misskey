@@ -219,6 +219,25 @@ describe('LogManager', () => {
 		expect(write.mock.calls[0][0].loggerName).toBe('queue.deliver');
 	});
 
+	test('reports whether a level would be written before building the message', () => {
+		const { manager } = createManager({
+			nodeEnv: 'production',
+			configuration: {
+				level: 'info',
+				domains: {
+					queue: 'off',
+					'queue.deliver': 'debug',
+				},
+			},
+		});
+
+		expect(manager.isLevelEnabled('debug', [{ name: 'system' }])).toBe(false);
+		expect(manager.isLevelEnabled('info', [{ name: 'system' }])).toBe(true);
+		expect(manager.isLevelEnabled('fatal', [{ name: 'queue' }, { name: 'inbox' }])).toBe(false);
+		expect(manager.isLevelEnabled('debug', [{ name: 'queue' }, { name: 'deliver' }])).toBe(true);
+		expect(createManager({ quiet: true }).manager.isLevelEnabled('fatal', [{ name: 'system' }])).toBe(false);
+	});
+
 	test('rejects invalid logging configuration', () => {
 		const { manager } = createManager();
 

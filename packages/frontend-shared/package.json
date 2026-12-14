@@ -8,11 +8,11 @@
 		"lint": "pnpm typecheck && pnpm eslint"
 	},
 	"devDependencies": {
-		"@types/node": "26.6.6",
+		"@types/node": "26.6.11",
 		"@types/punycode.js": "npm:@types/punycode@2.1.4",
 		"@types/tinycolor2": "1.4.6",
-		"@typescript-eslint/eslint-plugin": "8.72.2",
-		"@typescript-eslint/parser": "8.72.2",
+		"@typescript-eslint/eslint-plugin": "8.74.0",
+		"@typescript-eslint/parser": "8.74.0",
 		"eslint-plugin-vue": "10.12.1",
 		"vue-eslint-parser": "10.4.2"
 	},
@@ -28,6 +28,6 @@
 		"punycode.js": "2.3.1",
 		"shiki": "4.6.0",
 		"tinycolor2": "1.6.0",
-		"vue": "3.5.45"
+		"vue": "3.5.46"
 	}
 }
