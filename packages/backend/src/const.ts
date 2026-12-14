@@ -10,8 +10,15 @@ export const USER_ACTIVE_THRESHOLD = 1000 * 60 * 60 * 24 * 3; // 3days
 
 export const PER_NOTE_REACTION_USER_PAIR_CACHE_MAX = 16;
 
+export const MAX_USER_EMOJIS = 128;
+
+export const MAX_PAGE_BLOCKS = 1024; // 入れ子を含む
+export const MAX_PAGE_BLOCK_DEPTH = 6; // 最上位のセクションの見出しはh2のため、h6のセクションの中身まで
+
 //#region hard limits
 // If you change DB_* values, you must also change the DB schema.
+
+export const MAX_CHANNEL_PINNED_NOTES = 50;
 
 /**
  * Maximum note text length that can be stored in DB.
