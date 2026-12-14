@@ -34,7 +34,7 @@ export function useTooltip(
 			trigger.start(true);
 		}, options);
 		el.addEventListener('touchend', trigger.leave, options);
-		el.addEventListener('touchcancel', trigger.dismiss, options);
+		el.addEventListener('touchcancel', trigger.touchCancel, options);
 		el.addEventListener('click', trigger.dismiss, options);
 
 		onCleanup(() => {
