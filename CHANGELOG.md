@@ -1,7 +1,7 @@
 ## Unreleased
 
 ### General
--
+- Fix: 通知を閲覧・既読にした後も未読バッジが残ることがある問題を修正
 
 ### Client
 -
