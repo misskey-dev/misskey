@@ -25,7 +25,7 @@ export function canonicalizeUnicodeEmoji(emoji: string): string {
  * 正規形の Unicode 絵文字に対応する過去の別名の一覧を返す。
  */
 export function getLegacyUnicodeEmojiAliases(emoji: string): readonly string[] {
-	return legacyUnicodeEmojiAliases[emoji] ?? [];
+	return Object.hasOwn(legacyUnicodeEmojiAliases, emoji) ? legacyUnicodeEmojiAliases[emoji] : [];
 }
 
 /**

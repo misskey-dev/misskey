@@ -193,7 +193,7 @@ export class ChatEntityService {
 			const [userId, reaction] = record.split('/');
 			reactions.push({
 				user: packedUsers?.get(userId) ?? (await this.userEntityService.pack(userId).catch(() => null)),
-				reaction,
+				reaction: canonicalizeUnicodeEmoji(reaction),
 			});
 		}
 

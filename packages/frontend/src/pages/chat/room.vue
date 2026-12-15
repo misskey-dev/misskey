@@ -93,6 +93,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { ref, useTemplateRef, computed, onMounted, onBeforeUnmount, onDeactivated, onActivated } from 'vue';
 import * as Misskey from 'misskey-js';
 import { getScrollContainer } from '@@/js/scroll.js';
+import { normalizeEmojiOrReaction } from '@@/js/emojilist.js';
 import XMessage from './XMessage.vue';
 import XForm from './room.form.vue';
 import XSearch from './room.search.vue';
@@ -354,10 +355,11 @@ function onReact(ctx: Parameters<Misskey.Channels['chatUser']['events']['react']
 function onUnreact(ctx: Parameters<Misskey.Channels['chatUser']['events']['unreact']>[0] | Parameters<Misskey.Channels['chatRoom']['events']['unreact']>[0]) {
 	const message = messages.value.find(m => m.id === ctx.messageId);
 	if (message) {
-		const index = message.reactions.findIndex(r => r.reaction === ctx.reaction && r.user.id === ctx.user!.id);
-		if (index !== -1) {
-			message.reactions.splice(index, 1);
-		}
+		// 1on1の時はuserは省略される
+		const userId = room.value == null ? (message.fromUserId === $i.id ? user.value!.id : $i.id) : ctx.user!.id;
+		// backend は過去の別名も含めて全件削除するため、正規化して一致するものをすべて取り除く
+		const reaction = normalizeEmojiOrReaction(ctx.reaction);
+		message.reactions = message.reactions.filter(r => !(r.user.id === userId && normalizeEmojiOrReaction(r.reaction) === reaction));
 	}
 }
 
