@@ -16,6 +16,7 @@ export const FN_frame = defineImageCompositorFunction<{
 	paddingBottom: number;
 	paddingLeft: number;
 	paddingRight: number;
+	borderRadius: number;
 	bg: [number, number, number];
 }>({
 	shader,
@@ -34,6 +35,7 @@ export const FN_frame = defineImageCompositorFunction<{
 		gl.uniform1f(u.paddingBottom, params.paddingBottom);
 		gl.uniform1f(u.paddingLeft, params.paddingLeft);
 		gl.uniform1f(u.paddingRight, params.paddingRight);
+		gl.uniform1f(u.borderRadius, params.borderRadius);
 		gl.uniform3f(u.bg, params.bg[0], params.bg[1], params.bg[2]);
 
 		if (params.topLabelEnabled && params.topLabel != null) {
