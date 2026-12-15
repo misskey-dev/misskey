@@ -174,13 +174,6 @@ After changing the allowlist or adding, editing, or removing the above files, ru
 コンポーネント自身がmarginを設定するのは問題の元となることはよく知られている
 marginはそのコンポーネントを使う側が設定する
 
-## HTMLのクラス名で follow という単語は使わない
-広告ブロッカーで誤ってブロックされる
-
-対象は `class="..."` に直接書くクラス名など、そのままの名前でHTMLに出るクラス名です。
-CSS Modules (`$style.xxx`) のクラス名は本番ビルドでは `x` と4文字のハッシュに置き換わるので該当しません (`packages/frontend/vite.config.ts` の `generateScopedName`)。
-ただし開発サーバーでは `components-MkUserInfo-follow` のようにファイル名とクラス名をつないだ名前で出るので、該当することがあります。
-
 ## CSS Recipe
 
 ### Lighten CSS vars
