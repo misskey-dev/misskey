@@ -60,6 +60,32 @@ describe('thirdPartyNoticesPlugin', () => {
 		expect(text).not.toMatch(/not a comment|Unused|external@/);
 	});
 
+	test('CommonJSだけのビルドでもRolldownのランタイム由来のesbuildの通知を収集する', async () => {
+		const { text } = await bundle({
+			'entry.js': 'import value from "./dep.cjs"; export default value;',
+			'dep.cjs': 'module.exports = 42;',
+		});
+
+		expect(text).toContain('rolldown@');
+		expect(text).not.toContain('@oxc-project/runtime@');
+		expect(text).toContain('Copyright (c) 2020 Evan Wallace');
+	});
+
+	test('パッケージ自身のライセンスと第三者のライセンス・通知を両方収集する', async () => {
+		const { text } = await bundle({
+			'entry.js': 'import "lib";',
+			'node_modules/lib/package.json': '{"name":"lib","version":"1.0.0","license":"MIT"}',
+			'node_modules/lib/index.js': 'console.log(1);',
+			'node_modules/lib/README.md': '## License\n\nCopyright Example',
+			'node_modules/lib/THIRD-PARTY-LICENSES.md': 'Third-party licenses',
+			'node_modules/lib/THIRD-PARTY-NOTICES.txt': 'Third-party notices',
+		});
+
+		expect(text).toContain('Copyright Example');
+		expect(text).toContain('Third-party licenses');
+		expect(text).toContain('Third-party notices');
+	});
+
 	test('同名の別バージョンを区別し、LICENSEがない場合はREADMEやパッケージ情報を使う', async () => {
 		const { text } = await bundle({
 			'entry.js': 'import "lib"; import "./nested/node_modules/lib/index.js";',

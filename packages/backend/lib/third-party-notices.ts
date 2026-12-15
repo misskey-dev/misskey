@@ -22,18 +22,23 @@ function getPackageDir(id: string): string | undefined {
 		?? path.match(/^(.+\/packages\/misskey-js)\//)?.[1];
 }
 
-function readNotices(dir: string): string[] {
+function readNotices(dir: string, author?: string): string[] {
 	const files = readdirSync(dir, { withFileTypes: true }).filter(file => file.isFile()).map(file => file.name).sort();
-	const notices = files.filter(file => /^(?:licen[cs]es?|copying|notices?|copyright(?:notice)?)(?:[._ -]|$)/i.test(file))
-		.map(file => readFileSync(join(dir, file), 'utf8').trim());
-	if (notices.length > 0) return notices;
+	const read = (file: string) => readFileSync(join(dir, file), 'utf8').trim();
+	const notices = files.filter(file => /^(?:licen[cs]es?|copying|notices?|copyright(?:notice)?)(?:[._ -]|$)/i.test(file)).map(read);
 
 	// LICENSEを同梱せずREADMEにだけ記載しているパッケージもある
-	const readme = files.find(file => /^readme(?:\.md)?$/i.test(file));
-	if (!readme) return [];
-	const text = readFileSync(join(dir, readme), 'utf8');
-	const start = text.search(/^(?:#+\s+licen[cs]e\b|licen[cs]e\r?\n[-=]+|copyright\b)/im);
-	return start < 0 ? [] : [text.slice(start).split(/\n#/, 1)[0].trim()];
+	if (notices.length === 0) {
+		const readme = files.find(file => /^readme(?:\.md)?$/i.test(file));
+		const text = readme ? read(readme) : '';
+		const start = text.search(/^(?:#+\s+licen[cs]e\b|licen[cs]e\r?\n[-=]+|copyright\b)/im);
+		if (start >= 0) notices.push(text.slice(start).split(/\n#/, 1)[0].trim());
+		else if (author) notices.push(`Author: ${author}`);
+	}
+
+	// Rolldownのランタイムに含まれるesbuildなど、第三者の表記はパッケージ自身の表記に追加する
+	const thirdParty = files.filter(file => /^third-party-(?:licen[cs]es?|notices?)(?:[._ -]|$)/i.test(file)).map(read);
+	return [...notices, ...thirdParty];
 }
 
 /** 実際に出力されたチャンクの依存だけを対象に、ライセンスと著作権表示をまとめる */
@@ -62,11 +67,8 @@ export function thirdPartyNoticesPlugin(): Plugin {
 				const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
 				const license = pkg.license ?? pkg.licenses?.map((item: { type: string }) => item.type).join(' OR ');
 				const title = `${pkg.name}@${pkg.version}` + (license ? ` (${license})` : '');
-				const texts = readNotices(dir);
-				if (texts.length === 0) {
-					const author = typeof pkg.author === 'string' ? pkg.author : pkg.author?.name;
-					if (author) texts.push(`Author: ${author}`);
-				}
+				const author = typeof pkg.author === 'string' ? pkg.author : pkg.author?.name;
+				const texts = readNotices(dir, author);
 				entries.add([title, ...texts, ...[...comments].sort()].join('\n\n'));
 			}
 
