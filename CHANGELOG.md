@@ -7,6 +7,8 @@
 - Fix: 高度なMFMをオフにしているとき、 `$[position]` が構文のまま表示される問題を修正
 - Fix: テンキーのEnterなどで入力欄の確定ができない問題を修正
 - Fix: デッキのアンテナ・リスト・チャンネル・ロールタイムラインのカラムで、新着ノートの通知音が鳴らない問題を修正
+- Fix: 動画再生にブラウザのUIを使用しているとき、全画面表示が乱れる問題を修正  
+  (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1717)
 
 ### Server
 -
