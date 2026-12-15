@@ -128,7 +128,8 @@ class DeliverManager {
 
 			for (const following of followers) {
 				const inbox = following.followerSharedInbox ?? following.followerInbox;
-				if (inbox === null) throw new Error('inbox is null');
+				// inbox を持たないフォロワーには配送できないのでスキップする
+				if (inbox === null) continue;
 				inboxes.set(inbox, following.followerSharedInbox != null);
 			}
 		}
