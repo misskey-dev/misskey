@@ -140,6 +140,10 @@ export function replaceCurrentAccountData(accountData: Misskey.entities.MeDetail
 // (i の取得中に既読化・未読通知の受信が起きた場合に、遅れて返った古い未読数で上書きしないために使う)
 let unreadNotificationStateEpoch = 0;
 
+export function getUnreadNotificationStateEpoch() {
+	return unreadNotificationStateEpoch;
+}
+
 export function updateCurrentAccount(accountData: Partial<Misskey.entities.MeDetailed>) {
 	if (!$i) return;
 	if ('hasUnreadNotification' in accountData || 'unreadNotificationsCount' in accountData) {
@@ -161,17 +165,11 @@ export async function refreshCurrentAccount() {
 	return fetchAccount($i.token, $i.id).then(accountData => {
 		if ($i != null && unreadNotificationStateEpoch !== epochAtStart) {
 			// 取得中にローカルの未読状態が更新されたので、取得結果の未読状態は古い可能性がある
+			// (取得中の既読化・新着通知の受信を反映済みの、現在の未読状態を保持する)
 			replaceCurrentAccountData({
 				...accountData,
-				...($i.hasUnreadNotification ? {
-					// 取得中に新しい通知を受け取った (取得結果の未読数に含まれていない可能性がある)
-					hasUnreadNotification: true,
-					unreadNotificationsCount: Math.max(accountData.unreadNotificationsCount, 1),
-				} : {
-					// 取得中に既読にした
-					hasUnreadNotification: false,
-					unreadNotificationsCount: 0,
-				}),
+				hasUnreadNotification: $i.hasUnreadNotification,
+				unreadNotificationsCount: $i.unreadNotificationsCount,
 			});
 		} else {
 			replaceCurrentAccountData(accountData);

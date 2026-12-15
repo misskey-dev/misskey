@@ -58,7 +58,7 @@ import { store } from '@/store.js';
 import { isSeparatorNeeded, getSeparatorInfo } from '@/utility/timeline-date-separate.js';
 import { Paginator } from '@/utility/paginator.js';
 import { $i } from '@/i.js';
-import { markNotificationsReadLocally, sendReadNotification } from '@/utility/notification-read.js';
+import { markNotificationsReadLocally, prepareMarkNotificationsReadLocally, sendReadNotification } from '@/utility/notification-read.js';
 
 const props = defineProps<{
 	excludeTypes?: typeof notificationTypes[number][] | null;
@@ -88,12 +88,13 @@ const POLLING_INTERVAL =
 if (!store.s.realtimeMode) {
 	useInterval(async () => {
 		const newestIdBefore = paginator.items.value[0]?.id;
+		const markReadLocally = prepareMarkNotificationsReadLocally();
 		await paginator.fetchNewer({
 			toQueue: false,
 		});
 		// 新しい通知を取得できた場合のみ (失敗時や新着なしの場合はサーバー側で既読にならないことがある)
 		if (paginator.items.value.length > 0 && paginator.items.value[0].id !== newestIdBefore) {
-			markNotificationsReadLocally();
+			markReadLocally();
 		}
 	}, POLLING_INTERVAL, {
 		immediate: false,
@@ -186,14 +187,13 @@ function onNotification(notification: Misskey.entities.Notification) {
 }
 
 async function fetchNotifications(load: () => Promise<void>) {
+	const markReadLocally = prepareMarkNotificationsReadLocally();
 	await load();
 	// 後続の取得に置き換えられた場合 (fetching のまま) や失敗時は何もしない
 	if (paginator.fetching.value || paginator.error.value) return;
-	// i/notifications(-grouped) は通知を返すときにサーバー側で既読化するので、
+	// i/notifications(-grouped) は結果が空でも取得時にサーバー側で既読化するので、
 	// WebSocket の readAllNotifications を待たずに (リアルタイムモードがオフでも) 未読バッジを消す
-	if (paginator.items.value.length > 0) {
-		markNotificationsReadLocally();
-	}
+	markReadLocally();
 }
 
 function init() {
