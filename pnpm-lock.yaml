@@ -370,9 +370,6 @@ importers:
       '@aws-sdk/lib-storage':
         specifier: 3.1179.0
         version: 3.1179.0(@aws-sdk/client-s3@3.1179.0)
-      '@fastify/accepts':
-        specifier: 5.0.7
-        version: 5.0.7
       '@fastify/cors':
         specifier: 11.4.3
         version: 11.4.3
@@ -427,9 +424,6 @@ importers:
       '@zip.js/zip.js':
         specifier: 2.25.0
         version: 2.25.0
-      accepts:
-        specifier: 1.3.8
-        version: 1.3.8
       ajv:
         specifier: 8.20.0
         version: 8.20.0
@@ -538,6 +532,9 @@ importers:
       nanoid:
         specifier: 6.0.2
         version: 6.0.2
+      negotiator:
+        specifier: 0.6.3
+        version: 0.6.3
       nested-property:
         specifier: 4.0.0
         version: 4.0.0
@@ -647,9 +644,6 @@ importers:
       '@sinonjs/fake-timers':
         specifier: 15.5.0
         version: 15.5.0
-      '@types/accepts':
-        specifier: 1.3.7
-        version: 1.3.7
       '@types/fluent-ffmpeg':
         specifier: 2.1.28
         version: 2.1.28
@@ -665,6 +659,9 @@ importers:
       '@types/ms':
         specifier: 2.1.0
         version: 2.1.0
+      '@types/negotiator':
+        specifier: 0.6.5
+        version: 0.6.5
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
@@ -2038,9 +2035,6 @@ packages:
 
   '@fastify/accept-negotiator@2.1.2':
     resolution: {integrity: sha512-LV7MZqTwXTEt3GxBT6BU8ACztWnv++hSkMEsP3usIHiI0tA4F5EO4THhDCOr5J/ginM9DCnLCmZ6u3JLA9x8Iw==}
-
-  '@fastify/accepts@5.0.7':
-    resolution: {integrity: sha512-9ATtr8GWqIXcNxHKx/AuNyrfi0jqc6kYVcCYaIoDdKve6mWYcmKdy1J5H6zukbM4Qmumz54rlt/OHP7T1WT/Ig==}
 
   '@fastify/ajv-compiler@4.0.7':
     resolution: {integrity: sha512-VP0yIfwlc1ohj733keYDqyHm1VWeP9VQxYomunhr90jkC4aNNibbkrRiaNgPgqj1ORxUenILR4qzA/ppYBNAtQ==}
@@ -3852,9 +3846,6 @@ packages:
   '@tybys/wasm-util@0.10.4':
     resolution: {integrity: sha512-W3c4gRigFS0T/Ma4qIYF3GDAc5AQdHb1yL5znJT1Zv1YaD9Kitx656wBjvr19qbiosmZT8lWDM5BEMynUqX65A==}
 
-  '@types/accepts@1.3.7':
-    resolution: {integrity: sha512-Pay9fq2lM2wXPWbteBsRAGiWH2hig4ZE2asK+mm7kUzlxRTfL961rj89I6zV/E3PcIkDqyuBEcMxFT7rccugeQ==}
-
   '@types/argparse@1.0.38':
     resolution: {integrity: sha512-ebDJ9b0e702Yr7pWgB0jzm+CX4Srzz8RcXtLJDJB+BSccqMa36uyH/zUsSYao5+BD1ytv3k3rPYCq4mAE1hsXA==}
 
@@ -3932,6 +3923,9 @@ packages:
 
   '@types/ms@2.1.0':
     resolution: {integrity: sha512-GsCCIZDE/p3i96vtEqx+7dBUGXrc7zeSK3wwPHIaRThS+9OhWIXRqzs4d6k1SVU8g91DrNRWxWUGhp5KXQb2VA==}
+
+  '@types/negotiator@0.6.5':
+    resolution: {integrity: sha512-MPOlB48mfWhoUlynY0ga7CFsXIPcH6vGPkjzXMn2p+4PH1QUyn2KPtw0hrLLmO6SaX4zse3X6h2x/083vveAlA==}
 
   '@types/node@26.6.11':
     resolution: {integrity: sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==}
@@ -4387,10 +4381,6 @@ packages:
 
   abstract-logging@2.0.1:
     resolution: {integrity: sha512-2BjRTZxTPvheOvGbBslFSYOUkr+SjPtOnrLP33f+VIWLzezQpZcqVg7ja3L4dBXmzzgwT+a029jRx5PCi3JuiA==}
-
-  accepts@1.3.8:
-    resolution: {integrity: sha512-PYAthTa2m2VKxuvSD3DPC/Gy+U+sOA1LAuT8mkmRuvw+NACSaeXEQ+NHcVF7rONl6qcaxV3Uuemwawk+7+SJLw==}
-    engines: {node: '>= 0.6'}
 
   acorn-jsx@5.3.2:
     resolution: {integrity: sha512-rq9s+JNhf0IChjtDXxllJ7g41oZk5SlXtp0LHwyA5cejwn7vKmKp4pPri6YEePv2PU65sAsegbXtIinmDFDXgQ==}
@@ -9220,11 +9210,6 @@ snapshots:
 
   '@fastify/accept-negotiator@2.1.2': {}
 
-  '@fastify/accepts@5.0.7':
-    dependencies:
-      accepts: 1.3.8
-      fastify-plugin: 6.0.1
-
   '@fastify/ajv-compiler@4.0.7':
     dependencies:
       ajv: 8.20.0
@@ -10905,10 +10890,6 @@ snapshots:
       tslib: 2.9.1
     optional: true
 
-  '@types/accepts@1.3.7':
-    dependencies:
-      '@types/node': 26.6.11
-
   '@types/argparse@1.0.38': {}
 
   '@types/aria-query@5.0.4': {}
@@ -10977,6 +10958,8 @@ snapshots:
   '@types/mime-types@3.0.1': {}
 
   '@types/ms@2.1.0': {}
+
+  '@types/negotiator@0.6.5': {}
 
   '@types/node@26.6.11':
     dependencies:
@@ -11834,11 +11817,6 @@ snapshots:
   abbrev@5.0.0: {}
 
   abstract-logging@2.0.1: {}
-
-  accepts@1.3.8:
-    dependencies:
-      mime-types: 2.1.35
-      negotiator: 0.6.3
 
   acorn-jsx@5.3.2(acorn@8.19.0):
     dependencies:
