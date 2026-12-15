@@ -4,6 +4,7 @@ import type { ExternalOption } from 'rolldown';
 import { backendDevServerPlugin } from './lib/backend-dev-server.ts';
 import { bullmqEsmPlugin } from './lib/bullmq-esm.ts';
 import { esmShimPlugin } from './lib/esm-shim.ts';
+import { extractLicenseCommentsPlugin } from './lib/extract-license-comments.ts';
 
 export default defineConfig((args) => {
 	const isWatchMode = args.watch != null && args.watch !== 'false';
@@ -86,6 +87,7 @@ export default defineConfig((args) => {
 				esmShimPlugin(),
 				(isWatchMode ? backendDevServerPlugin() : undefined),
 				(isWatchMode ? undefined : bullmqEsmPlugin()),
+				(isWatchMode ? undefined : extractLicenseCommentsPlugin()),
 			],
 			transform: {
 				define,
