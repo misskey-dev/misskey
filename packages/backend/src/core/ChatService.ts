@@ -948,7 +948,7 @@ export class ChatService {
 			if (!(await this.isRoomMember(room, userId))) {
 				throw new ChatMessageAccessError('cannot unreact to others message');
 			}
-		} else if (message.fromUserId !== userId && message.toUserId !== userId) {
+		} else if (message.toUserId !== userId) {
 			throw new ChatMessageAccessError('cannot unreact to others message');
 		}
 
