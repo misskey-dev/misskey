@@ -11,7 +11,7 @@
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1717)
 
 ### Server
--
+- Enhance: Preserve formatting and language hints in federated code blocks.
 
 
 ## 2026.12.0
