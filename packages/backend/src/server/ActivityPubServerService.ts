@@ -7,7 +7,6 @@ import * as crypto from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { Inject, Injectable } from '@nestjs/common';
 import { Hono } from 'hono';
-import { accepts } from 'hono/accepts';
 import { bodyLimit } from 'hono/body-limit';
 import { defineMiddleware } from 'hono/handler';
 import httpSignature from '@peertube/http-signature';
@@ -33,13 +32,14 @@ import { isQuote, isRenote } from '@/misc/is-renote.js';
 import * as Acct from '@/misc/acct.js';
 import { FanoutTimelineEndpointService } from '@/core/FanoutTimelineEndpointService.js';
 import { vary } from '@/misc/hono-vary.js';
+import { negotiateMediaType } from './negotiate-media-type.js';
 import type { Context as HonoContext } from 'hono';
 import type { FindOptionsWhere } from 'typeorm';
 
-const ACTIVITY_JSON = 'application/activity+json';
+const ACTIVITY_JSON = 'application/activity+json; charset=utf-8';
 /** inboxが受け付ける本文の上限 */
 const INBOX_MAX_BODY_SIZE = 1024 * 64;
-const LD_JSON = 'application/ld+json; profile="https://www.w3.org/ns/activitystreams"';
+const LD_JSON = 'application/ld+json; profile="https://www.w3.org/ns/activitystreams"; charset=utf-8';
 
 function setActivityPubCorsHeaders(ctx: HonoContext): void {
 	ctx.header('Access-Control-Allow-Headers', 'Accept');
@@ -104,13 +104,8 @@ export class ActivityPubServerService {
 
 	@bindThis
 	private setResponseType(ctx: HonoContext): void {
-		const accept = accepts(ctx, {
-			header: 'Accept',
-			supports: ['application/activity+json', 'application/ld+json'],
-			default: 'application/activity+json',
-		});
-
-		if (accept === 'application/ld+json') {
+		const accept = negotiateMediaType({ headers: { accept: ctx.req.header('Accept') } }, [ACTIVITY_JSON, LD_JSON]);
+		if (accept === LD_JSON) {
 			ctx.header('Content-Type', LD_JSON);
 		} else {
 			ctx.header('Content-Type', ACTIVITY_JSON);
@@ -138,11 +133,9 @@ export class ActivityPubServerService {
 
 	@bindThis
 	private wantsActivityPub(ctx: HonoContext): boolean {
-		return accepts(ctx, {
-			header: 'Accept',
-			supports: ['text/html', 'application/activity+json', 'application/ld+json'],
-			default: 'text/html',
-		}) !== 'text/html';
+		// 受け付けられる候補が無い場合も、HTMLとしてClientServerServiceへ渡す
+		const accepted = negotiateMediaType({ headers: { accept: ctx.req.header('Accept') } }, ['text/html', ACTIVITY_JSON, LD_JSON]);
+		return accepted != null && accepted !== 'text/html';
 	}
 
 	@bindThis
@@ -566,7 +559,7 @@ export class ActivityPubServerService {
 	private async parseActivityPubBody(ctx: HonoContext): Promise<{ body: IActivity; rawBody: Buffer } | Response> {
 		// ActivityPubのContent-Type以外は本文を読まずに415で弾く
 		const mediaType = ctx.req.header('Content-Type')?.split(';', 1)[0].trim().toLowerCase();
-		if (mediaType !== ACTIVITY_JSON && mediaType !== 'application/ld+json') {
+		if (mediaType !== 'application/activity+json' && mediaType !== 'application/ld+json') {
 			return ctx.body(null, 415);
 		}
 

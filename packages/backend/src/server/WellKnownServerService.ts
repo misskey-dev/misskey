@@ -16,6 +16,7 @@ import * as Acct from '@/misc/acct.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { bindThis } from '@/decorators.js';
 import { NodeinfoServerService } from './NodeinfoServerService.js';
+import { negotiateMediaType } from './negotiate-media-type.js';
 import { OAuth2ProviderService } from './oauth/OAuth2ProviderService.js';
 import type { FindOptionsWhere } from 'typeorm';
 
@@ -170,8 +171,7 @@ export class WellKnownServerService {
 			vary(ctx, 'Accept');
 			ctx.header('Cache-Control', 'public, max-age=180');
 
-			const accepted = ctx.req.header('accept') ?? '';
-			if (accepted.includes(xrd)) {
+			if (negotiateMediaType({ headers: { accept: ctx.req.header('Accept') } }, [jrd, xrd]) === xrd) {
 				ctx.header('Content-Type', xrd);
 				return ctx.body(XRD(
 					{ element: 'Subject', value: subject },
