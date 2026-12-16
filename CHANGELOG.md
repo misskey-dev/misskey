@@ -12,7 +12,8 @@
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1717)
 
 ### Server
--
+- パフォーマンスの改善
+- メモリ使用量の削減
 
 
 ## 2026.12.0
