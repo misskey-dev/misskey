@@ -6,10 +6,8 @@
 import * as crypto from 'node:crypto';
 import { IncomingMessage } from 'node:http';
 import { Inject, Injectable } from '@nestjs/common';
-import fastifyAccepts from '@fastify/accepts';
 import httpSignature from '@peertube/http-signature';
 import { Brackets, In, IsNull, LessThan, Not } from 'typeorm';
-import accepts from 'accepts';
 import { vary } from 'vary';
 import secureJson from 'secure-json-parse';
 import { DI } from '@/di-symbols.js';
@@ -31,6 +29,7 @@ import { IActivity } from '@/core/activitypub/type.js';
 import { isQuote, isRenote } from '@/misc/is-renote.js';
 import * as Acct from '@/misc/acct.js';
 import { FanoutTimelineEndpointService } from '@/core/FanoutTimelineEndpointService.js';
+import { negotiateMediaType } from './negotiate-media-type.js';
 import type { FastifyInstance, FastifyRequest, FastifyReply, FastifyPluginOptions, FastifyBodyParser } from 'fastify';
 import type { FindOptionsWhere } from 'typeorm';
 
@@ -83,7 +82,7 @@ export class ActivityPubServerService {
 
 	@bindThis
 	private setResponseType(request: FastifyRequest, reply: FastifyReply): void {
-		const accept = request.accepts().type([ACTIVITY_JSON, LD_JSON]);
+		const accept = negotiateMediaType(request.raw, [ACTIVITY_JSON, LD_JSON]);
 		if (accept === LD_JSON) {
 			reply.type(LD_JSON);
 		} else {
@@ -605,9 +604,9 @@ export class ActivityPubServerService {
 				};
 			},
 			deriveConstraint(request: IncomingMessage) {
-				const accepted = accepts(request).type(['html', ACTIVITY_JSON, LD_JSON]);
-				if (accepted === false) return null;
-				return accepted !== 'html' ? 'ap' : 'html';
+				const accepted = negotiateMediaType(request, ['text/html', ACTIVITY_JSON, LD_JSON]);
+				if (accepted == null) return null;
+				return accepted === 'text/html' ? 'html' : 'ap';
 			},
 		});
 
@@ -629,8 +628,6 @@ export class ActivityPubServerService {
 				return done(err);
 			}
 		};
-
-		fastify.register(fastifyAccepts);
 
 		// raw-body shares `request.raw` with the body parser, so a string parser here would switch that stream
 		// to string mode and break raw-body. Keep only the `parseAs: 'buffer'` parsers below. The rest get 415 error.

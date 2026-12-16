@@ -370,9 +370,6 @@ importers:
       '@aws-sdk/lib-storage':
         specifier: 3.1186.0
         version: 3.1186.0(@aws-sdk/client-s3@3.1186.0)
-      '@fastify/accepts':
-        specifier: 5.0.7
-        version: 5.0.7
       '@fastify/cors':
         specifier: 11.4.3
         version: 11.4.3
@@ -427,9 +424,6 @@ importers:
       '@zip.js/zip.js':
         specifier: 2.25.1
         version: 2.25.1
-      accepts:
-        specifier: 1.3.9
-        version: 1.3.9
       ajv:
         specifier: 8.20.0
         version: 8.20.0
@@ -535,6 +529,9 @@ importers:
       nanoid:
         specifier: 6.0.2
         version: 6.0.2
+      negotiator:
+        specifier: 1.1.0
+        version: 1.1.0
       nested-property:
         specifier: 4.0.0
         version: 4.0.0
@@ -644,9 +641,6 @@ importers:
       '@sinonjs/fake-timers':
         specifier: 15.5.0
         version: 15.5.0
-      '@types/accepts':
-        specifier: 1.3.7
-        version: 1.3.7
       '@types/fluent-ffmpeg':
         specifier: 2.1.28
         version: 2.1.28
@@ -662,6 +656,9 @@ importers:
       '@types/ms':
         specifier: 2.1.0
         version: 2.1.0
+      '@types/negotiator':
+        specifier: 0.6.5
+        version: 0.6.5
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
@@ -1134,7 +1131,7 @@ importers:
         version: 10.6.10(@types/react@19.3.0)(bufferutil@4.2.0)(prettier@3.10.2)(react@19.3.1)(utf-8-validate@6.1.0)
       storybook-addon-misskey-theme:
         specifier: github:misskey-dev/storybook-addon-misskey-theme
-        version: https://codeload.github.com/misskey-dev/storybook-addon-misskey-theme/tar.gz/cf583db098365b2ccc81a82f63ca9c93bc32b640(069ef71b7a1c41d8296d5bfb2e02e20a)
+        version: https://codeload.github.com/misskey-dev/storybook-addon-misskey-theme/tar.gz/cf583db098365b2ccc81a82f63ca9c93bc32b640(09a6c8082b340ac0293ef389edfc7d76)
       tsx:
         specifier: 4.23.15
         version: 4.23.15
@@ -2023,9 +2020,6 @@ packages:
 
   '@fastify/accept-negotiator@2.1.2':
     resolution: {integrity: sha512-LV7MZqTwXTEt3GxBT6BU8ACztWnv++hSkMEsP3usIHiI0tA4F5EO4THhDCOr5J/ginM9DCnLCmZ6u3JLA9x8Iw==}
-
-  '@fastify/accepts@5.0.7':
-    resolution: {integrity: sha512-9ATtr8GWqIXcNxHKx/AuNyrfi0jqc6kYVcCYaIoDdKve6mWYcmKdy1J5H6zukbM4Qmumz54rlt/OHP7T1WT/Ig==}
 
   '@fastify/ajv-compiler@4.0.7':
     resolution: {integrity: sha512-VP0yIfwlc1ohj733keYDqyHm1VWeP9VQxYomunhr90jkC4aNNibbkrRiaNgPgqj1ORxUenILR4qzA/ppYBNAtQ==}
@@ -3834,9 +3828,6 @@ packages:
   '@tybys/wasm-util@0.10.4':
     resolution: {integrity: sha512-W3c4gRigFS0T/Ma4qIYF3GDAc5AQdHb1yL5znJT1Zv1YaD9Kitx656wBjvr19qbiosmZT8lWDM5BEMynUqX65A==}
 
-  '@types/accepts@1.3.7':
-    resolution: {integrity: sha512-Pay9fq2lM2wXPWbteBsRAGiWH2hig4ZE2asK+mm7kUzlxRTfL961rj89I6zV/E3PcIkDqyuBEcMxFT7rccugeQ==}
-
   '@types/argparse@1.0.38':
     resolution: {integrity: sha512-ebDJ9b0e702Yr7pWgB0jzm+CX4Srzz8RcXtLJDJB+BSccqMa36uyH/zUsSYao5+BD1ytv3k3rPYCq4mAE1hsXA==}
 
@@ -3914,6 +3905,9 @@ packages:
 
   '@types/ms@2.1.0':
     resolution: {integrity: sha512-GsCCIZDE/p3i96vtEqx+7dBUGXrc7zeSK3wwPHIaRThS+9OhWIXRqzs4d6k1SVU8g91DrNRWxWUGhp5KXQb2VA==}
+
+  '@types/negotiator@0.6.5':
+    resolution: {integrity: sha512-MPOlB48mfWhoUlynY0ga7CFsXIPcH6vGPkjzXMn2p+4PH1QUyn2KPtw0hrLLmO6SaX4zse3X6h2x/083vveAlA==}
 
   '@types/node@26.6.11':
     resolution: {integrity: sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==}
@@ -4377,10 +4371,6 @@ packages:
 
   abstract-logging@2.0.1:
     resolution: {integrity: sha512-2BjRTZxTPvheOvGbBslFSYOUkr+SjPtOnrLP33f+VIWLzezQpZcqVg7ja3L4dBXmzzgwT+a029jRx5PCi3JuiA==}
-
-  accepts@1.3.9:
-    resolution: {integrity: sha512-rE953YTErUDjIGLSJLf0OXT8AsdAFY8mI6ghNtJxWLNz5LqNYWCIJ8QfIZlDQI+QtmVUOGB59UrxMVdZ1Kni9Q==}
-    engines: {node: '>= 0.6'}
 
   acorn-jsx@5.3.2:
     resolution: {integrity: sha512-rq9s+JNhf0IChjtDXxllJ7g41oZk5SlXtp0LHwyA5cejwn7vKmKp4pPri6YEePv2PU65sAsegbXtIinmDFDXgQ==}
@@ -4898,6 +4888,10 @@ packages:
   content-disposition@3.1.0:
     resolution: {integrity: sha512-6lwVDK9bsenmMu7hxcLuUiu+FzFBDAdfQR1LKbE+SCo7/Qfpm2NG8X9f8AJgumfoVID/4r1stSxcmCeiT7pfkQ==}
     engines: {node: '>=22'}
+
+  content-type@2.1.0:
+    resolution: {integrity: sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag==}
+    engines: {node: '>=18'}
 
   convert-source-map@2.0.0:
     resolution: {integrity: sha512-Kvp459HrV2FEJ1CAsi1Ku+MY3kasH19TFykTz2xWmMeq6bk2NU3XXvfJ+Q61m0xktWwt+1HSYf3JZsTms3aRJg==}
@@ -6623,9 +6617,9 @@ packages:
     engines: {node: '>= 4.4.x'}
     hasBin: true
 
-  negotiator@0.6.5:
-    resolution: {integrity: sha512-vW9jHoEh5h9LhFq1ty5UHkTKj41A4KXFxNhGt9NjLgftg+90zM0JztED16gRa9p+b/8R36ACwBTomlsQVgXnFQ==}
-    engines: {node: '>= 0.6'}
+  negotiator@1.1.0:
+    resolution: {integrity: sha512-NMPBRMJgiQHjbd8phG3Vebdx4kZ1H121rbl5IkMqeOsahptB9BKo/d7oJ3zTXqTgagn2bWlNSXkh0QUGM31RYg==}
+    engines: {node: '>=18'}
 
   nested-property@4.0.0:
     resolution: {integrity: sha512-yFehXNWRs4cM0+dz7QxCd06hTbWbSkV0ISsqBfkntU6TOY4Qm3Q88fRRLOddkGh2Qq6dZvnKVAahfhjcUvLnyA==}
@@ -7724,13 +7718,6 @@ packages:
       '@storybook/preview-api': ^7.0.0-rc.4
       '@storybook/theming': ^7.0.0-rc.4
       '@storybook/types': ^7.0.0-rc.4
-      react: ^16.8.0 || ^17.0.0 || ^18.0.0
-      react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0
-    peerDependenciesMeta:
-      react:
-        optional: true
-      react-dom:
-        optional: true
 
   storybook@10.6.10:
     resolution: {integrity: sha512-WYwBuVXbSwCc4sGlF9UBQK5PUjhhMj6Ifp0LtgKpPwvVE5R/G/F0Z0KvnuH5pxKaeds52NeW6TuO2Qu4RYIdpQ==}
@@ -9152,11 +9139,6 @@ snapshots:
       levn: 0.4.1
 
   '@fastify/accept-negotiator@2.1.2': {}
-
-  '@fastify/accepts@5.0.7':
-    dependencies:
-      accepts: 1.3.9
-      fastify-plugin: 6.0.1
 
   '@fastify/ajv-compiler@4.0.7':
     dependencies:
@@ -10839,10 +10821,6 @@ snapshots:
       tslib: 2.9.1
     optional: true
 
-  '@types/accepts@1.3.7':
-    dependencies:
-      '@types/node': 26.6.11
-
   '@types/argparse@1.0.38': {}
 
   '@types/aria-query@5.0.4': {}
@@ -10911,6 +10889,8 @@ snapshots:
   '@types/mime-types@3.0.1': {}
 
   '@types/ms@2.1.0': {}
+
+  '@types/negotiator@0.6.5': {}
 
   '@types/node@26.6.11':
     dependencies:
@@ -11779,11 +11759,6 @@ snapshots:
 
   abstract-logging@2.0.1: {}
 
-  accepts@1.3.9:
-    dependencies:
-      mime-types: 2.1.35
-      negotiator: 0.6.5
-
   acorn-jsx@5.3.2(acorn@8.19.0):
     dependencies:
       acorn: 8.19.0
@@ -12280,6 +12255,8 @@ snapshots:
       '@babel/types': 7.29.11
 
   content-disposition@3.1.0: {}
+
+  content-type@2.1.0: {}
 
   convert-source-map@2.0.0: {}
 
@@ -14551,7 +14528,9 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  negotiator@0.6.5: {}
+  negotiator@1.1.0:
+    dependencies:
+      content-type: 2.1.0
 
   nested-property@4.0.0: {}
 
@@ -15809,7 +15788,7 @@ snapshots:
       es-errors: 1.3.0
       internal-slot: 1.1.0
 
-  storybook-addon-misskey-theme@https://codeload.github.com/misskey-dev/storybook-addon-misskey-theme/tar.gz/cf583db098365b2ccc81a82f63ca9c93bc32b640(069ef71b7a1c41d8296d5bfb2e02e20a):
+  storybook-addon-misskey-theme@https://codeload.github.com/misskey-dev/storybook-addon-misskey-theme/tar.gz/cf583db098365b2ccc81a82f63ca9c93bc32b640(09a6c8082b340ac0293ef389edfc7d76):
     dependencies:
       '@storybook/blocks': 8.6.19(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(storybook@10.6.10(@types/react@19.3.0)(bufferutil@4.2.0)(prettier@3.10.2)(react@19.3.1)(utf-8-validate@6.1.0))
       '@storybook/components': 8.6.19(storybook@10.6.10(@types/react@19.3.0)(bufferutil@4.2.0)(prettier@3.10.2)(react@19.3.1)(utf-8-validate@6.1.0))
