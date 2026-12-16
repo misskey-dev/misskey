@@ -33,7 +33,7 @@ import { HttpRequestService } from '@/core/HttpRequestService.js';
 import type { Config } from '@/config.js';
 import { AvatarDecorationService } from '@/core/AvatarDecorationService.js';
 import { notificationRecieveConfig } from '@/models/json-schema/user.js';
-import { parseUntrustedHtml } from '@/misc/parse-untrusted-html.js';
+import { parseUntrustedHtmlStream } from '@/misc/parse-untrusted-html.js';
 import { ApiLoggerService } from '../../ApiLoggerService.js';
 import { ApiError } from '../../error.js';
 
@@ -581,19 +581,28 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		if (!URL.canParse(url)) return;
 
 		try {
-			const html = await this.httpRequestService.getHtml(url);
-
-			const doc = parseUntrustedHtml(html);
+			const res = await this.httpRequestService.send(url, {
+				method: 'GET',
+				headers: {
+					Accept: 'text/html, */*',
+				},
+				timeout: 5000,
+			});
 
 			const myLink = `${this.config.url}/@${user.username}`;
 
-			const aEls = Array.from(doc.getElementsByTagName('a'));
-			const linkEls = Array.from(doc.getElementsByTagName('link'));
+			// a は rel="me" が無くてもよく、link は rel="me" が必要
+			let verified = false;
+			await parseUntrustedHtmlStream(res.body ?? [], {
+				// 自分へのリンクが見つかったら、ボディの残りは読まない
+				stopAfter: element => {
+					if (element.attribs.href !== myLink) return false;
+					verified = element.name === 'a' || (element.name === 'link' && element.attribs.rel?.split(/\s+/).includes('me') === true);
+					return verified;
+				},
+			});
 
-			const includesMyLink = aEls.some(a => a.attributes.href === myLink);
-			const includesRelMeLinks = [...aEls, ...linkEls].some(link => link.attributes.rel?.split(/\s+/).includes('me') && link.attributes.href === myLink);
-
-			if (includesMyLink || includesRelMeLinks) {
+			if (verified) {
 				await this.userProfilesRepository.createQueryBuilder('profile').update()
 					.where('userId = :userId', { userId: user.id })
 					.set({
