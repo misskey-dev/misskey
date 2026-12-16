@@ -12,7 +12,6 @@ import { In, IsNull } from 'typeorm';
 import { Hono } from 'hono';
 import { defineMiddleware } from 'hono/handler';
 import { proxy } from 'hono/proxy';
-import { serveStatic } from '@hono/node-server/serve-static';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
 import * as Acct from '@/misc/acct.js';
@@ -44,6 +43,7 @@ import { ReversiGameEntityService } from '@/core/entities/ReversiGameEntityServi
 import { AnnouncementEntityService } from '@/core/entities/AnnouncementEntityService.js';
 import { ApiError } from '@/server/api/error.js';
 import { FeedService } from './FeedService.js';
+import { serveStatic } from './serve-static.js';
 import { UrlPreviewService } from './UrlPreviewService.js';
 import { ClientLoggerService } from './ClientLoggerService.js';
 import { HtmlTemplateService } from './HtmlTemplateService.js';

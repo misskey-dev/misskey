@@ -5,7 +5,7 @@
 
 import * as fs from 'node:fs';
 import cluster from 'node:cluster';
-import type { IncomingMessage } from 'node:http';
+import type { IncomingMessage, Server as HttpServer } from 'node:http';
 import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import { createAdaptorServer } from '@hono/node-server';
 import type { ServerType } from '@hono/node-server';
@@ -243,6 +243,14 @@ export class ServerService implements OnApplicationShutdown {
 		this.#honoNodeServer = createAdaptorServer({
 			fetch: hono.fetch,
 		});
+
+		// Fastifyの既定値に合わせる。Node.jsの既定値のままだと次の問題が起きるため
+		// - keepAliveTimeout (既定5秒): 前段のリバースプロキシやロードバランサーより先に接続を閉じてしまい、
+		//   使い回そうとした接続が切れて502になることがある
+		// - requestTimeout (既定300秒): 遅い回線で大きなファイルをアップロードすると途中で切断される
+		const httpServer = this.#honoNodeServer as HttpServer;
+		httpServer.keepAliveTimeout = 72_000;
+		httpServer.requestTimeout = 0;
 
 		// WebSocket
 		this.#honoNodeServer.on('upgrade', (req, socket, head) => {
