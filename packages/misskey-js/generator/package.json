@@ -9,9 +9,9 @@
 	"devDependencies": {
 		"@readme/openapi-parser": "11.0.0",
 		"@scalar/openapi-types": "0.9.10",
-		"@types/node": "26.6.6",
-		"@typescript-eslint/eslint-plugin": "8.74.0",
-		"@typescript-eslint/parser": "8.74.0",
+		"@types/node": "26.6.11",
+		"@typescript-eslint/eslint-plugin": "8.75.0",
+		"@typescript-eslint/parser": "8.75.0",
 		"openapi-typescript": "7.13.0",
 		"ts-case-convert": "3.0.0",
 		"tsx": "4.23.15",
