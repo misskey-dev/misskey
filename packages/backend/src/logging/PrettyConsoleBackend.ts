@@ -4,9 +4,9 @@
  */
 
 import chalk from 'chalk';
-import { default as convertColor } from 'color-convert';
 import { envOption } from '@/env.js';
 import { formatLocalTime } from '@/misc/format-date.js';
+import { logColors } from './colors.js';
 import type { LogBackend } from './LogBackend.js';
 import type { AccessLogRecord, LogAttributeValue, LogRecord } from './types.js';
 
@@ -76,7 +76,7 @@ export class PrettyConsoleBackend implements LogBackend {
 			presentationLevel === 'info' ? chalk.blue('INFO') :
 			null;
 		const contexts = record.context.map(context => context.color
-			? chalk.rgb(...convertColor.keyword.rgb(context.color))(context.name)
+			? chalk.rgb(...logColors[context.color])(context.name)
 			: chalk.white(context.name));
 		const escapedMessage = escapeControlCharacters(record.message);
 		const message =
