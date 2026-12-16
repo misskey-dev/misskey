@@ -1,7 +1,7 @@
 ## 2026.12.1
 
 ### General
--
+- Feat: サードパーティクライアントでもWeb Pushを購読できるように
 
 ### Client
 - Fix: 高度なMFMをオフにしているとき、 `$[position]` が構文のまま表示される問題を修正
@@ -11,7 +11,7 @@
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1717)
 
 ### Server
--
+- Fix: MiAuth以外の経路でアクセストークンが発行された際に、アクセストークン発行の通知が発行されない問題を修正
 
 
 ## 2026.12.0
