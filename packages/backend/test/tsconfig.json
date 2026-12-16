@@ -24,7 +24,7 @@
 		"resolveJsonModule": true,
 		"isolatedModules": true,
 		"jsx": "react-jsx",
-		"jsxImportSource": "hono/jsx",
+		"jsxImportSource": "@kitajs/html",
 		"paths": {
 			"@/*": ["../src/*"]
 		},

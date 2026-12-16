@@ -379,6 +379,9 @@ importers:
       '@hono/node-server':
         specifier: 2.1.13
         version: 2.1.13(hono@5.0.3)
+      '@kitajs/html':
+        specifier: 4.2.13
+        version: 4.2.13
       '@misskey-dev/emoji-assets':
         specifier: 17.0.3
         version: 17.0.3
@@ -614,6 +617,9 @@ importers:
         specifier: 3.0.2
         version: 3.0.2
     devDependencies:
+      '@kitajs/ts-html-plugin':
+        specifier: 4.1.4
+        version: 4.1.4(@kitajs/html@4.2.13)(@typescript/typescript6@6.0.2)
       '@nestjs/testing':
         specifier: 12.6.3
         version: 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@10.2.2))(@nestjs/core@12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@10.2.2))(reflect-metadata@0.2.2)(rxjs@7.8.2))
@@ -2317,6 +2323,17 @@ packages:
 
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
+
+  '@kitajs/html@4.2.13':
+    resolution: {integrity: sha512-o+8e61EsoLDPTP7rsPkYolca1YFybHuxU2Lr5fWDZCUkYT/6uBlVkvnZUdCXMQKentJL9dxwpR8/xK2Q+U4LhA==}
+    engines: {node: '>=12'}
+
+  '@kitajs/ts-html-plugin@4.1.4':
+    resolution: {integrity: sha512-xK5mNrhnIy73kJFKx5yVGChJyWFRGmIaE0sjlVxVYllk5dyaEYVCrIh1N8AfnseEHka8gAqzPGW95HlkhDvnJA==}
+    hasBin: true
+    peerDependencies:
+      '@kitajs/html': ^4.2.10
+      typescript: ^5.9.3
 
   '@kurkle/color@0.6.6':
     resolution: {integrity: sha512-Bd1NjGyoe27ExXRIBu13YymFP6k/wFxpUkX97Z3RlofLFV43nECB2G8vETZzcZzz2Ct2oRzwYElX65lxyi5UNg==}
@@ -9276,6 +9293,18 @@ snapshots:
       '@jridgewell/sourcemap-codec': 1.6.0
 
   '@keyv/serialize@1.1.1': {}
+
+  '@kitajs/html@4.2.13':
+    dependencies:
+      csstype: 3.2.4
+
+  '@kitajs/ts-html-plugin@4.1.4(@kitajs/html@4.2.13)(@typescript/typescript6@6.0.2)':
+    dependencies:
+      '@kitajs/html': 4.2.13
+      chalk: 5.6.2
+      tslib: 2.9.1
+      typescript: '@typescript/typescript6@6.0.2'
+      yargs: 18.2.0
 
   '@kurkle/color@0.6.6': {}
 

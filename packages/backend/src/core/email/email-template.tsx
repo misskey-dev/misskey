@@ -3,11 +3,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { raw } from 'hono/html';
+import { escapeHtml } from '@/misc/escape-html.js';
 
 // メールクライアントの多くは <style> を無視・削除するため、スタイルはすべて style 属性に直接書く。
 // インライン化できない擬似クラス (:hover) のみ <style> に残す。
-// hono/jsx は子要素と属性値をエスケープするため、URL 属性もそのまま渡してよい。
+// @kitajs/html は属性値の " しかエスケープしないため、URL 属性は escapeHtml を通して & などもエスケープする。
 
 export const emailLinkStyle = 'text-decoration: none; color: #86b300;';
 
@@ -33,33 +33,36 @@ export function EmailTemplate(props: {
 	instanceUrl: string;
 	instanceHost: string;
 }): string {
+	// 変数名をsafeで始めることでエラーをスキップ
+	const safeBodyHtml = props.sanitizedBodyHtml;
+
 	return (
 		<>
-			{raw('<!doctype html>')}
+			{'<!doctype html>'}
 			<html style={styles.html}>
 				<head>
 					<meta charset="utf-8" />
-					<title>{props.subject}</title>
+					<title safe>{props.subject}</title>
 					<style>{'a:hover { text-decoration: underline; }'}</style>
 				</head>
 				<body style={styles.body}>
 					<main style={styles.main}>
 						<header style={styles.header}>
-							<img src={props.logoUrl} style={styles.logo} />
+							<img src={escapeHtml(props.logoUrl)} style={styles.logo} />
 						</header>
 						<article style={styles.article}>
-							<h1 style={styles.title}>{props.subject}</h1>
-							<div dangerouslySetInnerHTML={{ __html: props.sanitizedBodyHtml }}></div>
+							<h1 style={styles.title} safe>{props.subject}</h1>
+							<div>{safeBodyHtml}</div>
 						</article>
 						<footer style={styles.footer}>
-							<a href={props.emailSettingUrl} style={emailLinkStyle}>Email setting</a>
+							<a href={escapeHtml(props.emailSettingUrl)} style={emailLinkStyle}>Email setting</a>
 						</footer>
 					</main>
 					<nav style={styles.nav}>
-						<a href={props.instanceUrl} style={styles.navLink}>{props.instanceHost}</a>
+						<a href={escapeHtml(props.instanceUrl)} style={styles.navLink} safe>{props.instanceHost}</a>
 					</nav>
 				</body>
 			</html>
 		</>
-	).toString();
+	) as string;
 }

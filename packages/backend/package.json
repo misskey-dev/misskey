@@ -55,6 +55,7 @@
 		"@fastify/busboy": "3.2.7",
 		"@fastify/proxy-addr": "6.0.0",
 		"@hono/node-server": "2.1.13",
+		"@kitajs/html": "4.2.13",
 		"@misskey-dev/emoji-assets": "17.0.3",
 		"@misskey-dev/emoji-data": "17.0.3",
 		"@misskey-dev/sharp-read-bmp": "2.0.0",
@@ -135,6 +136,7 @@
 		"xev": "3.0.2"
 	},
 	"devDependencies": {
+		"@kitajs/ts-html-plugin": "4.1.4",
 		"@nestjs/testing": "12.6.3",
 		"@sentry/vue": "11.24.0",
 		"@sinonjs/fake-timers": "15.5.0",
