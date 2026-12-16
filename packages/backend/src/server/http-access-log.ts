@@ -19,7 +19,7 @@ type AccessLogParams = {
 	statusCode: number;
 	durationMs: number;
 	response: Response | null;
-	ownRouteIndex: number;
+	route: string | null;
 	errorType?: string;
 	traceContext?: LogTraceContext;
 };
@@ -108,13 +108,35 @@ function getErrorType(error: unknown): string {
 }
 
 /**
+ * 下流で到達した最も深いrouteIndexを記録します。
+ *
+ * Honoはhandlerを呼ぶ直前にrouteIndexをそのhandlerのindexへ更新し、next()から戻るとき元の値へ戻すため、
+ * next()の後にrouteIndexを読んでも呼び出し元のmiddleware自身のindexしか得られない。
+ * そこで代入を監視し、実際に到達したhandler (= 応答を返したhandler) のindexを取り出せるようにする。
+ */
+function trackDeepestRouteIndex(ctx: Context<ApiEnv>): () => number {
+	const req = ctx.req;
+	let current = req.routeIndex;
+	let deepest = current;
+	Object.defineProperty(req, 'routeIndex', {
+		configurable: true,
+		enumerable: true,
+		get: () => current,
+		set: (value: number) => {
+			current = value;
+			if (value > deepest) deepest = value;
+		},
+	});
+	return () => deepest;
+}
+
+/**
  * 実際に応答を返したルート定義を取り出し、一致するルートが無い場合はnullを返します。
- * routePathは既定でrouteIndex、すなわち応答を返したhandlerのルートを返すため、
  * このmiddleware自身のindexから進んでいなければどのルートにも到達していないと判断します。
  */
-function getRoute(ctx: Context<ApiEnv>, ownRouteIndex: number): string | null {
-	if (ctx.req.routeIndex <= ownRouteIndex) return null;
-	const path = routePath(ctx);
+function getRoute(ctx: Context<ApiEnv>, ownRouteIndex: number, deepestRouteIndex: number): string | null {
+	if (deepestRouteIndex <= ownRouteIndex) return null;
+	const path = routePath(ctx, deepestRouteIndex);
 	return path === '' ? null : path;
 }
 
@@ -164,7 +186,7 @@ async function writeAccessLog(manager: LogManager, ctx: Context<ApiEnv>, params:
 
 	manager.writeAccess({
 		method: ctx.req.method,
-		route: getRoute(ctx, params.ownRouteIndex),
+		route: params.route,
 		statusCode: params.statusCode,
 		durationMs: params.durationMs,
 		responseSizeBytes: getResponseSize(response, responseText),
@@ -184,6 +206,7 @@ export function registerHttpAccessLog(app: Hono<ApiEnv>, manager: LogManager = l
 		const traceContext = manager.getActiveTraceContext();
 		const startedAt = performance.now();
 		const ownRouteIndex = ctx.req.routeIndex;
+		const getDeepestRouteIndex = trackDeepestRouteIndex(ctx);
 
 		try {
 			await next();
@@ -193,7 +216,7 @@ export function registerHttpAccessLog(app: Hono<ApiEnv>, manager: LogManager = l
 				statusCode: 500,
 				durationMs: performance.now() - startedAt,
 				response: null,
-				ownRouteIndex,
+				route: getRoute(ctx, ownRouteIndex, getDeepestRouteIndex()),
 				errorType: getErrorType(error),
 				traceContext,
 			});
@@ -204,7 +227,7 @@ export function registerHttpAccessLog(app: Hono<ApiEnv>, manager: LogManager = l
 			statusCode: ctx.res.status,
 			durationMs: performance.now() - startedAt,
 			response: ctx.res,
-			ownRouteIndex,
+			route: getRoute(ctx, ownRouteIndex, getDeepestRouteIndex()),
 			// Honoはhandlerが投げた例外をonErrorで応答へ変換したとき、その例外をContextへ残します。
 			...(ctx.error !== undefined ? { errorType: getErrorType(ctx.error) } : {}),
 			traceContext,

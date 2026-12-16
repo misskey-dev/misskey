@@ -170,7 +170,8 @@ describe('OAuth', () => {
 		bob = await signup({ username: 'bob' });
 
 		hono = new Hono();
-		hono.get('/', sender);
+		// senderはテストごとに差し替えるため、登録時点の値ではなく呼び出し時点の値を使う
+		hono.get('/', (ctx, next) => sender(ctx, next));
 		honoServer = serve({
 			fetch: hono.fetch,
 			port: clientPort,

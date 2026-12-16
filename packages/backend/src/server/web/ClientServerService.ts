@@ -348,6 +348,11 @@ export class ClientServerService {
 			return ctx.body(new Uint8Array(buffer));
 		});
 
+		// 上のファイル名の制約に一致しないパスは、base HTMLへ流さずに404を返す
+		hono.get('/fluent-emoji/*', staticAssetNotFound);
+		hono.get('/twemoji/*', staticAssetNotFound);
+		hono.get('/twemoji-badge/*', staticAssetNotFound);
+
 		// ServiceWorker
 		hono.get('/sw.js', serveStatic({
 			path: resolve(this.swAssets, 'sw.js'),

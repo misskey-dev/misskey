@@ -498,9 +498,11 @@ export const simpleGet = async (path: string, accept = '*/*', cookie: any = unde
 		validateContentTypeSetAsActivityPub(res);
 	}
 
+	// ヘッダー値 (charsetなど) は大文字小文字を区別しないため、小文字に揃えて比較する
+	const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
 	const body =
-		jsonTypes.includes(res.headers.get('content-type') ?? '') ? await res.json() :
-		htmlTypes.includes(res.headers.get('content-type') ?? '') ? htmlParser.parse(await res.text()) :
+		jsonTypes.includes(contentType) ? await res.json() :
+		htmlTypes.includes(contentType) ? htmlParser.parse(await res.text()) :
 		await bodyExtractor(res);
 
 	return {
@@ -690,8 +692,11 @@ export async function captureWebhook<T = SystemWebhookPayload>(postAction: () =>
 			}
 
 			const body = await ctx.req.text();
-			await closeServer();
 			resolve(body);
+			// ここでサーバーを閉じると応答を返す前に接続が切れ、Misskey側で配信失敗としてリトライされてしまう
+			// (リトライされた配信は後続のテストのcaptureWebhookに届いてしまう)
+			// そのため応答を返してから閉じる。Connection: closeにより応答後に接続が閉じられ、外側のcloseServer()が完了する
+			ctx.header('Connection', 'close');
 			return ctx.text('ok');
 		});
 
