@@ -448,9 +448,6 @@ importers:
       content-disposition:
         specifier: 3.1.0
         version: 3.1.0
-      date-fns:
-        specifier: 4.4.0
-        version: 4.4.0
       deep-email-validator:
         specifier: 0.1.27
         version: 0.1.27

@@ -78,7 +78,6 @@
 		"chalk": "6.0.1",
 		"chokidar": "6.0.0",
 		"content-disposition": "3.1.0",
-		"date-fns": "4.4.0",
 		"deep-email-validator": "0.1.27",
 		"fastify": "5.12.8",
 		"feed": "6.0.0",
