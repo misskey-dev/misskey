@@ -22,7 +22,6 @@ import { VideoProcessingService } from '@/core/VideoProcessingService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { bindThis } from '@/decorators.js';
 import { handleRequestRedirectToOmitSearch } from '@/misc/hono-middleware-handlers.js';
-import { bufferToWebStream } from './file/FileServerUtils.js';
 import { FileServerDriveHandler } from './file/FileServerDriveHandler.js';
 import { FileServerFileResolver } from './file/FileServerFileResolver.js';
 import { FileServerProxyHandler } from './file/FileServerProxyHandler.js';
@@ -93,7 +92,7 @@ export class FileServerService {
 		// 固定のassetは自前で読み出してheaderごと組み立てる。
 		hono.get('/files/app-default.jpg', async (ctx) => {
 			const fileBuffer = await fsp.readFile(resolve(this.assets, 'dummy.png'));
-			return ctx.body(bufferToWebStream(fileBuffer), 200, {
+			return ctx.body(fileBuffer, 200, {
 				'Content-Type': 'image/jpeg',
 				'Content-Length': fileBuffer.length.toString(),
 				'Cache-Control': 'max-age=31536000, immutable',
@@ -121,7 +120,7 @@ export class FileServerService {
 
 		if (ctx.req.query('static') != null) {
 			const fileBuffer = await fsp.readFile(resolve(this.assets, 'not-found.png'));
-			return ctx.body(bufferToWebStream(fileBuffer), 200, {
+			return ctx.body(fileBuffer, 200, {
 				'Content-Type': 'image/png',
 				'Content-Length': fileBuffer.length.toString(),
 			});

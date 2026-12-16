@@ -6,7 +6,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { Hono } from 'hono';
-import { TrieRouter } from 'hono/router/trie-router';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { HttpStatusError } from '@/misc/http-status-error.js';
@@ -103,9 +102,7 @@ export class ApiServerService {
 
 	@bindThis
 	public createServer(): Hono<ApiEnv> {
-		const hono = new Hono<ApiEnv>({
-			router: new TrieRouter(),
-		});
+		const hono = new Hono<ApiEnv>();
 
 		const jsonBodyLimit = bodyLimit({
 			maxSize: 1024 * 1024,
@@ -142,18 +139,18 @@ export class ApiServerService {
 		});
 
 		for (const endpoint of endpoints) {
+			// エンドポイントのインスタンスはsingletonのため、リクエストごとではなく登録時に一度だけ解決する
+			const ep = {
+				name: endpoint.name,
+				meta: endpoint.meta,
+				params: endpoint.params,
+				exec: this.moduleRef.get('ep:' + endpoint.name, { strict: false }).exec,
+			} satisfies IEndpoint & { exec: any };
+
 			const handler = async (ctx: ApiContext) => {
 				if (ctx.req.method === 'GET' && !endpoint.meta.allowGet) {
 					return ctx.body(null, 405);
 				}
-
-				const exec = this.moduleRef.get('ep:' + endpoint.name, { strict: false }).exec;
-				const ep = {
-					name: endpoint.name,
-					meta: endpoint.meta,
-					params: endpoint.params,
-					exec,
-				} satisfies IEndpoint & { exec: any };
 
 				if (endpoint.meta.requireFile) {
 					const multipartData = await parseMultipartBody(ctx, {

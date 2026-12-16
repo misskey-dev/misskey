@@ -345,7 +345,7 @@ export class ClientServerService {
 			ctx.header('Content-Security-Policy', 'default-src \'none\'; style-src \'unsafe-inline\'');
 			ctx.header('Cache-Control', `max-age=${ms('30 days') / 1000}`);
 			ctx.header('Content-Type', 'image/png');
-			return ctx.body(new Uint8Array(buffer));
+			return ctx.body(buffer as Uint8Array<ArrayBuffer>);
 		});
 
 		// 上のファイル名の制約に一致しないパスは、base HTMLへ流さずに404を返す

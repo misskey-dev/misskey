@@ -224,7 +224,7 @@ export class ServerService implements OnApplicationShutdown {
 			ctx.header('Cache-Control', 'public, max-age=86400');
 			if (this.meta.enableIdenticonGeneration) {
 				const image = genIdenticon(ctx.req.param('x'));
-				return ctx.body(new Uint8Array(image));
+				return ctx.body(image as Uint8Array<ArrayBuffer>);
 			}
 			return ctx.redirect('/static-assets/avatar.png');
 		});

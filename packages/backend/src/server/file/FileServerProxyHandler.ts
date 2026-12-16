@@ -16,7 +16,7 @@ import { correctFilename } from '@/misc/correct-filename.js';
 import { isMimeImage } from '@/misc/is-mime-image.js';
 import { bindThis } from '@/decorators.js';
 import { IImageStreamable, ImageProcessingService, webpDefault } from '@/core/ImageProcessingService.js';
-import { createRangeStream, attachStreamCleanup, needsCleanup, nodeStreamToWebStream, bufferToWebStream } from './FileServerUtils.js';
+import { createRangeStream, attachStreamCleanup, needsCleanup, nodeStreamToWebStream } from './FileServerUtils.js';
 import type { DownloadedFileResult, FileResolveResult, FileServerFileResolver } from './FileServerFileResolver.js';
 import type { Context as HonoContext } from 'hono';
 
@@ -75,7 +75,7 @@ export class FileServerProxyHandler {
 			const fileBuffer = await fs.promises.readFile(resolve(this.assetsPath, 'not-found.png'));
 			ctx.header('Content-Type', 'image/png');
 			ctx.header('Content-Length', fileBuffer.length.toString());
-			return ctx.body(bufferToWebStream(fileBuffer));
+			return ctx.body(fileBuffer);
 		}
 
 		if (file.kind === 'unavailable') {
@@ -93,7 +93,7 @@ export class FileServerProxyHandler {
 			ctx.header('Content-Type', image.type);
 			ctx.header('Cache-Control', 'max-age=31536000, immutable');
 			ctx.header('Content-Disposition', contentDisposition('inline', correctFilename(file.filename, image.ext)));
-			return ctx.body(image.data instanceof Readable ? nodeStreamToWebStream(image.data) : bufferToWebStream(image.data));
+			return ctx.body(image.data instanceof Readable ? nodeStreamToWebStream(image.data) : image.data as Uint8Array<ArrayBuffer>);
 		} catch (e) {
 			if (needsCleanup(file)) file.cleanup();
 			throw e;

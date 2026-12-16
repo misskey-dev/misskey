@@ -22,16 +22,6 @@ export function nodeStreamToWebStream(stream: Readable): ReadableStream<Uint8Arr
 	return Readable.toWeb(stream) as ReadableStream<Uint8Array>;
 }
 
-/** Bufferから、Web標準のReadableStreamに変換するユーティリティ */
-export function bufferToWebStream(data: Buffer): ReadableStream<Uint8Array> {
-	return new ReadableStream<Uint8Array>({
-		start(controller) {
-			controller.enqueue(new Uint8Array(data));
-			controller.close();
-		},
-	});
-}
-
 /**
  * Range リクエストに対応したストリームを作成する
  *
