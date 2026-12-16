@@ -132,7 +132,7 @@ export class ApiServerService {
 		});
 
 		hono.use('*', async (ctx, next) => {
-			if (ctx.req.method === 'GET') {
+			if (ctx.req.method === 'GET' || ctx.req.method === 'HEAD') {
 				return await next();
 			}
 
@@ -225,8 +225,11 @@ export class ApiServerService {
 
 			ctx.set('accessLogRoute', `${baseRoutePath(ctx).replace(/\/$/, '')}/${ep.name}`);
 
+			// HonoはHEADをGETのルートで処理するが、ctx.req.methodはHEADのままなのでGETと同じに扱う
+			const isGet = ctx.req.method === 'GET' || ctx.req.method === 'HEAD';
+
 			// GETが許可されていないエンドポイントへのGETは405を返す
-			if (ctx.req.method === 'GET' && !ep.meta.allowGet) {
+			if (isGet && !ep.meta.allowGet) {
 				return ctx.body(null, 405);
 			}
 
@@ -241,7 +244,7 @@ export class ApiServerService {
 
 				return await this.apiCallService.handleMultipartRequest(ep, ctx, multipartData);
 			} else {
-				const parsedBody = ctx.req.method === 'GET' ? undefined : await this.parseJsonBody(ctx);
+				const parsedBody = isGet ? undefined : await this.parseJsonBody(ctx);
 				if (parsedBody instanceof Response) return parsedBody;
 
 				return await this.apiCallService.handleRequest(ep, ctx, parsedBody);

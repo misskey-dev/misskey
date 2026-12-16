@@ -154,7 +154,9 @@ export class ApiCallService implements OnApplicationShutdown {
 		ctx: ApiContext,
 		bodyData?: Record<string, unknown>,
 	): Promise<Response> {
-		const body = ctx.req.method === 'GET'
+		// HEADはGETと同じに扱う (HonoはHEADをGETのルートで処理する)
+		const isGet = ctx.req.method === 'GET' || ctx.req.method === 'HEAD';
+		const body = isGet
 			? ctx.req.query()
 			: bodyData;
 
@@ -169,7 +171,7 @@ export class ApiCallService implements OnApplicationShutdown {
 
 		return this.telemetryService.startSpan('API: ' + endpoint.name, () => this.authenticateService.authenticate(token).then(([user, app]) => {
 			return this.call(endpoint, user, app, body, null, ctx).then(result => {
-				if (ctx.req.method === 'GET' && endpoint.meta.cacheSec && !token && !user) {
+				if (isGet && endpoint.meta.cacheSec && !token && !user) {
 					ctx.header('Cache-Control', `public, max-age=${endpoint.meta.cacheSec}`);
 				}
 				if (user) {
@@ -421,7 +423,7 @@ export class ApiCallService implements OnApplicationShutdown {
 		}
 
 		// Cast non JSON input
-		if ((ep.meta.requireFile || ctx.req.method === 'GET') && ep.params.properties) {
+		if ((ep.meta.requireFile || ctx.req.method === 'GET' || ctx.req.method === 'HEAD') && ep.params.properties) {
 			for (const k of Object.keys(ep.params.properties)) {
 				const param = ep.params.properties![k];
 				if (['boolean', 'number', 'integer'].includes(param.type ?? '') && typeof data[k] === 'string') {

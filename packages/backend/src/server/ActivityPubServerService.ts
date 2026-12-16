@@ -36,10 +36,14 @@ import { negotiateMediaType } from './negotiate-media-type.js';
 import type { Context as HonoContext } from 'hono';
 import type { FindOptionsWhere } from 'typeorm';
 
-const ACTIVITY_JSON = 'application/activity+json; charset=utf-8';
+const ACTIVITY_JSON = 'application/activity+json';
 /** inboxが受け付ける本文の上限 */
 const INBOX_MAX_BODY_SIZE = 1024 * 64;
-const LD_JSON = 'application/ld+json; profile="https://www.w3.org/ns/activitystreams"; charset=utf-8';
+const LD_JSON = 'application/ld+json; profile="https://www.w3.org/ns/activitystreams"';
+// negotiatorはAcceptに付いたパラメータ (charsetなど) が候補に無いと一致させないため、
+// 交渉の候補にはcharset付きの値を使う (レスポンスのContent-Typeにはcharsetを付けない)
+const ACTIVITY_JSON_CANDIDATE = `${ACTIVITY_JSON}; charset=utf-8`;
+const LD_JSON_CANDIDATE = `${LD_JSON}; charset=utf-8`;
 
 function setActivityPubCorsHeaders(ctx: HonoContext): void {
 	ctx.header('Access-Control-Allow-Headers', 'Accept');
@@ -104,8 +108,8 @@ export class ActivityPubServerService {
 
 	@bindThis
 	private setResponseType(ctx: HonoContext): void {
-		const accept = negotiateMediaType({ headers: { accept: ctx.req.header('Accept') } }, [ACTIVITY_JSON, LD_JSON]);
-		if (accept === LD_JSON) {
+		const accept = negotiateMediaType({ headers: { accept: ctx.req.header('Accept') } }, [ACTIVITY_JSON_CANDIDATE, LD_JSON_CANDIDATE]);
+		if (accept === LD_JSON_CANDIDATE) {
 			ctx.header('Content-Type', LD_JSON);
 		} else {
 			ctx.header('Content-Type', ACTIVITY_JSON);
@@ -134,7 +138,7 @@ export class ActivityPubServerService {
 	@bindThis
 	private wantsActivityPub(ctx: HonoContext): boolean {
 		// 受け付けられる候補が無い場合も、HTMLとしてClientServerServiceへ渡す
-		const accepted = negotiateMediaType({ headers: { accept: ctx.req.header('Accept') } }, ['text/html', ACTIVITY_JSON, LD_JSON]);
+		const accepted = negotiateMediaType({ headers: { accept: ctx.req.header('Accept') } }, ['text/html', ACTIVITY_JSON_CANDIDATE, LD_JSON_CANDIDATE]);
 		return accepted != null && accepted !== 'text/html';
 	}
 
@@ -559,7 +563,7 @@ export class ActivityPubServerService {
 	private async parseActivityPubBody(ctx: HonoContext): Promise<{ body: IActivity; rawBody: Buffer } | Response> {
 		// ActivityPubのContent-Type以外は本文を読まずに415で弾く
 		const mediaType = ctx.req.header('Content-Type')?.split(';', 1)[0].trim().toLowerCase();
-		if (mediaType !== 'application/activity+json' && mediaType !== 'application/ld+json') {
+		if (mediaType !== ACTIVITY_JSON && mediaType !== 'application/ld+json') {
 			return ctx.body(null, 415);
 		}
 
