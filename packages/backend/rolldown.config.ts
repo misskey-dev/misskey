@@ -27,8 +27,6 @@ export default defineConfig((args) => {
 		// @nestjs/coreはmicroservices / websocketsをoptional peerとして動的importするが、
 		// Misskeyはどちらも使わないためインストールしていない
 		/^@nestjs\/(?:microservices|websockets)(?:\/.*)?$/,
-		'mock-aws-s3',
-		'aws-sdk',
 		'nock',
 		'sharp',
 		'jsdom',

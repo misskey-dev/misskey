@@ -4,13 +4,10 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import * as fs from 'node:fs';
 import { Inject, Injectable } from '@nestjs/common';
 import sharp from 'sharp';
-import type { Sharp } from 'sharp';
 import { sharpBmp } from '@misskey-dev/sharp-read-bmp';
 import { In, IsNull } from 'typeorm';
-import { DeleteObjectCommandInput, PutObjectCommandInput, NoSuchKey } from '@aws-sdk/client-s3';
 import { DI } from '@/di-symbols.js';
 import type { DriveFilesRepository, UsersRepository, DriveFoldersRepository, UserProfilesRepository, MiMeta } from '@/models/_.js';
 import type { Config } from '@/config.js';
@@ -34,6 +31,7 @@ import PerUserDriveChart from '@/core/chart/charts/per-user-drive.js';
 import InstanceChart from '@/core/chart/charts/instance.js';
 import { DownloadService } from '@/core/DownloadService.js';
 import { S3Service } from '@/core/S3Service.js';
+import type { S3UploadSource } from '@/core/S3Service.js';
 import { InternalStorageService } from '@/core/InternalStorageService.js';
 import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
@@ -44,6 +42,7 @@ import { correctFilename } from '@/misc/correct-filename.js';
 import { isMimeImage } from '@/misc/is-mime-image.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { UtilityService } from '@/core/UtilityService.js';
+import type { Sharp } from 'sharp';
 
 type AddFileArgs = {
 	/** User who wish to add file */
@@ -188,7 +187,7 @@ export class DriveService {
 			//#region Uploads
 			this.registerLogger.info(`uploading original: ${key}`);
 			const uploads = [
-				this.upload(key, fs.createReadStream(path), type, null, name),
+				this.upload(key, { path, size }, type, null, name),
 			];
 
 			if (alts.webpublic) {
@@ -207,7 +206,29 @@ export class DriveService {
 				uploads.push(this.upload(thumbnailKey, alts.thumbnail.data, alts.thumbnail.type, alts.thumbnail.ext, `${name}.thumbnail`));
 			}
 
-			await Promise.all(uploads);
+			// 派生画像を含め全ての送信が終わってから、失敗時は保存済みのオブジェクトも片付ける
+			const results = await Promise.allSettled(uploads);
+			const failure = results.find(result => result.status === 'rejected');
+			if (failure != null) {
+				this.registerLogger.error({
+					message: `Failed to upload drive file: ${key}`,
+					error: failure.reason,
+				});
+
+				const uploaded = results.filter(result => result.status === 'fulfilled');
+				await Promise.all(uploaded.map(async ({ value: uploadedKey }) => {
+					try {
+						await this.deleteObjectStorageFile(uploadedKey);
+					} catch (err) {
+						this.deleteLogger.warn({
+							message: `Failed to clean up object: ${uploadedKey}`,
+							error: err,
+						});
+					}
+				}));
+
+				throw failure.reason;
+			}
 			//#endregion
 
 			file.url = url;
@@ -373,40 +394,20 @@ export class DriveService {
 	 * Upload to ObjectStorage
 	 */
 	@bindThis
-	private async upload(key: string, stream: fs.ReadStream | Buffer, type: string, ext?: string | null, filename?: string) {
-		if (type === 'image/apng') type = 'image/png';
-		if (!FILE_TYPE_BROWSERSAFE.includes(type)) type = 'application/octet-stream';
+	private async upload(key: string, source: S3UploadSource, type: string, ext?: string | null, filename?: string): Promise<string> {
+		const mime = type === 'image/apng' ? 'image/png' : type;
+		const name = filename && ext ? correctFilename(filename, ext) : filename;
 
-		const params = {
-			Bucket: this.meta.objectStorageBucket,
-			Key: key,
-			Body: stream,
-			ContentType: type,
-			CacheControl: 'max-age=31536000, immutable',
-		} as PutObjectCommandInput;
+		await this.s3Service.upload(this.meta, {
+			key,
+			source,
+			contentType: FILE_TYPE_BROWSERSAFE.includes(mime) ? mime : 'application/octet-stream',
+			cacheControl: 'max-age=31536000, immutable',
+			contentDisposition: name ? contentDisposition('inline', name) : undefined,
+		});
 
-		if (filename) params.ContentDisposition = contentDisposition(
-			'inline',
-			// 拡張子からContent-Typeを設定してそうな挙動を示すオブジェクトストレージ (upcloud?) も存在するので、
-			// 許可されているファイル形式でしか拡張子をつけない
-			ext ? correctFilename(filename, ext) : filename,
-		);
-		if (this.meta.objectStorageSetPublicRead) params.ACL = 'public-read';
-
-		await this.s3Service.upload(this.meta, params)
-			.then(
-				result => {
-					if ('Bucket' in result) { // CompleteMultipartUploadCommandOutput
-						this.registerLogger.debug(`Uploaded: ${result.Bucket}/${result.Key} => ${result.Location}`);
-					} else { // AbortMultipartUploadCommandOutput
-						this.registerLogger.error(`Upload Result Aborted: key = ${key}, filename = ${filename}`);
-					}
-				})
-			.catch(
-				err => {
-					this.registerLogger.error(`Upload Failed: key = ${key}, filename = ${filename}`, err);
-				},
-			);
+		this.registerLogger.debug(`Uploaded: ${this.meta.objectStorageBucket}/${key}`);
+		return key;
 	}
 
 	// Expire oldest file (without avatar or banner) of remote user
@@ -850,21 +851,16 @@ export class DriveService {
 	@bindThis
 	public async deleteObjectStorageFile(key: string) {
 		try {
-			const param = {
-				Bucket: this.meta.objectStorageBucket,
-				Key: key,
-			} as DeleteObjectCommandInput;
-
-			await this.s3Service.delete(this.meta, param);
-		} catch (err: any) {
-			if (err.name === 'NoSuchKey') {
-				this.deleteLogger.warn(`The object storage had no such key to delete: ${key}. Skipping this.`, err as Error);
+			await this.s3Service.delete(this.meta, key);
+		} catch (err) {
+			if (err instanceof Error && err.name === 'NoSuchKey') {
+				this.deleteLogger.warn(`The object storage had no such key to delete: ${key}. Skipping this.`, err);
 				return;
-			} else {
-				throw new Error(`Failed to delete the file from the object storage with the given key: ${key}`, {
-					cause: err,
-				});
 			}
+
+			throw new Error(`Failed to delete the file from the object storage with the given key: ${key}`, {
+				cause: err,
+			});
 		}
 	}
 
