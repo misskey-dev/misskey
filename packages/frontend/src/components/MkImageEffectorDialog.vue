@@ -89,11 +89,26 @@ async function cancel() {
 
 const layers = reactive<ImageEffectorLayer[]>([]);
 
-watch(layers, async () => {
-	if (renderer != null) {
-		renderer.render(layers);
+const enabled = ref(true);
+
+function renderPreview() {
+	if (renderer == null) return;
+	renderer.render(enabled.value ? layers : []);
+}
+
+watch(layers, () => {
+	// Before 表示中に編集されたら、編集結果が見えるよう After に切り替える
+	// (切り替えに伴う再描画は enabled の watcher が行う)
+	if (!enabled.value) {
+		enabled.value = true;
+		return;
 	}
+	renderPreview();
 }, { deep: true });
+
+watch(enabled, () => {
+	renderPreview();
+});
 
 function addEffect(ev: PointerEvent) {
 	os.popupMenu(Object.entries(FXS).map(([id, fx]) => ({
@@ -205,17 +220,6 @@ async function save() {
 		closeWaiting();
 	}, 'image/png');
 }
-
-const enabled = ref(true);
-watch(enabled, () => {
-	if (renderer != null) {
-		if (enabled.value) {
-			renderer.render(layers);
-		} else {
-			renderer.render([]);
-		}
-	}
-});
 
 const penMode = ref<'fill' | 'blur' | 'pixelate' | null>(null);
 
