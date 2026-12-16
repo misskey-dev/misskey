@@ -155,9 +155,11 @@ export class ApiServerService {
 		});
 
 		// エンドポイントごとにFastifyのGET・HEAD・POSTルートを保持しないよう、名前で振り分ける
-		const endpointsByName = new Map(endpoints.map(endpoint => [endpoint.name, {
-			...endpoint,
-			exec: this.moduleRef.get('ep:' + endpoint.name, { strict: false }).exec,
+		const endpointsByName = new Map(endpoints.map(({ name, meta, params }) => [name, {
+			name,
+			meta,
+			params,
+			exec: this.moduleRef.get('ep:' + name, { strict: false }).exec,
 		}]));
 
 		const getEndpoint = (request: FastifyRequest) => {

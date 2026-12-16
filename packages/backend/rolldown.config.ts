@@ -3,6 +3,7 @@ import { version as summalyVersion } from '@misskey-dev/summaly';
 import type { ExternalOption } from 'rolldown';
 import { backendDevServerPlugin } from './lib/backend-dev-server.ts';
 import { bullmqEsmPlugin } from './lib/bullmq-esm.ts';
+import { endpointRegistryPlugin } from './lib/endpoint-registry.ts';
 import { esmShimPlugin } from './lib/esm-shim.ts';
 import { thirdPartyNoticesPlugin } from './lib/third-party-notices.ts';
 
@@ -50,6 +51,7 @@ export default defineConfig((args) => {
 			platform: 'node',
 			tsconfig: './test-server/tsconfig.json',
 			plugins: [
+				endpointRegistryPlugin(),
 				esmShimPlugin(),
 			],
 			transform: {
@@ -84,6 +86,7 @@ export default defineConfig((args) => {
 			platform: 'node',
 			tsconfig: true,
 			plugins: [
+				endpointRegistryPlugin(),
 				esmShimPlugin(),
 				(isWatchMode ? backendDevServerPlugin() : undefined),
 				(isWatchMode ? undefined : bullmqEsmPlugin()),
