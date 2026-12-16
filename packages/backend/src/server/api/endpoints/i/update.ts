@@ -7,6 +7,7 @@ import RE2 from 're2';
 import * as mfm from 'mfm-js';
 import { Inject, Injectable } from '@nestjs/common';
 import ms from 'ms';
+import { findOne } from 'domutils';
 import { extractCustomEmojisFromMfm, extractCustomEmojisFromProfileFields } from '@/misc/extract-custom-emojis-from-mfm.js';
 import { extractHashtags } from '@/misc/extract-hashtags.js';
 import * as Acct from '@/misc/acct.js';
@@ -591,16 +592,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const myLink = `${this.config.url}/@${user.username}`;
 
+			// 所有確認の根拠にするので、途中で打ち切らずに最後まで読めたページだけを対象にする
+			// (途中切断・サイズ超過・深すぎるネストは throw される)
+			const doc = await parseUntrustedHtmlStream(res.body ?? []);
+
 			// a は rel="me" が無くてもよく、link は rel="me" が必要
-			let verified = false;
-			await parseUntrustedHtmlStream(res.body ?? [], {
-				// 自分へのリンクが見つかったら、ボディの残りは読まない
-				stopAfter: element => {
-					if (element.attribs.href !== myLink) return false;
-					verified = element.name === 'a' || (element.name === 'link' && element.attribs.rel?.split(/\s+/).includes('me') === true);
-					return verified;
-				},
-			});
+			const verified = findOne(el =>
+				el.attribs.href === myLink &&
+				(el.name === 'a' || (el.name === 'link' && el.attribs.rel?.split(/\s+/).includes('me') === true)),
+			doc) != null;
 
 			if (verified) {
 				await this.userProfilesRepository.createQueryBuilder('profile').update()
