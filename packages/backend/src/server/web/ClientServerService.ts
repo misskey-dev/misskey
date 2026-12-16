@@ -10,7 +10,7 @@ import ms from 'ms';
 import sharp from 'sharp';
 import { In, IsNull } from 'typeorm';
 import { Hono } from 'hono';
-import { createMiddleware } from 'hono/factory';
+import { defineMiddleware } from 'hono/handler';
 import { proxy } from 'hono/proxy';
 import { serveStatic } from '@hono/node-server/serve-static';
 import type { Config } from '@/config.js';
@@ -209,11 +209,11 @@ export class ClientServerService {
 	public createServer(): Hono {
 		const hono = new Hono();
 		const configUrl = new URL(this.config.url);
-		const staticAssetNotFound = createMiddleware(async (ctx: HonoContext) => ctx.body(null, 404));
+		const staticAssetNotFound = defineMiddleware(async (ctx: HonoContext) => ctx.body(null, 404));
 		const rewriteStaticPath = (prefix: string) => (path: string) => path.startsWith(prefix) ? path.slice(prefix.length) : path;
 		// serveStatic の onFound はレスポンス生成後に呼ばれるためヘッダーを設定できない。
 		// そのため serveStatic より前段のミドルウェアとしてヘッダーを設定する。
-		const staticHeaders = (headers: Record<string, string>) => createMiddleware(async (ctx: HonoContext, next) => {
+		const staticHeaders = (headers: Record<string, string>) => defineMiddleware(async (ctx: HonoContext, next) => {
 			for (const [name, value] of Object.entries(headers)) ctx.header(name, value);
 			await next();
 		});

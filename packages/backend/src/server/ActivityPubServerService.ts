@@ -9,6 +9,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Hono } from 'hono';
 import { accepts } from 'hono/accepts';
 import { bodyLimit } from 'hono/body-limit';
+import { defineMiddleware } from 'hono/handler';
 import httpSignature from '@peertube/http-signature';
 import { Brackets, In, IsNull, LessThan, Not } from 'typeorm';
 import secureJson from 'secure-json-parse';
@@ -39,6 +40,13 @@ const ACTIVITY_JSON = 'application/activity+json';
 /** inboxが受け付ける本文の上限 */
 const INBOX_MAX_BODY_SIZE = 1024 * 64;
 const LD_JSON = 'application/ld+json; profile="https://www.w3.org/ns/activitystreams"';
+
+function setActivityPubCorsHeaders(ctx: HonoContext): void {
+	ctx.header('Access-Control-Allow-Headers', 'Accept');
+	ctx.header('Access-Control-Allow-Methods', 'GET, OPTIONS');
+	ctx.header('Access-Control-Allow-Origin', '*');
+	ctx.header('Access-Control-Expose-Headers', 'Vary');
+}
 
 @Injectable()
 export class ActivityPubServerService {
@@ -763,15 +771,12 @@ export class ActivityPubServerService {
 	public createServer(): Hono {
 		const hono = new Hono();
 
-		hono.use(async (ctx, next) => {
-			ctx.header('Access-Control-Allow-Headers', 'Accept');
-			ctx.header('Access-Control-Allow-Methods', 'GET, OPTIONS');
-			ctx.header('Access-Control-Allow-Origin', '*');
-			ctx.header('Access-Control-Expose-Headers', 'Vary');
+		// このHonoは`/`へマウントされるため、hono.use()で全体に掛けると後続のClientServerServiceなどのルートにも付いてしまう。
+		// ActivityPubとして応答するルートにだけ付ける。
+		const apCors = defineMiddleware(async (ctx, next) => {
+			setActivityPubCorsHeaders(ctx);
 			await next();
 		});
-
-		hono.options('*', (ctx) => ctx.body(null, 204));
 
 		// 本文を読み込む前にサイズ超過を弾く (content-lengthがあれば即座に、無ければ読み込みながら判定される)
 		const inboxBodyLimit = bodyLimit({
@@ -779,13 +784,13 @@ export class ActivityPubServerService {
 			onError: (ctx) => ctx.body(null, 413),
 		});
 
-		hono.post('/inbox', inboxBodyLimit, async (ctx) => {
+		hono.post('/inbox', apCors, inboxBodyLimit, async (ctx) => {
 			const parsed = await this.parseActivityPubBody(ctx);
 			if (parsed instanceof Response) return parsed;
 			return this.inbox(ctx, parsed.body, parsed.rawBody);
 		});
 
-		hono.post('/users/:user/inbox', inboxBodyLimit, async (ctx) => {
+		hono.post('/users/:user/inbox', apCors, inboxBodyLimit, async (ctx) => {
 			const parsed = await this.parseActivityPubBody(ctx);
 			if (parsed instanceof Response) return parsed;
 			return this.inbox(ctx, parsed.body, parsed.rawBody);
@@ -797,21 +802,22 @@ export class ActivityPubServerService {
 				await next();
 				return;
 			}
+			setActivityPubCorsHeaders(ctx);
 
 			return await this.note(ctx);
 		});
 
-		hono.get('/notes/:note/activity', async (ctx) => {
+		hono.get('/notes/:note/activity', apCors, async (ctx) => {
 			vary(ctx, 'Accept');
 			return await this.noteActivity(ctx);
 		});
 
-		hono.get('/users/:user/outbox', async (ctx) => await this.outbox(ctx));
-		hono.get('/users/:user/followers', async (ctx) => await this.followers(ctx));
-		hono.get('/users/:user/following', async (ctx) => await this.following(ctx));
-		hono.get('/users/:user/collections/featured', async (ctx) => await this.featured(ctx));
+		hono.get('/users/:user/outbox', apCors, async (ctx) => await this.outbox(ctx));
+		hono.get('/users/:user/followers', apCors, async (ctx) => await this.followers(ctx));
+		hono.get('/users/:user/following', apCors, async (ctx) => await this.following(ctx));
+		hono.get('/users/:user/collections/featured', apCors, async (ctx) => await this.featured(ctx));
 
-		hono.get('/users/:user/publickey', async (ctx) => {
+		hono.get('/users/:user/publickey', apCors, async (ctx) => {
 			return await this.publicKey(ctx);
 		});
 
@@ -821,6 +827,7 @@ export class ActivityPubServerService {
 				await next();
 				return;
 			}
+			setActivityPubCorsHeaders(ctx);
 
 			const user = await this.usersRepository.findOneBy({
 				id: ctx.req.param('user'),
@@ -837,6 +844,7 @@ export class ActivityPubServerService {
 				await next();
 				return;
 			}
+			setActivityPubCorsHeaders(ctx);
 
 			const acctParam = ctx.req.param('acct').slice(1);
 			if (acctParam === '') {
@@ -856,19 +864,19 @@ export class ActivityPubServerService {
 			return await this.userInfo(ctx, user);
 		});
 
-		hono.get('/emojis/:emoji', async (ctx) => {
+		hono.get('/emojis/:emoji', apCors, async (ctx) => {
 			return await this.emoji(ctx);
 		});
 
-		hono.get('/likes/:like', async (ctx) => {
+		hono.get('/likes/:like', apCors, async (ctx) => {
 			return await this.like(ctx);
 		});
 
-		hono.get('/follows/:follower/:followee', async (ctx) => {
+		hono.get('/follows/:follower/:followee', apCors, async (ctx) => {
 			return await this.follow(ctx);
 		});
 
-		hono.get('/follows/:followRequestId', async (ctx) => {
+		hono.get('/follows/:followRequestId', apCors, async (ctx) => {
 			return await this.followRequest(ctx);
 		});
 

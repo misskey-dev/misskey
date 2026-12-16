@@ -76,6 +76,16 @@ export class ServerService implements OnApplicationShutdown {
 
 		const hono = new Hono<ApiEnv>();
 
+		// HonoはHEADをGETのhandlerで処理し、その応答の本文を読まずに捨てる。
+		// 本文がファイルなどのstreamだと閉じられずに残るため、明示的に破棄する。
+		// (access logが本文を読む場合に備え、access logより外側で行う)
+		hono.use(async (ctx, next) => {
+			await next();
+			if (ctx.req.method === 'HEAD') {
+				await ctx.res.body?.cancel().catch(() => {});
+			}
+		});
+
 		hono.use(async (ctx, next) => {
 			const incoming = (ctx.env as { incoming?: IncomingMessage }).incoming;
 			if (incoming != null) {

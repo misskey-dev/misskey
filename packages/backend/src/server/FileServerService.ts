@@ -8,7 +8,7 @@ import { promises as fsp } from 'node:fs';
 import { Inject, Injectable } from '@nestjs/common';
 import { Hono } from 'hono';
 import type { Context as HonoContext } from 'hono';
-import { createMiddleware } from 'hono/factory';
+import { defineMiddleware } from 'hono/handler';
 import type { Config } from '@/config.js';
 import type { DriveFilesRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
@@ -78,7 +78,7 @@ export class FileServerService {
 	public createServer(): Hono {
 		const hono = new Hono();
 
-		const fileRouteMiddleware = createMiddleware(async (ctx, next) => {
+		const fileRouteMiddleware = defineMiddleware(async (ctx, next) => {
 			ctx.header('Content-Security-Policy', 'default-src \'none\'; img-src \'self\'; media-src \'self\'; style-src \'unsafe-inline\'');
 			if (process.env.NODE_ENV === 'development') {
 				ctx.header('Access-Control-Allow-Origin', '*');

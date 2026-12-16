@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { createMiddleware } from 'hono/factory';
+import { defineMiddleware } from 'hono/handler';
 
-export const handleRequestRedirectToOmitSearch = createMiddleware(async (c, next) => {
+export const handleRequestRedirectToOmitSearch = defineMiddleware(async (c, next) => {
 	if (c.req.url.includes('?')) {
 		return c.redirect(c.req.path, 301);
 	}

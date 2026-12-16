@@ -370,6 +370,9 @@ importers:
       '@aws-sdk/lib-storage':
         specifier: 3.1186.0
         version: 3.1186.0(@aws-sdk/client-s3@3.1186.0)
+      '@fastify/busboy':
+        specifier: 3.2.7
+        version: 3.2.7
       '@fastify/proxy-addr':
         specifier: 6.0.0
         version: 6.0.0
@@ -2011,6 +2014,9 @@ packages:
 
   '@fastify/ajv-compiler@4.0.7':
     resolution: {integrity: sha512-VP0yIfwlc1ohj733keYDqyHm1VWeP9VQxYomunhr90jkC4aNNibbkrRiaNgPgqj1ORxUenILR4qzA/ppYBNAtQ==}
+
+  '@fastify/busboy@3.2.7':
+    resolution: {integrity: sha512-IVR+ecpSAJX1VOn0VsDccT8dIqgekrpzxgDrZxdZoz+DCYh3OyYyaBS52zsz+qu6ruPeMrFo2fjZoMvp8SLYnQ==}
 
   '@fastify/deepmerge@3.2.4':
     resolution: {integrity: sha512-kc8GQq5gX9RRhw0rov3DMrN8wS8yRlxJRdDzsYwwdBV/wazuVgc/1K7CKL90tlvu3RlHan6Y0R0aE3nJtBz2eQ==}
@@ -9088,6 +9094,8 @@ snapshots:
       ajv-formats: 3.0.1
       fast-uri: 4.2.3
     optional: true
+
+  '@fastify/busboy@3.2.7': {}
 
   '@fastify/deepmerge@3.2.4':
     optional: true

@@ -4,8 +4,6 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import * as fs from 'node:fs';
-import * as stream from 'node:stream/promises';
 import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import { getIpHash } from '@/misc/get-ip-hash.js';
@@ -13,7 +11,6 @@ import type { MiLocalUser, MiUser } from '@/models/User.js';
 import type { MiAccessToken } from '@/models/AccessToken.js';
 import type Logger from '@/logger.js';
 import type { MiMeta, UserIpsRepository } from '@/models/_.js';
-import { createTemp } from '@/misc/create-temp.js';
 import { bindThis } from '@/decorators.js';
 import { RoleService } from '@/core/RoleService.js';
 import { TelemetryService } from '@/core/telemetry/TelemetryService.js';
@@ -196,19 +193,7 @@ export class ApiCallService implements OnApplicationShutdown {
 		if (multipartData == null) {
 			return ctx.body(null, 400);
 		}
-		const [path, cleanup] = await createTemp();
-
-		try {
-			await stream.pipeline(multipartData.file, fs.createWriteStream(path));
-		} catch (err) {
-			cleanup();
-			throw err;
-		}
-
-		if (multipartData.truncated) {
-			cleanup();
-			return ctx.body(null, 413);
-		}
+		const { path, cleanup } = multipartData;
 
 		const fields = {} as Record<string, unknown>;
 		for (const [k, v] of Object.entries(multipartData.fields)) {

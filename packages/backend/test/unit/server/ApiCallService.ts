@@ -4,7 +4,8 @@
  */
 
 import * as fs from 'node:fs';
-import { Readable } from 'node:stream';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ApiCallService } from '@/server/api/ApiCallService.js';
@@ -176,10 +177,15 @@ describe('ApiCallService', () => {
 				content: await fs.promises.readFile(file.path, 'utf8'),
 			}));
 			const endpoint = createEndpoint(exec);
+			// parseMultipartBodyが書き出した一時ファイルの代わりに、テスト用のファイルを渡します。
+			const dir = await fs.promises.mkdtemp(join(tmpdir(), 'misskey-test-'));
+			const filePath = join(dir, 'upload');
+			await fs.promises.writeFile(filePath, 'uploaded body');
+			const cleanup = vi.fn();
 			const app = createApp(service, endpoint, {
 				filename: 'note.txt',
-				file: Readable.from([Buffer.from('uploaded body')]),
-				truncated: false,
+				path: filePath,
+				cleanup,
 				fields: { comment: 'hi' },
 			});
 
@@ -192,6 +198,8 @@ describe('ApiCallService', () => {
 			expect(res.status).toBe(200);
 			expect(await res.json()).toEqual({ name: 'note.txt', content: 'uploaded body' });
 			expect(exec.mock.calls[0][0]).toEqual({ comment: 'hi' });
+			expect(cleanup).toHaveBeenCalledOnce();
+			await fs.promises.rm(dir, { recursive: true, force: true });
 		});
 
 		test('returns 400 when multipart data is missing', async () => {

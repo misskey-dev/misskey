@@ -6,6 +6,7 @@
 import dns from 'node:dns/promises';
 import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import { Hono } from 'hono';
+import { cors } from 'hono/cors';
 import type { Context as HonoContext } from 'hono';
 import type * as htmlParser from 'node-html-parser';
 import httpLinkHeader from 'http-link-header';
@@ -623,6 +624,9 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 				return sendOAuthProviderError(ctx, normalizeOAuthProviderError(error));
 			}
 		});
+
+		// ブラウザ上のクライアントからもトークンを取得できるようにする (preflightもここで応答する)
+		app.use('/token', cors());
 
 		app.post('/token', async (ctx) => {
 			applyNoStore(ctx);

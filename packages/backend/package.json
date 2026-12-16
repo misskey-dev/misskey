@@ -52,6 +52,7 @@
 	"dependencies": {
 		"@aws-sdk/client-s3": "3.1186.0",
 		"@aws-sdk/lib-storage": "3.1186.0",
+		"@fastify/busboy": "3.2.7",
 		"@fastify/proxy-addr": "6.0.0",
 		"@hono/node-server": "2.1.13",
 		"@misskey-dev/emoji-assets": "17.0.3",
