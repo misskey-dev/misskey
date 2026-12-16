@@ -236,8 +236,9 @@ export class ServerService implements OnApplicationShutdown {
 		hono.route('/healthz', this.healthServerService.createServer());
 		hono.route('/', this.activityPubServerService.createServer());
 		hono.route('/', this.fileServerService.createServer());
-		hono.route('/', this.clientServerService.createServer());
 		hono.route('/oauth', this.oauth2ProviderService.createServer());
+		// ClientServerServiceは全GETをSPAとして返すcatch-allを持つため、最後に登録する
+		hono.route('/', this.clientServerService.createServer());
 
 		this.#honoNodeServer = createAdaptorServer({
 			fetch: hono.fetch,

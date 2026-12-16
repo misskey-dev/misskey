@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { STATUS_CODES } from 'node:http';
 import { Inject, Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { Hono } from 'hono';
@@ -20,6 +21,7 @@ import { SignupApiService } from './SignupApiService.js';
 import { SigninApiService } from './SigninApiService.js';
 import { SigninWithPasskeyApiService } from './SigninWithPasskeyApiService.js';
 import { parseMultipartBody } from './parse-multipart-body.js';
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { ApiContext, ApiEnv } from './ApiServerTypes.js';
 import type { IEndpoint } from './endpoints.js';
 
@@ -93,7 +95,11 @@ export class ApiServerService {
 			return this.finalize(ctx, await handler());
 		} catch (err) {
 			if (err instanceof HttpStatusError) {
-				return ctx.body(err.message, err.statusCode as never);
+				return ctx.json({
+					statusCode: err.statusCode,
+					error: STATUS_CODES[err.statusCode] ?? 'Error',
+					message: err.message,
+				}, err.statusCode as ContentfulStatusCode);
 			}
 
 			throw err;
