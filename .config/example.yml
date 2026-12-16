@@ -134,8 +134,8 @@ port: 3000
 # - Integer: Trust the nth hop from the front-facing proxy server as
 #   the client.
 # For more information on how to configure this setting, please refer
-# to the Fastify documentation:
-# https://fastify.dev/docs/latest/Reference/Server/#trustproxy
+# to the proxy-addr documentation:
+# https://github.com/fastify/proxy-addr
 #
 # Note that if this variable is set, it overrides the default range,
 # so if you have both an external reverse proxy and a proxy on the
@@ -311,7 +311,7 @@ id: 'aidx'
 #  # As of 2026-10-01 / @sentry/node 11.0.0, useful names for Misskey include:
 #  #   Postgres  ... DB queries (when pg is externalized)
 #  #   Redis     ... ioredis commands
-#  #   Fastify   ... inbound HTTP routes
+#  #   Hono      ... inbound HTTP routes
 #  #   Http      ... inbound/outbound HTTP; disabling this can also affect request isolation
 #  #   NodeFetch ... fetch/undici requests
 #  disabledIntegrations: ['Postgres']

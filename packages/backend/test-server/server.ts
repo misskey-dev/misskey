@@ -1,13 +1,15 @@
 import { portToPid } from 'pid-port';
 import fkill from 'fkill';
-import Fastify from 'fastify';
+import { once } from 'node:events';
+import { Hono } from 'hono';
+import { serve } from '@hono/node-server';
 import { NestFactory } from '@nestjs/core';
 import { MainModule } from '@/MainModule.js';
 import { ServerService } from '@/server/ServerService.js';
 import { loadConfig } from '@/config.js';
 import { NestLogger } from '@/NestLogger.js';
 import { INestApplicationContext } from '@nestjs/common';
-import type { FastifyInstance } from 'fastify';
+import type { ServerType } from '@hono/node-server';
 
 const config = loadConfig();
 const originEnv = JSON.stringify(process.env);
@@ -16,7 +18,7 @@ process.env.NODE_ENV = 'test';
 
 let app: INestApplicationContext;
 let serverService: ServerService;
-let controller: FastifyInstance | undefined;
+let controller: ServerType | undefined;
 
 /**
  * テスト用のサーバインスタンスを起動する
@@ -45,8 +47,13 @@ export async function setup() {
  */
 export async function teardown() {
 	// 停止処理中に/env-resetを受け付けてアプリが再生成されないよう、先に閉じる
-	await controller?.close();
+	const closingController = controller;
 	controller = undefined;
+	if (closingController != null) {
+		await new Promise<void>((resolve, reject) => {
+			closingController.close((err) => err ? reject(err) : resolve());
+		});
+	}
 
 	await serverService.dispose();
 	await app.close();
@@ -73,23 +80,22 @@ async function killTestServer() {
  * @param port
  */
 async function startControllerEndpoints(port = config.port + 1000) {
-	const fastify = Fastify();
-	controller = fastify;
+	const hono = new Hono();
 
-	fastify.post<{ Body: { key?: string, value?: string } }>('/env', async (req, res) => {
-		console.log(req.body);
-		const key = req.body['key'];
+	hono.post('/env', async (ctx) => {
+		const body = await ctx.req.json<{ key?: string, value?: string }>();
+		console.log(body);
+		const key = body['key'];
 		if (!key) {
-			res.code(400).send({ success: false });
-			return;
+			return ctx.json({ success: false }, 400);
 		}
 
-		process.env[key] = req.body['value'];
+		process.env[key] = body['value'];
 
-		res.code(200).send({ success: true });
+		return ctx.json({ success: true }, 200);
 	});
 
-	fastify.post<{ Body: { key?: string, value?: string } }>('/env-reset', async (req, res) => {
+	hono.post('/env-reset', async (ctx) => {
 		process.env = JSON.parse(originEnv);
 
 		await serverService.dispose();
@@ -105,8 +111,14 @@ async function startControllerEndpoints(port = config.port + 1000) {
 		serverService = app.get(ServerService);
 		await serverService.launch();
 
-		res.code(200).send({ success: true });
+		return ctx.json({ success: true }, 200);
 	});
 
-	await fastify.listen({ port: port, host: 'localhost' });
+	const server = serve({
+		fetch: hono.fetch,
+		port,
+		hostname: 'localhost',
+	});
+	controller = server;
+	await once(server, 'listening');
 }

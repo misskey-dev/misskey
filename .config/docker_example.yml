@@ -181,7 +181,7 @@ id: 'aidx'
 #  # As of 2026-10-01 / @sentry/node 11.0.0, useful names for Misskey include:
 #  #   Postgres  ... DB queries (when pg is externalized)
 #  #   Redis     ... ioredis commands
-#  #   Fastify   ... inbound HTTP routes
+#  #   Hono      ... inbound HTTP routes
 #  #   Http      ... inbound/outbound HTTP; disabling this can also affect request isolation
 #  #   NodeFetch ... fetch/undici requests
 #  disabledIntegrations: ['Postgres']

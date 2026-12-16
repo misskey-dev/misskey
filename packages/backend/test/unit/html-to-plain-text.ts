@@ -5,7 +5,6 @@
 
 import { describe, expect, it } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
-import Fastify from 'fastify';
 import { parse } from 'node-html-parser';
 import { htmlToPlainText } from '@/misc/html-to-plain-text.js';
 import { ClientServerService } from '@/server/web/ClientServerService.js';
@@ -73,18 +72,14 @@ describe('HTML descriptions as plain text', () => {
 			htmlTemplateService,
 			clientLoggerService,
 		);
-		const server = Fastify();
-		try {
-			server.register(service.createServer);
-			const response = await server.inject({ method: 'GET', url: '/' });
-			expect(response.statusCode, JSON.stringify(clientLoggerService.logger.error.mock.calls)).toBe(200);
-			const document = parse(response.body);
-			expect(document.querySelector('meta[name="description"]')?.getAttribute('content')).toBe(expected);
-			expect(document.querySelector('meta[property="og:description"]')?.getAttribute('content')).toBe(expected ?? defaultDescription);
-			expect(response.body).not.toContain('&lt;span');
-			expect(response.body).not.toContain('&lt;br');
-		} finally {
-			await server.close();
-		}
+		const app = service.createServer();
+		const response = await app.request('/');
+		const body = await response.text();
+		expect(response.status, JSON.stringify(clientLoggerService.logger.error.mock.calls)).toBe(200);
+		const document = parse(body);
+		expect(document.querySelector('meta[name="description"]')?.getAttribute('content')).toBe(expected);
+		expect(document.querySelector('meta[property="og:description"]')?.getAttribute('content')).toBe(expected ?? defaultDescription);
+		expect(body).not.toContain('&lt;span');
+		expect(body).not.toContain('&lt;br');
 	});
 });

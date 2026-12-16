@@ -3,25 +3,28 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { raw } from 'hono/utils/html';
 import { comment } from '@/server/web/views/_.js';
-import type { CommonPropsMinimum } from '@/server/web/views/_.js';
 
 export function ErrorPage(props: {
 	title?: string;
 	code: string;
 	id: string;
 }) {
+	const doctypeTag = raw('<!DOCTYPE html>');
+	const commentTag = raw(comment);
+
 	return (
 		<>
-			{'<!DOCTYPE html>'}
-			{comment}
+			{doctypeTag}
+			{commentTag}
 			<html>
 				<head>
 					<meta charset="UTF-8" />
 					<meta name="application-name" content="Misskey" />
 					<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 					<meta name="referrer" content="origin" />
-					<title safe>{props.title ?? 'An error has occurred... | Misskey'}</title>
+					<title>{props.title ?? 'An error has occurred... | Misskey'}</title>
 					<link rel="stylesheet" href="/static-assets/misc/error.css" />
 					<script src="/static-assets/misc/error.js"></script>
 				</head>
@@ -51,7 +54,7 @@ export function ErrorPage(props: {
 					</p>
 
 					<div id="errors">
-						<code safe>
+						<code>
 							ERROR CODE: {props.code}<br />
 							ERROR ID: {props.id}
 						</code>

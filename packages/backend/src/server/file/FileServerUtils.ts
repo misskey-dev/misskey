@@ -4,10 +4,11 @@
  */
 
 import * as fs from 'node:fs';
+import { Readable } from 'node:stream';
 import { FILE_TYPE_BROWSERSAFE } from '@/const.js';
 import { contentDisposition } from '@/misc/content-disposition.js';
 import type { IImageStreamable } from '@/core/ImageProcessingService.js';
-import type { FastifyReply } from 'fastify';
+import type { Context as HonoContext } from 'hono';
 
 export type RangeStream = {
 	stream: fs.ReadStream;
@@ -16,23 +17,55 @@ export type RangeStream = {
 	chunksize: number;
 };
 
+/** Node FS Streamから、Web標準のReadableStreamに変換するユーティリティ */
+export function nodeStreamToWebStream(stream: Readable): ReadableStream<Uint8Array> {
+	return Readable.toWeb(stream) as ReadableStream<Uint8Array>;
+}
+
+/** Bufferから、Web標準のReadableStreamに変換するユーティリティ */
+export function bufferToWebStream(data: Buffer): ReadableStream<Uint8Array> {
+	return new ReadableStream<Uint8Array>({
+		start(controller) {
+			controller.enqueue(new Uint8Array(data));
+			controller.close();
+		},
+	});
+}
+
 /**
  * Range リクエストに対応したストリームを作成する
+ *
+ * 解釈できないRangeや満たせないRangeの場合はnullを返す。
+ * (RFC 9110では不正なRangeヘッダーは無視して全体を返してよいとされている)
  */
-export function createRangeStream(rangeHeader: string, size: number, path: string): RangeStream {
-	const parts = rangeHeader.replace(/bytes=/, '').split('-');
-	const start = parseInt(parts[0], 10);
-	let end = parts[1] ? parseInt(parts[1], 10) : size - 1;
-	if (end > size) {
+export function createRangeStream(rangeHeader: string, size: number, path: string): RangeStream | null {
+	// 複数レンジ (bytes=0-1,4-5) には対応せず、単一レンジのみ受け付ける
+	const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+	if (match == null || size <= 0) return null;
+
+	const [, rawStart, rawEnd] = match;
+
+	let start: number;
+	let end: number;
+	if (rawStart === '') {
+		// 末尾からのバイト数指定 (bytes=-500)
+		const suffixLength = Number(rawEnd);
+		if (rawEnd === '' || suffixLength <= 0) return null;
+		start = Math.max(size - suffixLength, 0);
 		end = size - 1;
+	} else {
+		start = Number(rawStart);
+		// ファイル末尾を超える終端は、実際の末尾へ丸める
+		end = rawEnd === '' ? size - 1 : Math.min(Number(rawEnd), size - 1);
 	}
-	const chunksize = end - start + 1;
+
+	if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end || start >= size) return null;
 
 	return {
 		stream: fs.createReadStream(path, { start, end }),
 		start,
 		end,
-		chunksize,
+		chunksize: end - start + 1,
 	};
 }
 
@@ -62,20 +95,22 @@ export function getSafeContentType(mime: string): string {
  * Accept-Ranges / Content-Length ヘッダーもここで設定する
  */
 export function handleRangeRequest(
-	reply: FastifyReply,
-	rangeHeader: string | undefined,
+	ctx: HonoContext,
 	size: number,
 	path: string,
-): fs.ReadStream {
-	reply.header('Accept-Ranges', 'bytes');
-	if (rangeHeader && size > 0) {
-		const { stream, start, end, chunksize } = createRangeStream(rangeHeader, size, path);
-		reply.header('Content-Range', `bytes ${start}-${end}/${size}`);
-		reply.header('Content-Length', chunksize);
-		reply.code(206);
-		return stream;
+) {
+	ctx.header('Accept-Ranges', 'bytes');
+	const rangeHeader = ctx.req.header('Range');
+	if (rangeHeader != null && size > 0) {
+		const range = createRangeStream(rangeHeader, size, path);
+		if (range != null) {
+			ctx.header('Content-Range', `bytes ${range.start}-${range.end}/${size}`);
+			ctx.header('Content-Length', range.chunksize.toString());
+			ctx.status(206);
+			return range.stream;
+		}
 	}
-	reply.header('Content-Length', size);
+	ctx.header('Content-Length', size.toString());
 	return fs.createReadStream(path);
 }
 
@@ -89,12 +124,12 @@ export type FileResponseOptions = {
  * ファイルレスポンス用の共通ヘッダーを設定する
  */
 export function setFileResponseHeaders(
-	reply: FastifyReply,
+	ctx: HonoContext,
 	options: FileResponseOptions,
 ): void {
-	reply.header('Content-Type', getSafeContentType(options.mime));
-	reply.header('Cache-Control', options.cacheControl ?? 'max-age=31536000, immutable');
-	reply.header('Content-Disposition', contentDisposition('inline', options.filename));
+	ctx.header('Content-Type', getSafeContentType(options.mime));
+	ctx.header('Cache-Control', options.cacheControl ?? 'max-age=31536000, immutable');
+	ctx.header('Content-Disposition', contentDisposition('inline', options.filename));
 }
 
 /**

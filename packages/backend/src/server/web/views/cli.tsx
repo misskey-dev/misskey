@@ -2,13 +2,16 @@
  * SPDX-FileCopyrightText: syuilo and misskey-project
  * SPDX-License-Identifier: AGPL-3.0-only
  */
+import { raw } from 'hono/utils/html';
 
 export function CliPage(props: {
 	version: string;
 }) {
+	const doctypeTag = raw('<!DOCTYPE html>');
+
 	return (
 		<>
-			{'<!DOCTYPE html>'}
+			{doctypeTag}
 			<html>
 				<head>
 					<meta charset="UTF-8" />
@@ -20,7 +23,7 @@ export function CliPage(props: {
 
 				<body>
 					<header>
-						<h1 safe>Misskey CLI {props.version}</h1>
+						<h1>Misskey CLI {props.version}</h1>
 					</header>
 					<main>
 						<div id="form">

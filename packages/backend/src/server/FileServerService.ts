@@ -3,9 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import * as fs from 'node:fs';
 import { resolve } from 'node:path';
+import { promises as fsp } from 'node:fs';
 import { Inject, Injectable } from '@nestjs/common';
+import { Hono } from 'hono';
+import type { Context as HonoContext } from 'hono';
+import { createMiddleware } from 'hono/factory';
 import type { Config } from '@/config.js';
 import type { DriveFilesRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
@@ -18,11 +21,11 @@ import { ImageProcessingService } from '@/core/ImageProcessingService.js';
 import { VideoProcessingService } from '@/core/VideoProcessingService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { bindThis } from '@/decorators.js';
-import { handleRequestRedirectToOmitSearch } from '@/misc/fastify-hook-handlers.js';
+import { handleRequestRedirectToOmitSearch } from '@/misc/hono-middleware-handlers.js';
+import { bufferToWebStream } from './file/FileServerUtils.js';
 import { FileServerDriveHandler } from './file/FileServerDriveHandler.js';
 import { FileServerFileResolver } from './file/FileServerFileResolver.js';
 import { FileServerProxyHandler } from './file/FileServerProxyHandler.js';
-import type { FastifyInstance, FastifyRequest, FastifyReply, FastifyPluginOptions } from 'fastify';
 
 @Injectable()
 export class FileServerService {
@@ -72,61 +75,64 @@ export class FileServerService {
 	}
 
 	@bindThis
-	public createServer(fastify: FastifyInstance, options: FastifyPluginOptions, done: (err?: Error) => void) {
-		fastify.addHook('onRequest', (request, reply, done) => {
-			reply.header('Content-Security-Policy', 'default-src \'none\'; img-src \'self\'; media-src \'self\'; style-src \'unsafe-inline\'');
+	public createServer(): Hono {
+		const hono = new Hono();
+
+		const fileRouteMiddleware = createMiddleware(async (ctx, next) => {
+			ctx.header('Content-Security-Policy', 'default-src \'none\'; img-src \'self\'; media-src \'self\'; style-src \'unsafe-inline\'');
 			if (process.env.NODE_ENV === 'development') {
-				reply.header('Access-Control-Allow-Origin', '*');
+				ctx.header('Access-Control-Allow-Origin', '*');
 			}
-			done();
+			await next();
 		});
 
-		fastify.register((fastify, options, done) => {
-			fastify.addHook('onRequest', handleRequestRedirectToOmitSearch);
-			fastify.get('/files/app-default.jpg', (request, reply) => {
-				const file = fs.createReadStream(`${this.assets}/dummy.png`);
-				reply.header('Content-Type', 'image/jpeg');
-				reply.header('Cache-Control', 'max-age=31536000, immutable');
-				return reply.send(file);
-			});
+		hono.use('/files/*', fileRouteMiddleware, handleRequestRedirectToOmitSearch);
+		hono.use('/proxy/*', fileRouteMiddleware);
 
-			fastify.get<{ Params: { key: string; } }>('/files/:key', async (request, reply) => {
-				return await this.driveHandler.handle(request, reply)
-					.catch(err => this.errorHandler(request, reply, err));
+		// serveStaticのonFoundは応答の生成後に呼ばれ、そこで指定したheaderは反映されないため、
+		// 固定のassetは自前で読み出してheaderごと組み立てる。
+		hono.get('/files/app-default.jpg', async (ctx) => {
+			const fileBuffer = await fsp.readFile(resolve(this.assets, 'dummy.png'));
+			return ctx.body(bufferToWebStream(fileBuffer), 200, {
+				'Content-Type': 'image/jpeg',
+				'Content-Length': fileBuffer.length.toString(),
+				'Cache-Control': 'max-age=31536000, immutable',
 			});
-			fastify.get<{ Params: { key: string; } }>('/files/:key/*', async (request, reply) => {
-				return await reply.redirect(`${this.config.url}/files/${request.params.key}`, 301);
-			});
-			done();
 		});
 
-		fastify.get<{
-			Params: { url: string; };
-			Querystring: { url?: string; };
-		}>('/proxy/:url*', async (request, reply) => {
-			return await this.proxyHandler.handle(request, reply)
-				.catch(err => this.errorHandler(request, reply, err));
+		hono.get('/files/:key', this.driveHandler.handle);
+		hono.get('/files/:key/*', (ctx) => {
+			return ctx.redirect(`${this.config.url}/files/${ctx.req.param('key')}`, 301);
 		});
 
-		done();
+		// Honoの`:url*`は`url*`という名前のパラメータになり複数セグメントも受けられないため、wildcardで受ける。
+		hono.get('/proxy/*', this.proxyHandler.handle);
+
+		hono.onError(this.errorHandler);
+
+		return hono;
 	}
 
 	@bindThis
-	private async errorHandler(request: FastifyRequest<{ Params?: { [x: string]: any }; Querystring?: { [x: string]: any }; }>, reply: FastifyReply, err?: any) {
+	private async errorHandler(err: any, ctx: HonoContext): Promise<Response> {
 		this.logger.error(`${err}`);
 
-		reply.header('Cache-Control', 'max-age=300');
+		ctx.header('Cache-Control', 'max-age=300');
 
-		if (request.query && 'fallback' in request.query) {
-			return reply.sendFile('/dummy.png', this.assets);
+		if (ctx.req.query('static') != null) {
+			const fileBuffer = await fsp.readFile(resolve(this.assets, 'not-found.png'));
+			return ctx.body(bufferToWebStream(fileBuffer), 200, {
+				'Content-Type': 'image/png',
+				'Content-Length': fileBuffer.length.toString(),
+			});
 		}
 
 		if (err instanceof StatusError && (err.statusCode === 302 || err.isClientError)) {
-			reply.code(err.statusCode);
-			return;
+			ctx.status(err.statusCode);
+			return ctx.text(err.message);
 		}
 
-		reply.code(500);
-		return;
+		ctx.status(500);
+		return ctx.text('Internal Server Error');
 	}
 }
