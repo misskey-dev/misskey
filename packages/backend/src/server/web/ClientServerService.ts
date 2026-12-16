@@ -11,7 +11,6 @@ import sharp from 'sharp';
 import { In, IsNull } from 'typeorm';
 import { Hono } from 'hono';
 import { defineMiddleware } from 'hono/handler';
-import { proxy } from 'hono/proxy';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
 import * as Acct from '@/misc/acct.js';
@@ -247,10 +246,12 @@ export class ClientServerService {
 			this.clientLoggerService.logger.info('[ClientServerService] Proxying to Vite dev server.');
 
 			const urlOriginWithoutPort = configUrl.origin.replace(/:\d+$/, '');
+			const loadProxy = async () => (await import('hono/proxy')).proxy;
 
 			const port = (process.env.VITE_PORT ?? '5173');
-			hono.get('/vite/*', (ctx) => {
+			hono.get('/vite/*', async (ctx) => {
 				const url = new URL(ctx.req.url);
+				const proxy = await loadProxy();
 				return proxy(new URL(url.pathname + url.search, `${urlOriginWithoutPort}:${port}`), {
 					headers: {
 						...ctx.req.header(),
@@ -259,8 +260,9 @@ export class ClientServerService {
 			});
 
 			const embedPort = (process.env.EMBED_VITE_PORT ?? '5174');
-			hono.get('/embed_vite/*', (ctx) => {
+			hono.get('/embed_vite/*', async (ctx) => {
 				const url = new URL(ctx.req.url);
+				const proxy = await loadProxy();
 				return proxy(new URL(url.pathname + url.search, `${urlOriginWithoutPort}:${embedPort}`), {
 					headers: {
 						...ctx.req.header(),
