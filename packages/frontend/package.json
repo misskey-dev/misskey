@@ -138,7 +138,7 @@
 		"vite-plugin-turbosnap": "1.0.3",
 		"vitest": "5.1.2",
 		"vitest-fetch-mock": "0.4.5",
-		"vize": "0.857.0",
+		"vize": "0.912.0",
 		"vue-component-type-helpers": "3.4.1",
 		"vue-eslint-parser": "10.5.1"
 	},
