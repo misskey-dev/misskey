@@ -5,7 +5,7 @@
 
 import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import { Brackets, In, IsNull } from 'typeorm';
+import { Brackets, DataSource, In, IsNull } from 'typeorm';
 import type { MiLocalUser, MiPartialLocalUser, MiPartialRemoteUser, MiRemoteUser, MiUser } from '@/models/User.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
 import { QueueService } from '@/core/QueueService.js';
@@ -19,7 +19,7 @@ import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
 import { UserWebhookService } from '@/core/UserWebhookService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { DI } from '@/di-symbols.js';
-import type { FollowingsRepository, FollowRequestsRepository, InstancesRepository, MiFollowRequest, MiMeta, UserProfilesRepository, UsersRepository } from '@/models/_.js';
+import { MiFollowRequest, type FollowingsRepository, type FollowRequestsRepository, type InstancesRepository, type MiMeta, type UserProfilesRepository, type UsersRepository } from '@/models/_.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
 import { bindThis } from '@/decorators.js';
@@ -52,6 +52,9 @@ export class UserFollowingService implements OnModuleInit {
 
 	constructor(
 		private moduleRef: ModuleRef,
+
+		@Inject(DI.db)
+		private db: DataSource,
 
 		@Inject(DI.config)
 		private config: Config,
@@ -519,31 +522,37 @@ export class UserFollowingService implements OnModuleInit {
 		if (blocking) throw new Error('blocking');
 		if (blocked) throw new Error('blocked');
 
-		const existingRequest = await this.followRequestsRepository.findOneBy({
-			followeeId: followee.id,
-			followerId: follower.id,
-		});
+		// 保留中のリクエストの探索と、新規リクエストの作成を同じトランザクションで行う。
+		// insertOne は INSERT を確定させてから別の接続で行を読み直すため、読み直しだけが失敗すると
+		// 行が残ったまま呼び出し元にはエラーが返る。その状態で同じ Follow が再送されると、残った行が
+		// 保留中のリクエストとして扱われ、初回の通知が作られないまま抑止されてしまう。
+		// トランザクション内で失敗させれば INSERT ごと巻き戻り、再送時に通知を作り直せる。
+		const { isNewRequest, followRequest } = await this.db.transaction(async (transaction) => {
+			const existingRequest = await transaction.findOneBy(MiFollowRequest, {
+				followeeId: followee.id,
+				followerId: follower.id,
+			});
 
-		let followRequest: MiFollowRequest;
+			if (existingRequest != null) {
+				// 既に同じ相手からのフォローリクエストが保留されている場合、リクエストを作り直さずに使い回す。
+				// 作り直すとリクエストの再送のたびに通知が増えてしまい、フォローリクエストの繰り返し送信で通知をスパムできてしまうため。
+				// https://github.com/misskey-dev/misskey/issues/16582
+				const updates: Partial<Pick<MiFollowRequest, 'requestId' | 'withReplies'>> = {};
 
-		if (existingRequest != null) {
-			// 既に同じ相手からのフォローリクエストが保留されている場合、リクエストを作り直さずに使い回す。
-			// 作り直すとリクエストの再送のたびに通知が増えてしまい、フォローリクエストの繰り返し送信で通知をスパムできてしまうため。
-			// https://github.com/misskey-dev/misskey/issues/16582
-			const updates: Partial<Pick<MiFollowRequest, 'requestId' | 'withReplies'>> = {};
+				// 以後の Accept / Reject が最新の Follow を参照するように更新しておく
+				if (requestId != null && requestId !== existingRequest.requestId) updates.requestId = requestId;
+				if (withReplies != null && withReplies !== existingRequest.withReplies) updates.withReplies = withReplies;
 
-			// 以後の Accept / Reject が最新の Follow を参照するように更新しておく
-			if (requestId != null && requestId !== existingRequest.requestId) updates.requestId = requestId;
-			if (withReplies != null && withReplies !== existingRequest.withReplies) updates.withReplies = withReplies;
+				if (Object.keys(updates).length > 0) {
+					await transaction.update(MiFollowRequest, { id: existingRequest.id }, updates);
+				}
 
-			if (Object.keys(updates).length > 0) {
-				await this.followRequestsRepository.update({ id: existingRequest.id }, updates);
+				return { isNewRequest: false, followRequest: existingRequest };
 			}
 
-			followRequest = existingRequest;
-		} else {
-			followRequest = await this.followRequestsRepository.insertOne({
-				id: this.idService.gen(),
+			const id = this.idService.gen();
+			await transaction.insert(MiFollowRequest, {
+				id,
 				followerId: follower.id,
 				followeeId: followee.id,
 				requestId,
@@ -557,11 +566,13 @@ export class UserFollowingService implements OnModuleInit {
 				followeeInbox: this.userEntityService.isRemoteUser(followee) ? followee.inbox : undefined,
 				followeeSharedInbox: this.userEntityService.isRemoteUser(followee) ? followee.sharedInbox : undefined,
 			});
-		}
+
+			return { isNewRequest: true, followRequest: await transaction.findOneOrFail(MiFollowRequest, { where: { id } }) };
+		});
 
 		// Publish receiveRequest event
 		// 既に保留中のリクエストがある場合は新規のリクエストではないので、通知もプッシュもしない
-		if (existingRequest == null && this.userEntityService.isLocalUser(followee)) {
+		if (isNewRequest && this.userEntityService.isLocalUser(followee)) {
 			this.userEntityService.pack(follower.id, followee).then(packed => this.globalEventService.publishMainStream(followee.id, 'receiveFollowRequest', packed));
 
 			this.userEntityService.pack(followee.id, followee, {
