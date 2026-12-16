@@ -63,20 +63,15 @@ git log --since='30 days ago' --pretty=format: --name-only -- 'locales/*.yml' \
 pnpm --filter backend check-migrations
 # → 0 errors (= "All migrations are clean.") なら満点
 
-# 4. [Tool Coverage] endpoint-list.ts 登録漏れ (新規 endpoint がリストにない場合)
-#    endpoints/ は再帰構造 (notes/create.ts, admin/announcements/create.ts 等) で 400+ ファイルあるため、
-#    endpoint-list.ts も `export * as '<category>/<name>' from './endpoints/<category>/<name>.js';` 形式で
-#    1 ファイル 1 行登録される。両者の行数を「再帰 .ts 数」と「export * as 行数」で比較する。
-#    e2e / 単体テストは endpoint ではないので *.test.ts を除外する。
+# 4. [Tool Coverage] endpoint-list.json 登録漏れ。テストファイルを除外して名前を比較する。
 endpoint_files=$(find packages/backend/src/server/api/endpoints -type f -name '*.ts' ! -name '*.test.ts' | wc -l)
-list_entries=$(grep -cE "^export \* as " packages/backend/src/server/api/endpoint-list.ts)
-echo "endpoints (recursive): $endpoint_files / endpoint-list.ts entries: $list_entries"
+list_entries=$(node -p "require('./packages/backend/src/server/api/endpoint-list.json').length")
+echo "endpoints (recursive): $endpoint_files / endpoint-list.json entries: $list_entries"
 # 差分が 0 なら満点。差分が出たら、登録漏れの具体特定:
 comm -23 \
   <(find packages/backend/src/server/api/endpoints -type f -name '*.ts' ! -name '*.test.ts' \
     | sed -E 's|.*/endpoints/||;s|\.ts$||' | sort -u) \
-  <(grep -oE "^export \* as '[^']+'" packages/backend/src/server/api/endpoint-list.ts \
-    | sed -E "s/^export \* as '([^']+)'/\1/" | sort -u)
+  <(node -p "require('./packages/backend/src/server/api/endpoint-list.json').join('\n')" | sort -u)
 # 出力された行が登録漏れの endpoint。0 行なら満点。
 
 # 5. [Quality Gates] console.log の混入

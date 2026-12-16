@@ -1,10 +1,10 @@
 # 新規 REST API endpoint を追加する
 
-`packages/backend/src/server/api/endpoints/<category>/<name>.ts` に新規エンドポイントを追加するための手順。**配線フェーズの `endpoint-list.ts` 登録を忘れると 404** になるので、まずそこを念頭に置く。
+`packages/backend/src/server/api/endpoints/<category>/<name>.ts` に新規エンドポイントを追加するための手順。**配線フェーズの `endpoint-list.json` 登録を忘れると 404** になるので、まずそこを念頭に置く。
 
 ## 最重要事実 (見落とすと CI / 本番が壊れる)
 
-1. **エンドポイントは glob 自動収集されない**。[endpoint-list.ts](../../../../../packages/backend/src/server/api/endpoint-list.ts) への 1 行追加が必須 → [knowledge/endpoint-list.md](../knowledge/endpoint-list.md)
+1. **エンドポイントは glob 自動収集されない**。[endpoint-list.json](../../../../../packages/backend/src/server/api/endpoint-list.json) への 1 行追加が必須 → [knowledge/endpoint-list.md](../knowledge/endpoint-list.md)
 2. **`meta` / `paramDef` / `res` を変えたら misskey-js 再生成が必須**。`pnpm build-misskey-js-with-types` を忘れると CI の `check-misskey-js-autogen` で必ず落ちる
 3. **`meta.errors` の各 `id` は UUID v4 で、リポジトリ内で一意**。`crypto.randomUUID()` で生成し、`grep -r "id: '<UUID>'" packages/backend/src/server/api/endpoints/` で衝突確認
 
@@ -13,7 +13,7 @@
 ```
 1. 設計    : エンドポイントの種類を決める (read/write × 認証要否 × 権限)
 2. 実装    : meta / paramDef / クラス本体を書く (SPDX ヘッダー付き)
-3. 配線    : endpoint-list.ts に登録 (★ 忘れると 404)
+3. 配線    : endpoint-list.json に登録 (★ 忘れると 404)
 4. 検証    : e2e テスト + lint + misskey-js 再生成
 ```
 
@@ -186,13 +186,9 @@ throw new ApiError(meta.errors.invalidParam, { reason: 'too short' });
 
 ---
 
-## 3. 配線フェーズ — endpoint-list.ts に登録 ★必須
+## 3. 配線フェーズ — endpoint-list.json に登録 ★必須
 
-[endpoint-list.ts](../../../../../packages/backend/src/server/api/endpoint-list.ts) の **同カテゴリ内** に 1 行追加する:
-
-```ts
-export * as '<category>/<name>' from './endpoints/<category>/<name>.js';
-```
+[endpoint-list.json](../../../../../packages/backend/src/server/api/endpoint-list.json) の **同カテゴリ内** に `"<category>/<name>"` を追加する。生成される TypeScript は Git 管理外。
 
 詳細・落とし穴は [knowledge/endpoint-list.md](../knowledge/endpoint-list.md) を参照。**ここへの登録漏れ = 404**。
 
@@ -257,7 +253,7 @@ PR に `packages/misskey-js/src/autogen/` 配下の差分が含まれていな�
 
 詳細な症状 → 原因 → 修正 のフォーマット → **[knowledge/api-meta-paramdef.md](../knowledge/api-meta-paramdef.md) §落とし穴**
 
-- **404 になる** → `endpoint-list.ts` 登録漏れ
+- **404 になる** → `endpoint-list.json` 登録漏れ
 - **CI `check-misskey-js-autogen` で落ちる** → `pnpm build-misskey-js-with-types` 忘れ
 - **CI `spdx` で落ちる** → SPDX ヘッダー欠落
 - **クライアントが 500 と error 型不在を受け取る** → `meta.errors` 列挙なしに `throw new ApiError(...)` した
@@ -274,7 +270,7 @@ PR に `packages/misskey-js/src/autogen/` 配下の差分が含まれていな�
 
 - [endpoints.ts (meta/paramDef 型定義)](../../../../../packages/backend/src/server/api/endpoints.ts)
 - [endpoint-base.ts (Endpoint 基底クラス)](../../../../../packages/backend/src/server/api/endpoint-base.ts)
-- [endpoint-list.ts (★ ここに登録)](../../../../../packages/backend/src/server/api/endpoint-list.ts)
+- [endpoint-list.json (★ ここに登録)](../../../../../packages/backend/src/server/api/endpoint-list.json)
 - [error.ts (ApiError)](../../../../../packages/backend/src/server/api/error.ts)
 - [endpoints/ping.ts (最小例)](../../../../../packages/backend/src/server/api/endpoints/ping.ts)
 - [endpoints/notes/create.ts (DI + errors の典型)](../../../../../packages/backend/src/server/api/endpoints/notes/create.ts)

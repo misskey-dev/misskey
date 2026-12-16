@@ -27,7 +27,7 @@ BASE=$(git merge-base origin/develop HEAD)
 
 加えて以下も同じ baseline で差分対象に含める:
 
-- `packages/backend/src/server/api/endpoint-list.ts`
+- `packages/backend/src/server/api/endpoint-list.json`
 - `packages/backend/test/e2e/**` (とくに `endpoints.ts` と `<area>.ts`)
 - `packages/misskey-js/src/autogen/**`
 
@@ -80,18 +80,12 @@ grep -rn "id: '<生成された UUID>'" packages/backend/src/server/api/endpoint
 - 防御的アサーション・「起きるはずがない」内部不整合・テスト用 ENV ガード等の **想定外フェイルファスト** は `throw new Error('...')` で構わない。既存実装でも `admin/reset-password.ts` などが採用しているパターン (例: `cannot reset password of root`)。`meta.errors` に対応がない `throw new Error` を一律で指摘しない。
 - 同期 `throw` は許容。非同期処理での例外伝搬を確認する。
 
-### 5. ★ `endpoint-list.ts` への登録 (Critical)
+### 5. ★ `endpoint-list.json` への登録 (Critical)
 
-最も忘れやすい。**忘れると 404**。[endpoint-list.ts](../../packages/backend/src/server/api/endpoint-list.ts) に 1 行追加されているか:
-
-```ts
-export * as '<category>/<name>' from './endpoints/<category>/<name>.js';
-```
-
-新規エンドポイントを抽出し、各々が `endpoint-list.ts` に存在するか grep で確認する:
+**忘れると 404**。新規エンドポイントごとに、[endpoint-list.json](../../packages/backend/src/server/api/endpoint-list.json) に `endpoints/` からの相対パスが拡張子なしで登録されているか確認する。
 
 ```bash
-grep -F "'<category>/<name>'" packages/backend/src/server/api/endpoint-list.ts
+grep -F '"<category>/<name>"' packages/backend/src/server/api/endpoint-list.json
 ```
 
 **並び順の補足**: ファイル全体は厳密なアルファベット順では並んでおらず、同カテゴリ内 (`admin/queue/*` など) でも追加された経緯どおりの順になっている箇所が多い。**順序逸脱は指摘根拠にしない** (誤検知の元)。「行が存在するか」のみを Critical 観点として扱う。
@@ -136,9 +130,9 @@ git diff --name-only "$BASE"...HEAD -- packages/misskey-js/src/autogen/
 
 - [.claude/skills/working-on-backend/references/tasks/adding-api-endpoint.md](../skills/working-on-backend/references/tasks/adding-api-endpoint.md) — 実装側の手順
 - [.claude/skills/working-on-backend/references/knowledge/api-meta-paramdef.md](../skills/working-on-backend/references/knowledge/api-meta-paramdef.md) — meta / paramDef / res の完全早見表 + 落とし穴
-- [.claude/skills/working-on-backend/references/knowledge/endpoint-list.md](../skills/working-on-backend/references/knowledge/endpoint-list.md) — endpoint-list.ts 登録ガイド
+- [.claude/skills/working-on-backend/references/knowledge/endpoint-list.md](../skills/working-on-backend/references/knowledge/endpoint-list.md) — endpoint-list.json 登録ガイド
 - [endpoints.ts (meta/paramDef 型定義)](../../packages/backend/src/server/api/endpoints.ts)
-- [endpoint-list.ts (★ 登録先)](../../packages/backend/src/server/api/endpoint-list.ts)
+- [endpoint-list.json (★ 登録先)](../../packages/backend/src/server/api/endpoint-list.json)
 - [endpoint-base.ts (Endpoint 基底クラス)](../../packages/backend/src/server/api/endpoint-base.ts)
 - [error.ts (ApiError)](../../packages/backend/src/server/api/error.ts)
 - [test/e2e/endpoints.ts](../../packages/backend/test/e2e/endpoints.ts)

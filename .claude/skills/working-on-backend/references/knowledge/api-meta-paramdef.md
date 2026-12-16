@@ -285,7 +285,7 @@ PR レビューで頻発するミスを「**症状 → 原因 → 修正**」で
 ### 1. エンドポイントが 404 になる
 
 - **症状**: 開発サーバーで叩くと `{"error": {"code": "UNKNOWN_API_ENDPOINT", ...}}` (GET の catch-all 経由)、または素の 404 (POST など)
-- **原因**: [endpoint-list.ts](../../../../../packages/backend/src/server/api/endpoint-list.ts) への登録漏れ。エンドポイントは glob 自動収集されない
+- **原因**: [endpoint-list.json](../../../../../packages/backend/src/server/api/endpoint-list.json) への登録漏れ。エンドポイントは glob 自動収集されない
 - **修正**: → [knowledge/endpoint-list.md](endpoint-list.md)
 
 ### 2. CI `check-misskey-js-autogen` で落ちる

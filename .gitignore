@@ -46,6 +46,7 @@ built
 built-test
 js-built
 src-js
+/packages/backend/src/server/api/endpoint-registry.generated.ts
 /data
 /.cache-loader
 /db

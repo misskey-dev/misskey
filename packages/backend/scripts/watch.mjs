@@ -4,8 +4,12 @@
  */
 
 import { execa } from 'execa';
+import { generateEndpointRegistry, watchEndpointList } from './generate-endpoint-registry.mjs';
 
 (async () => {
+	generateEndpointRegistry();
+	watchEndpointList();
+
 	// なぜかchokidarが動かない影響で、watchされない
 	/*
 	execa('tsc-alias', ['-w', '-p', 'tsconfig.json'], {

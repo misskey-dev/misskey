@@ -5,10 +5,14 @@ import { backendDevServerPlugin } from './lib/backend-dev-server.ts';
 import { bullmqEsmPlugin } from './lib/bullmq-esm.ts';
 import { esmShimPlugin } from './lib/esm-shim.ts';
 import { thirdPartyNoticesPlugin } from './lib/third-party-notices.ts';
+import { generateEndpointRegistry, watchEndpointList } from './scripts/generate-endpoint-registry.mjs';
 
 export default defineConfig((args) => {
 	const isWatchMode = args.watch != null && args.watch !== 'false';
 	const isE2E = args.e2e != null && args.e2e !== 'false';
+
+	generateEndpointRegistry();
+	if (isWatchMode) watchEndpointList();
 
 	// 外部モジュールの判定に使う正規表現。`@/` で始まるものは内部モジュールとみなす
 	const allExternalModulesRegex = /^(?!@\/|\0)[^.\/](?!:[\/\\])/;

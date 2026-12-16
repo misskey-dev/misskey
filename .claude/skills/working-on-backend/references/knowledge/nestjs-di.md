@@ -84,7 +84,7 @@ export class MyService {
 主要 module は以下:
 
 - **CoreModule** (`src/core/CoreModule.ts`) — Service 群を集約
-- **EndpointsModule** (`src/server/api/EndpointsModule.ts`) — endpoint-list.ts を `Object.entries()` で反復して NestJS provider (`provide: 'ep:<path>'`) を自動生成
+- **EndpointsModule** (`src/server/api/EndpointsModule.ts`) — `endpoint-list.json` から生成された `endpointRegistry` を使って NestJS provider (`provide: 'ep:<path>'`) を自動生成
 - **GlobalModule** (`src/GlobalModule.ts`) — Repository / Config / Redis / DataSource など低レベル依存
 - **QueueModule** (`src/core/QueueModule.ts`) — BullMQ ジョブキュー
 
