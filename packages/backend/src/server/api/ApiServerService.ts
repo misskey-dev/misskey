@@ -9,6 +9,7 @@ import { ModuleRef } from '@nestjs/core';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
+import { basePath, baseRoutePath } from 'hono/route';
 import { HttpStatusError } from '@/misc/http-status-error.js';
 import type { Config } from '@/config.js';
 import type { InstancesRepository, AccessTokensRepository } from '@/models/_.js';
@@ -144,42 +145,6 @@ export class ApiServerService {
 			}
 		});
 
-		for (const endpoint of endpoints) {
-			// エンドポイントのインスタンスはsingletonのため、リクエストごとではなく登録時に一度だけ解決する
-			const ep = {
-				name: endpoint.name,
-				meta: endpoint.meta,
-				params: endpoint.params,
-				exec: this.moduleRef.get('ep:' + endpoint.name, { strict: false }).exec,
-			} satisfies IEndpoint & { exec: any };
-
-			const handler = async (ctx: ApiContext) => {
-				if (ctx.req.method === 'GET' && !endpoint.meta.allowGet) {
-					return ctx.body(null, 405);
-				}
-
-				if (endpoint.meta.requireFile) {
-					const multipartData = await parseMultipartBody(ctx, {
-						fileSize: this.config.maxFileSize,
-						fields: MULTIPART_MAX_FIELDS,
-						fieldSize: MULTIPART_MAX_FIELD_SIZE,
-					});
-					if (multipartData instanceof Response) return multipartData;
-					if (multipartData == null) return ctx.body(null, 400);
-
-					return await this.apiCallService.handleMultipartRequest(ep, ctx, multipartData);
-				} else {
-					const parsedBody = ctx.req.method === 'GET' ? undefined : await this.parseJsonBody(ctx);
-					if (parsedBody instanceof Response) return parsedBody;
-
-					return await this.apiCallService.handleRequest(ep, ctx, parsedBody);
-				}
-			};
-
-			// GETが許可されていないエンドポイントへのGETは、handler内で405を返す
-			hono.on(['GET', 'POST'], '/' + endpoint.name, handler);
-		}
-
 		hono.post('/signup', jsonBodyLimit, async (ctx) => {
 			const body = await this.parseJsonBody(ctx);
 			if (body instanceof Response) return body;
@@ -240,6 +205,47 @@ export class ApiServerService {
 		hono.on(['GET', 'POST'], '/clear-browser-cache', (ctx) => {
 			ctx.header('Clear-Site-Data', '"cache", "prefetchCache", "prerenderCache", "executionContexts"');
 			return ctx.body(null, 204);
+		});
+
+		// エンドポイントごとにGET・POSTのルートを保持しないよう、名前で振り分ける。
+		// 固定のルートより先に登録すると横取りしてしまうため、404の直前に置く。
+		// エンドポイントのインスタンスはsingletonのため、登録時に一度だけ解決する
+		const endpointsByName = new Map(endpoints.map(endpoint => [endpoint.name, {
+			name: endpoint.name,
+			meta: endpoint.meta,
+			params: endpoint.params,
+			exec: this.moduleRef.get('ep:' + endpoint.name, { strict: false }).exec,
+		} satisfies IEndpoint & { exec: any }]));
+
+		hono.on(['GET', 'POST'], '/*', async (ctx, next) => {
+			// ctx.req.pathは%2Fをデコードしないため、従来の固定ルートと同じくパス区切りとして扱われない
+			const prefix = basePath(ctx).replace(/\/$/, '');
+			const ep = endpointsByName.get(ctx.req.path.slice(prefix.length + 1));
+			if (ep == null) return await next();
+
+			ctx.set('accessLogRoute', `${baseRoutePath(ctx).replace(/\/$/, '')}/${ep.name}`);
+
+			// GETが許可されていないエンドポイントへのGETは405を返す
+			if (ctx.req.method === 'GET' && !ep.meta.allowGet) {
+				return ctx.body(null, 405);
+			}
+
+			if (ep.meta.requireFile) {
+				const multipartData = await parseMultipartBody(ctx, {
+					fileSize: this.config.maxFileSize,
+					fields: MULTIPART_MAX_FIELDS,
+					fieldSize: MULTIPART_MAX_FIELD_SIZE,
+				});
+				if (multipartData instanceof Response) return multipartData;
+				if (multipartData == null) return ctx.body(null, 400);
+
+				return await this.apiCallService.handleMultipartRequest(ep, ctx, multipartData);
+			} else {
+				const parsedBody = ctx.req.method === 'GET' ? undefined : await this.parseJsonBody(ctx);
+				if (parsedBody instanceof Response) return parsedBody;
+
+				return await this.apiCallService.handleRequest(ep, ctx, parsedBody);
+			}
 		});
 
 		// Make sure any unknown path under /api returns HTTP 404 Not Found,

@@ -133,8 +133,11 @@ function trackDeepestRouteIndex(ctx: Context<ApiEnv>): () => number {
 /**
  * 実際に応答を返したルート定義を取り出し、一致するルートが無い場合はnullを返します。
  * このmiddleware自身のindexから進んでいなければどのルートにも到達していないと判断します。
+ * handlerがaccessLogRouteを設定していれば、それを優先します。
  */
 function getRoute(ctx: Context<ApiEnv>, ownRouteIndex: number, deepestRouteIndex: number): string | null {
+	const accessLogRoute = ctx.get('accessLogRoute');
+	if (accessLogRoute != null) return accessLogRoute;
 	if (deepestRouteIndex <= ownRouteIndex) return null;
 	const path = routePath(ctx, deepestRouteIndex);
 	return path === '' ? null : path;

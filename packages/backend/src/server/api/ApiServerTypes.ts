@@ -5,7 +5,14 @@
 
 import type { Context } from 'hono';
 
-export type ApiEnv = { Variables: { ip: string; ips: string[] } };
+export type ApiEnv = {
+	Variables: {
+		ip: string;
+		ips: string[];
+		/** 共通ルートで振り分けた場合に、access logへ記録する登録済みのルート名。生のURLやパラメータは入れない */
+		accessLogRoute?: string;
+	};
+};
 
 export type ApiContext = Context<ApiEnv>;
 
