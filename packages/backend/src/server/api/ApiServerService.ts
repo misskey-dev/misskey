@@ -12,7 +12,8 @@ import type { InstancesRepository, AccessTokensRepository } from '@/models/_.js'
 import { DI } from '@/di-symbols.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { bindThis } from '@/decorators.js';
-import endpoints from './endpoints.js';
+import { endpointRegistry, type EndpointHandler, type RegisteredEndpoint } from './endpoint-registry.js';
+import type { IEndpoint } from './endpoints.js';
 import { ApiCallService } from './ApiCallService.js';
 import { SignupApiService } from './SignupApiService.js';
 import { SigninApiService } from './SigninApiService.js';
@@ -22,6 +23,27 @@ import type { FastifyInstance, FastifyPluginOptions, FastifyRequest } from 'fast
 
 const MULTIPART_MAX_FIELDS = 16;
 const MULTIPART_MAX_FIELD_SIZE = 16 * 1024;
+
+function createLazyEndpoint(moduleRef: ModuleRef, { name, meta, params, handler }: RegisteredEndpoint) {
+	let initializing: Promise<EndpointHandler> | undefined;
+	const endpoint: IEndpoint & EndpointHandler = {
+		name,
+		meta,
+		params,
+		async exec(...args) {
+			// 認証・権限チェック後の初回実行でのみ生成し、同時リクエストでは初期化を共有する
+			initializing ??= moduleRef.create(handler).catch(err => {
+				initializing = undefined;
+				throw err;
+			});
+			const instance = await initializing;
+			// 以降は初期化用の Promise を保持せず、直接実行する
+			endpoint.exec = instance.exec;
+			return instance.exec(...args);
+		},
+	};
+	return endpoint;
+}
 
 @Injectable()
 export class ApiServerService {
@@ -155,10 +177,9 @@ export class ApiServerService {
 		});
 
 		// エンドポイントごとにFastifyのGET・HEAD・POSTルートを保持しないよう、名前で振り分ける
-		const endpointsByName = new Map(endpoints.map(endpoint => [endpoint.name, {
-			...endpoint,
-			exec: this.moduleRef.get('ep:' + endpoint.name, { strict: false }).exec,
-		}]));
+		const endpointsByName = new Map(endpointRegistry.map(endpoint => [
+			endpoint.name, createLazyEndpoint(this.moduleRef, endpoint),
+		]));
 
 		const getEndpoint = (request: FastifyRequest) => {
 			// ワイルドカードは %2F もデコードするため、従来の固定ルートと同じくパス区切りとして扱わない

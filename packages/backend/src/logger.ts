@@ -6,7 +6,7 @@
 import { bindThis } from '@/decorators.js';
 import { logManager } from './logging/logging-runtime.js';
 import type { LogEntryInput, LogLevel, LoggerContext, LogWriteInput } from './logging/types.js';
-import type { Keyword } from 'color-convert';
+import type { LogColor } from './logging/colors.js';
 
 // 旧APIのdataは表示用の任意値を受け取り、Errorや配列も既存呼び出しで使用されています。
 type LegacyData = Record<string, any> | null;
@@ -20,7 +20,7 @@ export default class Logger {
 	private context: readonly LoggerContext[];
 
 	/** 指定した名前を起点とするLoggerを作成します。 */
-	constructor(context: string, color?: Keyword) {
+	constructor(context: string, color?: LogColor) {
 		this.context = [{
 			name: context,
 			color,
@@ -31,7 +31,7 @@ export default class Logger {
 	 * 現在のロガーを親として、下位の名前を持つLoggerを作成します。
 	 */
 	@bindThis
-	public createSubLogger(context: string, color?: Keyword): Logger {
+	public createSubLogger(context: string, color?: LogColor): Logger {
 		const logger = new Logger(context, color);
 		logger.context = [...this.context, ...logger.context];
 		return logger;

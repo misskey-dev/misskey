@@ -7,7 +7,7 @@
  * This file contains list of all endpoints exported as pathname of API endpoint
  *
  * When you add new endpoint, you should add it to this file.
- * This file is used to generate API documentation and EndpointsModule.
+ * This file is used to generate API documentation and the endpoint registry.
  */
 
 export * as 'admin/abuse-report/notification-recipient/create' from './endpoints/admin/abuse-report/notification-recipient/create.js';
