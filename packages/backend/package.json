@@ -51,7 +51,6 @@
 	},
 	"dependencies": {
 		"@aws-sdk/client-s3": "3.1186.0",
-		"@aws-sdk/lib-storage": "3.1186.0",
 		"@fastify/cors": "11.4.3",
 		"@fastify/http-proxy": "11.7.2",
 		"@fastify/multipart": "10.1.9",
@@ -68,6 +67,7 @@
 		"@sentry/node": "11.24.0",
 		"@sentry/profiling-node": "11.24.0",
 		"@simplewebauthn/server": "14.1.0",
+		"@smithy/core": "3.42.0",
 		"@smithy/node-http-handler": "4.14.2",
 		"@zip.js/zip.js": "2.25.1",
 		"ajv": "8.20.0",
