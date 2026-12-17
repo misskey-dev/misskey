@@ -1,6 +1,6 @@
 # NestJS DI / module 登録パターン
 
-Misskey の backend は NestJS 11 + Fastify 5 + TypeORM 1 (PostgreSQL) + Redis の構成。DI コンテナと Repository パターンが軸。
+Misskey の backend は NestJS 12 + Hono 5 + TypeORM 1 (PostgreSQL) + Redis の構成。DI コンテナと Repository パターンが軸。
 
 ## アーキテクチャ
 

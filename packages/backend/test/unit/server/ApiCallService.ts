@@ -3,11 +3,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import * as fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { PassThrough } from 'node:stream';
-import Fastify from 'fastify';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
-import multipart from '@fastify/multipart';
 import { ApiCallService } from '@/server/api/ApiCallService.js';
 import Logger from '@/logger.js';
 import { envOption } from '@/env.js';
@@ -15,16 +15,15 @@ import { logManager } from '@/logging/logging-runtime.js';
 import { PrettyConsoleBackend } from '@/logging/PrettyConsoleBackend.js';
 import type { LogBackend } from '@/logging/LogBackend.js';
 import type { LogRecord } from '@/logging/types.js';
+import { parseMultipartBody } from '@/server/api/parse-multipart-body.js';
 import type { MiLocalUser } from '@/models/User.js';
+import type { ApiEnv, ApiMultipartData } from '@/server/api/ApiServerTypes.js';
+import type { IEndpoint } from '@/server/api/endpoints.js';
 
-/** API失敗ログを確認するための最小Fastify応答を作成します。 */
-function createReply() {
-	return {
-		code: vi.fn(),
-		header: vi.fn(),
-		send: vi.fn(),
-	};
-}
+type TestEndpoint = IEndpoint & { exec: unknown };
+
+const defaultQuiet = envOption.quiet;
+const services: ApiCallService[] = [];
 
 /** APIサービスの依存関係を最小限の仮実装へ差し替えます。 */
 function createService() {
@@ -47,37 +46,110 @@ function createService() {
 		apiLoggerService as never,
 		telemetryService as never,
 	);
+	services.push(service);
 	return { service, telemetryService };
 }
 
-describe('ApiCallService structured error logging', () => {
-	test('redacts API credentials and serializes the endpoint error', async () => {
-		const write = vi.fn<LogBackend['write']>();
-		logManager.setBackend({ write });
-		const previousQuiet = envOption.quiet;
-		envOption.quiet = false;
-		const { service, telemetryService } = createService();
-		try {
-			const reply = createReply();
-			const endpoint = {
-				name: 'notes/show',
-				meta: {},
-				params: {},
-				exec: vi.fn().mockRejectedValue(new TypeError('broken endpoint')),
-			};
-			const request = {
-				method: 'POST',
-				body: {
-					i: 'native-token',
-					password: 'password',
-					options: { visible: true },
-				},
-				query: {},
-				headers: {},
-				ip: '127.0.0.1',
-			};
+/** テスト対象のエンドポイントを、既定値付きで組み立てます。 */
+function createEndpoint(exec: unknown, meta: Record<string, unknown> = {}): TestEndpoint {
+	return { name: 'notes/show', meta, params: {}, exec } as unknown as TestEndpoint;
+}
 
-			await service.handleRequest(endpoint as never, request as never, reply as never);
+/**
+ * ApiCallServiceをHonoのContext越しに呼び出す、最小のAPIサーバーを作成します。
+ * requestとresponseはWeb標準のものがそのまま使われるため、偽のreply/requestは必要ありません。
+ */
+function createApp(service: ApiCallService, endpoint: TestEndpoint, multipartData?: ApiMultipartData): Hono<ApiEnv> {
+	const app = new Hono<ApiEnv>();
+
+	// ip / ips は本番ではServerServiceのmiddlewareが設定するため、テストでも同じように与えます。
+	app.use(async (ctx, next) => {
+		ctx.set('ip', '127.0.0.1');
+		ctx.set('ips', ['127.0.0.1']);
+		await next();
+	});
+
+	const path = `/api/${endpoint.name}`;
+	app.get(path, ctx => service.handleRequest(endpoint as never, ctx));
+	// ApiServerServiceと同じく、multipartかどうかで呼び分けます。
+	app.post(path, async ctx => (ctx.req.header('content-type')?.startsWith('multipart/form-data')
+		? service.handleMultipartRequest(endpoint as never, ctx, multipartData ?? null)
+		: service.handleRequest(endpoint as never, ctx, await ctx.req.json())));
+
+	return app;
+}
+
+/** JSONの本文を持つAPIリクエストを送ります。 */
+async function postJson(app: Hono<ApiEnv>, endpoint: TestEndpoint, body: Record<string, unknown>): Promise<Response> {
+	return app.request(`/api/${endpoint.name}`, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify(body),
+	});
+}
+
+afterEach(() => {
+	for (const service of services.splice(0)) {
+		service.dispose();
+	}
+	envOption.quiet = defaultQuiet;
+	logManager.setBackend(new PrettyConsoleBackend({ output: () => undefined }));
+});
+
+describe('ApiCallService', () => {
+	describe('handleRequest', () => {
+		test('returns the endpoint result as JSON', async () => {
+			const { service } = createService();
+			const endpoint = createEndpoint(vi.fn().mockResolvedValue({ id: 'abc', text: 'hello' }));
+
+			const res = await postJson(createApp(service, endpoint), endpoint, { noteId: 'abc' });
+
+			expect(res.status).toBe(200);
+			expect(res.headers.get('content-type')).toContain('application/json');
+			expect(await res.json()).toEqual({ id: 'abc', text: 'hello' });
+		});
+
+		test('returns 204 when the endpoint has no result', async () => {
+			const { service } = createService();
+			const endpoint = createEndpoint(vi.fn().mockResolvedValue(undefined));
+
+			const res = await postJson(createApp(service, endpoint), endpoint, {});
+
+			expect(res.status).toBe(204);
+			expect(await res.text()).toBe('');
+		});
+
+		test('caches anonymous GET responses when the endpoint allows it', async () => {
+			const { service } = createService();
+			const endpoint = createEndpoint(vi.fn().mockResolvedValue({ ok: true }), { cacheSec: 60 });
+
+			const res = await createApp(service, endpoint).request(`/api/${endpoint.name}`);
+
+			expect(res.status).toBe(200);
+			expect(res.headers.get('cache-control')).toBe('public, max-age=60');
+		});
+
+		test('redacts API credentials and serializes the endpoint error', async () => {
+			const write = vi.fn<LogBackend['write']>();
+			logManager.setBackend({ write });
+			envOption.quiet = false;
+			const { service, telemetryService } = createService();
+			const endpoint = createEndpoint(vi.fn().mockRejectedValue(new TypeError('broken endpoint')));
+
+			const res = await postJson(createApp(service, endpoint), endpoint, {
+				i: 'native-token',
+				password: 'password',
+				options: { visible: true },
+			});
+
+			expect(res.status).toBe(500);
+			expect(await res.json()).toMatchObject({
+				error: {
+					code: 'INTERNAL_ERROR',
+					kind: 'server',
+					info: { e: { code: 'TypeError', message: 'broken endpoint' } },
+				},
+			});
 
 			const record = write.mock.calls[0][0] as LogRecord;
 			expect(record).toMatchObject({
@@ -94,11 +166,56 @@ describe('ApiCallService structured error logging', () => {
 			});
 			expect(record.attributes?.['error.id']).toEqual(expect.any(String));
 			expect(telemetryService.captureMessage.mock.calls[0][1].extra).not.toHaveProperty('ps');
-		} finally {
-			service.dispose();
-			envOption.quiet = previousQuiet;
-			logManager.setBackend(new PrettyConsoleBackend({ output: () => undefined }));
-		}
+		});
+	});
+
+	describe('handleMultipartRequest', () => {
+		test('writes the uploaded body to a temporary file', async () => {
+			const { service } = createService();
+			const exec = vi.fn(async (_data: unknown, _user: unknown, _token: unknown, file: { name: string; path: string }) => ({
+				name: file.name,
+				content: await fs.promises.readFile(file.path, 'utf8'),
+			}));
+			const endpoint = createEndpoint(exec);
+			// parseMultipartBodyが書き出した一時ファイルの代わりに、テスト用のファイルを渡します。
+			const dir = await fs.promises.mkdtemp(join(tmpdir(), 'misskey-test-'));
+			const filePath = join(dir, 'upload');
+			await fs.promises.writeFile(filePath, 'uploaded body');
+			const cleanup = vi.fn();
+			const app = createApp(service, endpoint, {
+				filename: 'note.txt',
+				path: filePath,
+				cleanup,
+				fields: { comment: 'hi' },
+			});
+
+			const res = await app.request(`/api/${endpoint.name}`, {
+				method: 'POST',
+				headers: { 'content-type': 'multipart/form-data; boundary=----test' },
+				body: '------test--\r\n',
+			});
+
+			expect(res.status).toBe(200);
+			expect(await res.json()).toEqual({ name: 'note.txt', content: 'uploaded body' });
+			expect(exec.mock.calls[0][0]).toEqual({ comment: 'hi' });
+			expect(cleanup).toHaveBeenCalledOnce();
+			await fs.promises.rm(dir, { recursive: true, force: true });
+		});
+
+		test('returns 400 when multipart data is missing', async () => {
+			const { service } = createService();
+			const exec = vi.fn();
+			const endpoint = createEndpoint(exec);
+
+			const res = await createApp(service, endpoint).request(`/api/${endpoint.name}`, {
+				method: 'POST',
+				headers: { 'content-type': 'multipart/form-data; boundary=----test' },
+				body: '------test--\r\n',
+			});
+
+			expect(res.status).toBe(400);
+			expect(exec).not.toHaveBeenCalled();
+		});
 	});
 });
 
@@ -108,7 +225,7 @@ describe('ApiCallService IP logging', () => {
 	let histories: Map<string, Set<string>>;
 
 	function logIp(userId: string, ip: string) {
-		service['logIp']({ ip } as FastifyRequest, { id: userId } as MiLocalUser);
+		service['logIp'](ip, { id: userId } as MiLocalUser);
 	}
 
 	function insertedIps() {
@@ -186,68 +303,52 @@ describe('ApiCallService multipart requests', () => {
 
 	const file: Part = { name: 'file', value: 'x', filename: 'a.bin' };
 
-	// ファイルの終わりを確定させるため、次のパートの値の手前までを先に送り、残りを遅らせる
-	function splitAfterFile(before: Part[], after: Part[]): [Buffer, Buffer] {
-		const body = createBody([...before, file, ...after]).toString();
-		const index = body.indexOf('\r\n\r\n', body.indexOf(`name="${after[0].name}"`)) + 4;
-		return [Buffer.from(body.slice(0, index)), Buffer.from(body.slice(index))];
-	}
-
 	let service: ApiCallService;
 	let call: ReturnType<typeof vi.fn>;
-	let app: FastifyInstance;
+	let app: Hono<ApiEnv>;
 
-	beforeEach(async () => {
+	beforeEach(() => {
 		service = createService().service;
 		call = vi.fn(async () => ({ ok: true }));
 		Object.defineProperty(service, 'call', { value: call });
 
-		app = Fastify();
-		await app.register(multipart, {
-			limits: { fileSize: 1024, files: 1, fields: 3, fieldSize: 8, parts: 4 },
+		// ApiServerServiceと同じく、parseMultipartBodyで解釈してからApiCallServiceへ渡す
+		app = new Hono<ApiEnv>();
+		app.use(async (ctx, next) => {
+			ctx.set('ip', '127.0.0.1');
+			ctx.set('ips', ['127.0.0.1']);
+			await next();
 		});
-		app.post('/upload', async (request, reply) => {
-			await service.handleMultipartRequest({ name: 'drive/files/create', meta: {}, params: {}, exec: vi.fn() } as never, request as never, reply);
-			return reply;
+		app.post('/upload', async (ctx) => {
+			const multipartData = await parseMultipartBody(ctx, { fileSize: 1024, fields: 3, fieldSize: 8 });
+			if (multipartData instanceof Response) return multipartData;
+			return await service.handleMultipartRequest({ name: 'drive/files/create', meta: {}, params: {}, exec: vi.fn() } as never, ctx, multipartData);
 		});
 	});
 
-	afterEach(async () => {
-		await app.close();
-		service.dispose();
-	});
-
-	async function post(body: Buffer, delayedBody?: Buffer) {
-		const payload = new PassThrough();
-		payload.write(body);
-		if (delayedBody == null) {
-			payload.end();
-		} else {
-			setTimeout(() => payload.end(delayedBody), 50);
-		}
-		return await app.inject({
+	async function post(body: Buffer) {
+		return await app.request('/upload', {
 			method: 'POST',
-			url: '/upload',
 			headers: { 'content-type': `multipart/form-data; boundary=${BOUNDARY}` },
-			payload,
+			body: new Uint8Array(body),
 		});
 	}
 
 	test('fields sent after the file are passed to the endpoint', async () => {
-		const res = await post(...splitAfterFile([{ name: 'i', value: 'token' }], [{ name: 'name', value: 'a.png' }, { name: 'comment', value: 'hello' }]));
+		const res = await post(createBody([{ name: 'i', value: 'token' }, file, { name: 'name', value: 'a.png' }, { name: 'comment', value: 'hello' }]));
 
-		expect(res.statusCode).toBe(200);
+		expect(res.status).toBe(200);
 		expect(call).toHaveBeenCalledOnce();
 		expect(call.mock.calls[0][3]).toEqual({ i: 'token', name: 'a.png', comment: 'hello' });
 	});
 
 	test.each([
-		['before', createBody([{ name: 'comment', value: 'x'.repeat(9) }, file]), undefined],
-		['after', ...splitAfterFile([], [{ name: 'comment', value: 'x'.repeat(9) }])],
-	])('too long field %s the file', async (_, body, delayedBody) => {
-		const res = await post(body, delayedBody);
+		['before', createBody([{ name: 'comment', value: 'x'.repeat(9) }, file])],
+		['after', createBody([file, { name: 'comment', value: 'x'.repeat(9) }])],
+	])('too long field %s the file', async (_, body) => {
+		const res = await post(body);
 
-		expect(res.statusCode).toBe(413);
+		expect(res.status).toBe(413);
 		expect(call).not.toHaveBeenCalled();
 	});
 
@@ -257,14 +358,21 @@ describe('ApiCallService multipart requests', () => {
 	])('too many fields %s the file', async (_, parts) => {
 		const res = await post(createBody(parts));
 
-		expect(res.statusCode).toBe(413);
+		expect(res.status).toBe(413);
 		expect(call).not.toHaveBeenCalled();
 	});
 
 	test('too many files', async () => {
 		const res = await post(createBody([file, { ...file, name: 'file2' }]));
 
-		expect(res.statusCode).toBe(413);
+		expect(res.status).toBe(413);
+		expect(call).not.toHaveBeenCalled();
+	});
+
+	test('too large file', async () => {
+		const res = await post(createBody([{ ...file, value: 'x'.repeat(1025) }]));
+
+		expect(res.status).toBe(413);
 		expect(call).not.toHaveBeenCalled();
 	});
 
@@ -274,7 +382,7 @@ describe('ApiCallService multipart requests', () => {
 	])('malformed request: %s', async (_, body) => {
 		const res = await post(body);
 
-		expect(res.statusCode).toBe(400);
+		expect(res.status).toBe(400);
 		expect(call).not.toHaveBeenCalled();
 	});
 });
