@@ -11,7 +11,7 @@ db/
 .devcontainer/compose.yml
 node_modules/
 packages/*/node_modules
-packages-private/docker-release/
+packages-private/
 redis/
 files/
 fluent-emojis/
