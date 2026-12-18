@@ -41,7 +41,7 @@ function getCleanedKeywords(filter: string[]): string[] {
 	return keywords;
 }
 
-export function checkWordMute(note: Misskey.entities.Note, me: Misskey.entities.UserLite | null | undefined, mutedWords: Array<string | string[]>): WordMuteResult {
+export function checkWordMute(note: Pick<Misskey.entities.Note, 'userId' | 'text' | 'cw'>, me: Misskey.entities.UserLite | null | undefined, mutedWords: Array<string | string[]>): WordMuteResult {
 	// 自分自身
 	if (me && (note.userId === me.id)) return false;
 

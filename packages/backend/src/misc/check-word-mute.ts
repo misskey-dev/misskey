@@ -35,7 +35,8 @@ export async function checkWordMute(note: NoteLike, me: UserLike | null | undefi
 
 		const acable = effectiveMutedWords.filter(filter => Array.isArray(filter) && filter.length === 1).map(filter => filter[0]).sort();
 		const unacable = effectiveMutedWords.filter(filter => !Array.isArray(filter) || filter.length !== 1);
-		const acCacheKey = acable.join('\n');
+		// 改行を含むキーワードとの衝突を避けるため、区切りが曖昧にならない形式でキーを作る
+		const acCacheKey = JSON.stringify(acable);
 		const ac = acCache.get(acCacheKey) ?? AhoCorasick.withPatterns(acable);
 		acCache.delete(acCacheKey);
 		for (const obsoleteKeys of acCache.keys()) {

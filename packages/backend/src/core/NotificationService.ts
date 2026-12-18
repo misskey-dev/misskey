@@ -9,7 +9,7 @@ import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import { In } from 'typeorm';
 import { ReplyError } from 'ioredis';
 import { DI } from '@/di-symbols.js';
-import type { NotesRepository, UsersRepository } from '@/models/_.js';
+import type { UsersRepository } from '@/models/_.js';
 import type { MiUser } from '@/models/User.js';
 import type { MiNotification } from '@/models/Notification.js';
 import type { MiNote } from '@/models/Note.js';
@@ -26,6 +26,7 @@ import { FilterUnionByProperty, groupedNotificationTypes, obsoleteNotificationTy
 import { trackPromise } from '@/misc/promise-tracker.js';
 import { checkWordMute } from '@/misc/check-word-mute.js';
 import { isQuote, isRenote } from '@/misc/is-renote.js';
+import { shouldHideNoteByTime } from '@/misc/should-hide-note-by-time.js';
 // import { escapeHtml } from '@/misc/escape-html.js';
 
 /**
@@ -46,9 +47,6 @@ export class NotificationService implements OnApplicationShutdown {
 
 		@Inject(DI.usersRepository)
 		private usersRepository: UsersRepository,
-
-		@Inject(DI.notesRepository)
-		private notesRepository: NotesRepository,
 
 		private notificationEntityService: NotificationEntityService,
 		private noteEntityService: NoteEntityService,
@@ -163,9 +161,9 @@ export class NotificationService implements OnApplicationShutdown {
 		}
 
 		// ハードワードミュートに該当するノートに関する通知は作成しない
-		if (hardWordMuteTargetNotificationTypes.has(type) && profile.hardMutedWords.length > 0) {
-			const targetNote = note ?? await this.fetchNotificationTargetNote((data as { noteId?: MiNote['id'] }).noteId);
-			if (targetNote != null && await this.isNoteHardMuted(targetNote, notifieeId, profile.hardMutedWords)) {
+		// NOTE: 判定対象の種類の通知を作成する箇所では note を渡すこと
+		if (note != null && hardWordMuteTargetNotificationTypes.has(type) && profile.hardMutedWords.length > 0) {
+			if (await this.isNoteHardMuted(note, notifieeId, profile.hardMutedWords)) {
 				return null;
 			}
 		}
@@ -226,22 +224,6 @@ export class NotificationService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	private async fetchNotificationTargetNote(noteId: MiNote['id'] | undefined): Promise<MiNote | null> {
-		if (noteId == null) return null;
-
-		return await this.notesRepository.findOne({
-			where: { id: noteId },
-			relations: {
-				reply: true,
-				renote: {
-					reply: true,
-					renote: true,
-				},
-			},
-		});
-	}
-
-	@bindThis
 	private async isNoteHardMuted(
 		note: MiNote,
 		notifieeId: MiUser['id'],
@@ -257,10 +239,29 @@ export class NotificationService implements OnApplicationShutdown {
 			if (!await checkWordMute(n, { id: notifieeId }, hardMutedWords)) continue;
 
 			// 受信者が閲覧できないノートの内容で通知の有無が変わらないようにする
-			if (await this.noteEntityService.isVisibleForMe(n, notifieeId)) return true;
+			if (await this.isNoteContentVisibleFor(n, notifieeId)) return true;
 		}
 
 		return false;
+	}
+
+	/**
+	 * ノートの本文を閲覧できるか (NoteEntityService.pack での時間経過による非表示・フォロワー限定化も考慮する)
+	 */
+	@bindThis
+	private async isNoteContentVisibleFor(note: MiNote, userId: MiUser['id']): Promise<boolean> {
+		if (note.userId === userId) return true;
+
+		const author = await this.cacheService.findUserById(note.userId);
+		const createdAt = this.idService.parse(note.id).date;
+
+		if (shouldHideNoteByTime(author.makeNotesHiddenBefore, createdAt)) return false;
+
+		const visibility = (note.visibility === 'public' || note.visibility === 'home') && shouldHideNoteByTime(author.makeNotesFollowersOnlyBefore, createdAt)
+			? 'followers'
+			: note.visibility;
+
+		return await this.noteEntityService.isVisibleForMe({ ...note, visibility }, userId);
 	}
 
 	// TODO

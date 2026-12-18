@@ -29,6 +29,10 @@ describe(checkWordMute, () => {
 		it('should return true if mutedWords is not empty and text does not contain muted word in both CW and text', async () => {
 			expect(await checkWordMute({ userId: '1', text: 'foo', cw: 'bar' }, null, [['foo'], ['baz']])).toBe(true);
 		});
+		it('should not reuse a matcher built for different keywords that join to the same string', async () => {
+			expect(await checkWordMute({ userId: '1', text: 'foo' }, null, [['foo'], ['bar']])).toBe(true);
+			expect(await checkWordMute({ userId: '1', text: 'foo' }, null, [['foo\nbar']])).toBe(false);
+		});
 	});
 	describe('normal mode', () => {
 		it('should return false if text does not contain muted words', async () => {
