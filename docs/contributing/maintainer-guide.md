@@ -104,9 +104,25 @@ A fixed tag cannot be reused to refresh OS packages with the same Node.js versio
 Before enabling publication, configure a Docker Hub immutability rule for fixed tags.
 The registry must prevent concurrent writes between the workflow's check and push. Match
 `^[0-9]+[.][0-9]+[.][0-9]+--node-[0-9]+[.][0-9]+[.][0-9]+$`.
-Avoid manual pushes and reruns of old workflows that predate these checks.
+Avoid manual pushes outside coordinated recovery and reruns of workflows that predate these checks.
 
-Tag updates are sequential. If publication stops midway, start a **new run** with the
-same inputs. It verifies and tests the existing fixed image again before finishing the
-remaining aliases. Investigate unexpected digests before taking further action.
 Users following a moving tag can run `docker compose pull` and `docker compose up -d`.
+
+#### Recover an interrupted Node.js rebuild
+
+Tags update one at a time. Check the latest stable GitHub release before retrying.
+
+- **The target is still the latest stable release.** Start a **new run** with the same
+  inputs. If the fixed image already exists, the workflow tests it again and finishes
+  updating the remaining aliases.
+- **A newer stable release is available.** The workflow rejects the old inputs. Let the
+  newer release's normal publication finish and verify `latest` and its year and month
+  tags. If that release still needs a Node.js update, start a rebuild for the new tag.
+
+The workflow cannot finish updating aliases specific to a superseded release. For example,
+after `2026.12.1` ships, `2026.12.0` and its `--node` aliases may still need repair.
+Ask a registry maintainer to check the smoke test results for both architectures and
+compare each affected tag's digest with the original and rebuilt fixed images.
+Stop and investigate any unexpected digest. Once no publication is in progress,
+point only the outstanding aliases for that release at the verified rebuilt digest.
+Never move a fixed tag or roll a shared tag back to an older release.
