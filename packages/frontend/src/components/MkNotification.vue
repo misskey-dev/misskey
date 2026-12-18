@@ -82,7 +82,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkTime v-if="withTime" :time="notification.createdAt" :class="$style.headerTime"/>
 		</header>
 		<div>
-			<MkA v-if="notification.type === 'reaction' || notification.type === 'reaction:grouped'" :class="$style.text" :to="notePage(notification.note)" :title="getNoteSummary(notification.note)">
+			<MkA v-if="softWordMutedNote != null" :class="$style.text" :to="notePage(softWordMutedNote)">
+				<I18n :src="i18n.ts.userSaysSomething" tag="span">
+					<template #name>
+						<MkUserName :user="softWordMutedNote.user"/>
+					</template>
+				</I18n>
+			</MkA>
+			<MkA v-else-if="notification.type === 'reaction' || notification.type === 'reaction:grouped'" :class="$style.text" :to="notePage(notification.note)" :title="getNoteSummary(notification.note)">
 				<i class="ti ti-quote" :class="$style.quote"></i>
 				<Mfm :text="getNoteSummary(notification.note)" :plain="true" :nowrap="true" :author="notification.note.user"/>
 				<i class="ti ti-quote" :class="$style.quote"></i>
@@ -176,7 +183,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkReactionIcon from '@/components/MkReactionIcon.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -186,6 +193,7 @@ import { userPage } from '@@/js/user.js';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { ensureSignin } from '@/i.js';
+import { checkNoteWordMute } from '@/utility/check-word-mute.js';
 
 const $i = ensureSignin();
 
@@ -213,6 +221,22 @@ const exportEntityName = {
 	note: i18n.ts.notes,
 	userList: i18n.ts.lists,
 } as const satisfies Record<ExportCompletedNotification['exportedEntity'], string>;
+
+// ソフトワードミュートに該当する他人のノートの場合は本文を表示しない
+// NOTE: ハードワードミュートに合致した場合はバックエンド側でフィルタされる
+const softWordMutedNote = computed(() => {
+	const notification = props.notification;
+	switch (notification.type) {
+		case 'reply':
+		case 'mention':
+		case 'quote':
+		case 'note':
+		case 'pollEnded':
+			return checkNoteWordMute(notification.note, $i, $i.mutedWords) !== false ? notification.note : null;
+		default:
+			return null;
+	}
+});
 
 const followRequestDone = ref(false);
 
