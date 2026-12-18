@@ -3,49 +3,32 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// @ts-check
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { describe, plan, publish } from './docker-release.mjs';
-
-/** @import {ImageIndex, Registry} from './docker-release.mjs' */
+import { describe, plan } from '../src/plan.ts';
+import { publish } from '../src/publish.ts';
+import type { ImageIndex, Registry } from '../src/types.ts';
 
 const tag = '2026.12.0';
 const sha = 'a'.repeat(40);
 
-/**
- * テストで区別しやすいように、同じ文字を並べた擬似 digest を作る。
- *
- * @param {string} c 16 進数の 1 桁
- * @returns {string}
- */
-const hash = c => 'sha256:' + c.repeat(64);
+/** テストで区別しやすいように、同じ文字を並べた擬似 digest を作る。 */
+const hash = (c: string): string => 'sha256:' + c.repeat(64);
 
 const old = hash('0');
 const next = hash('1');
 const parts = { amd64: hash('a'), arm64: hash('b') };
-const input = { tag, sha, node: '26.15.1', rebuild: true };
+const input = { tag, sha, nodeVersion: '26.15.1', rebuild: true };
 
 const aliases = [tag, '2026.12', '2026', 'latest'];
 const pin = tag + '--node-26.15.1';
 const oldPin = tag + '--node-26.13.1';
 
-/**
- * GitHub への問い合わせに代えて、テスト対象のコミットを返す。
- *
- * @returns {string} コミット SHA
- */
-const latest = () => sha;
+/** GitHub への問い合わせに代えて、テスト対象のコミットを返す。 */
+const latest = (): string => sha;
 
-/**
- * 両アーキテクチャの設定を含む Buildx の検査結果を作る。
- *
- * @param {string} node イメージに記録する Node.js のバージョン
- * @param {string} [misskey] イメージに記録する Misskey のバージョン
- * @returns {ImageIndex}
- */
-function index(node, misskey = tag) {
+/** 両アーキテクチャの設定を含む Buildx の検査結果を作る。 */
+function index(node: string, misskey = tag): ImageIndex {
 	const manifests = Object.entries(parts).map(([architecture, digest]) => ({
 		digest, platform: { architecture, os: 'linux' },
 	}));
@@ -60,41 +43,20 @@ function index(node, misskey = tag) {
 	return { manifest: { manifests }, images };
 }
 
-/**
- * 配布中のタグをメモリ上で管理し、実際のレジストリに書き込まずに公開処理を試す。
- *
- * @param {string} [node] 更新後の Node.js のバージョン
- * @returns {Registry & { tags: Map<string, string> }} テストからタグの状態を変更できるレジストリ
- */
-function registry(node = input.node) {
+/** 配布中のタグをメモリ上で管理し、実際のレジストリに書き込まずに公開処理を試す。 */
+function registry(node = input.nodeVersion): Registry & { tags: Map<string, string> } {
 	const tags = new Map(aliases.map(alias => [alias, old]));
 
 	return {
 		tags,
 
-		/**
-		 * メモリ上でタグを検索する。
-		 *
-		 * @param {string} name Docker タグ
-		 * @returns {string | null} 対応する digest。未登録なら null
-		 */
+		/** メモリ上でタグを検索する。 */
 		resolve: name => tags.get(name) ?? null,
 
-		/**
-		 * 初回公開前は前月のイメージが共有タグに残っている状態を再現する。
-		 *
-		 * @param {string} digest 検査対象の digest
-		 * @returns {ImageIndex}
-		 */
+		/** 初回公開前は前月のイメージが共有タグに残っている状態を再現する。 */
 		inspect: digest => digest === old ? index('26.13.1', tags.has(tag) ? tag : '2026.11.0') : index(node),
 
-		/**
-		 * 既存の digest の複製と、両アーキテクチャからの新規作成を区別する。
-		 *
-		 * @param {string} name 公開先のタグ
-		 * @param {string[]} hashes 複製元または各イメージの digest
-		 * @returns {void}
-		 */
+		/** 既存の digest の複製と、両アーキテクチャからの新規作成を区別する。 */
 		create(name, hashes) {
 			if (hashes.length > 1) {
 				assert.deepEqual(hashes, Object.values(parts));
@@ -170,13 +132,13 @@ test('first rebuild preserves the old index and never touches prereleases', () =
 		assert.equal(store.resolve(name), next);
 	}
 
-	assert.throws(() => plan(store, { ...input, rebuild: false, node: '26.13.1' }));
+	assert.throws(() => plan(store, { ...input, rebuild: false, nodeVersion: '26.13.1' }));
 });
 
 test('a major upgrade leaves the previous major available', () => {
 	const store = registry('28.0.0');
 
-	publish(store, plan(store, { ...input, node: '28.0.0' }), parts, latest);
+	publish(store, plan(store, { ...input, nodeVersion: '28.0.0' }), parts, latest);
 
 	assert.equal(store.resolve(tag + '--node-26'), old);
 	assert.equal(store.resolve(tag + '--node-28'), next);
@@ -194,7 +156,7 @@ test('a fresh dispatch resumes a partial publication without rewriting fixed tag
 	};
 
 	const release = plan(store, input);
-	assert.deepEqual(release.parts, parts);
+	assert.deepEqual(release.target, { digest: next, parts });
 
 	publish(store, release, parts, latest);
 
@@ -206,7 +168,7 @@ test('reject invalid inputs, missing stable image and downgrades', () => {
 	const store = registry();
 
 	for (const node of ['26.13.1', '26.9.0', '27', '27.0.0-rc.1', '27.0.0\nARG=1']) {
-		assert.throws(() => plan(store, { ...input, node }));
+		assert.throws(() => plan(store, { ...input, nodeVersion: node }));
 	}
 
 	for (const value of ['2026.12.0-alpha.0', '2026.12.0-beta.0', '2026.12.0-rc.0', pin, 'master']) {
@@ -237,7 +199,7 @@ test('abort on a changed source, conflicting digest or missing smoke result', ()
 
 		assert.throws(
 			() => publish(store, release, parts, latest),
-			error => /** @type {Error} */ (error).message !== 'unexpected write',
+			error => error instanceof Error && error.message !== 'unexpected write',
 		);
 	}
 
@@ -245,8 +207,7 @@ test('abort on a changed source, conflicting digest or missing smoke result', ()
 	const release = plan(store, input);
 
 	assert.throws(() => publish(store, release, parts, () => 'b'.repeat(40)));
-	// @ts-expect-error arm64 の起動試験結果が欠けた不正な入力を渡す。
-	assert.throws(() => publish(store, release, { amd64: parts.amd64 }, latest));
+	assert.throws(() => publish(store, release, { amd64: parts.amd64 }, latest), /Missing smoke test result/);
 	assert.equal(store.resolve(pin), null);
 
 	let checks = 0;
