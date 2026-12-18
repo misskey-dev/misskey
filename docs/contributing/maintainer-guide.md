@@ -79,50 +79,54 @@ An actual domain will be assigned so you can test the federation.
 > - To check direct commits to develop
 > - To celebrate the release together 🎉
 
-### Rebuild the latest stable Docker image with a newer Node.js
+### Node.js を更新して最新安定版の Docker イメージを再ビルドする
 
-Use **Publish Docker image** in GitHub Actions on the default branch of `misskey-dev/misskey`.
-Supply both `stable_tag` (e.g. `2026.12.0`) and `node_version` (e.g. `26.15.1`).
-Check Node.js compatibility with the release before dispatching, especially for major upgrades.
-Leaving both inputs empty keeps the normal publish behavior for the selected ref.
+`misskey-dev/misskey` の GitHub Actions でデフォルトブランチを選び、**Publish Docker image** を実行します。
+`stable_tag`（例 `2026.12.0`）と `node_version`（例 `26.15.1`）の両方を指定してください。
+実行前に、対象のリリースが指定した Node.js のバージョンに対応していることを確認してください。特にメジャーバージョンを上げる場合は注意が必要です。
+両方を空欄にすると、選択した ref に対して通常の公開処理が実行されます。
 
-The workflow checks the latest stable GitHub release, builds its exact Git commit with
-the Dockerfile's existing distribution suffix, and tests startup on Linux amd64 and arm64.
-It does not change the Git tag or publish a new GitHub release.
-For changes to Misskey itself, follow the regular release process.
+ワークフローは GitHub Releases で最新の安定版を確認し、そのリリースが指す Git コミットをビルドします。
+その際、Dockerfile でディストリビューションを指定する接尾辞はそのまま使い、Linux の amd64 と arm64 の両方で起動をテストします。
+Git タグの変更や GitHub Releases での新しいリリースの公開は行いません。
+Misskey 本体を変更する場合は、通常のリリース手順に従ってください。
 
-| Example Docker Hub tag | What it follows |
+| Docker Hub のタグの例 | タグが指すイメージ |
 | --- | --- |
-| `2026.12.0` | Recommended image of this release |
-| `2026.12.0--node` | Latest Node.js build of this release, including major upgrades |
-| `2026.12.0--node-26` | Latest Node.js 26 build of this release |
-| `2026.12.0--node-26.15.1` | One fixed multi-platform image |
-| `2026.12`, `2026`, `latest` | Latest recommended stable image within each range |
+| `2026.12.0` | このリリースの推奨イメージ |
+| `2026.12.0--node` | このリリースで Node.js を更新した最新のビルド（メジャーバージョンの更新を含む） |
+| `2026.12.0--node-26` | このリリースで Node.js 26 を使った最新のビルド |
+| `2026.12.0--node-26.15.1` | 特定のマルチプラットフォームイメージに固定 |
+| `2026.12`, `2026`, `latest` | それぞれの範囲で最新の安定版の推奨イメージ |
 
-The first rebuild also pins the previous image, e.g. `2026.12.0--node-26.13.1`.
-A fixed tag cannot be reused to refresh OS packages with the same Node.js version.
-Before enabling publication, configure a Docker Hub immutability rule for fixed tags.
-The registry must prevent concurrent writes between the workflow's check and push. Match
-`^[0-9]+[.][0-9]+[.][0-9]+--node-[0-9]+[.][0-9]+[.][0-9]+$`.
-Avoid manual pushes outside coordinated recovery and reruns of workflows that predate these checks.
+初回の再ビルド時には、更新前のイメージにも固定タグ（例 `2026.12.0--node-26.13.1`）が付きます。
+Node.js のバージョンを変えずに OS パッケージだけを更新するために、固定タグを再利用することはできません。
+公開を有効にする前に、Docker Hub で次の正規表現に一致する固定タグを変更不可に設定してください。
+ワークフローがタグを確認してから push するまでの間に、別の処理が同じタグに書き込むのをレジストリ側で防ぐためです。
 
-Users following a moving tag can run `docker compose pull` and `docker compose up -d`.
+`^[0-9]+[.][0-9]+[.][0-9]+--node-[0-9]+[.][0-9]+[.][0-9]+$`
 
-#### Recover an interrupted Node.js rebuild
+関係者間で調整した復旧作業を除き、手動での push は避けてください。また、これらのチェックを導入する前のワークフローの再実行も避けてください。
 
-Tags update one at a time. Check the latest stable GitHub release before retrying.
+参照先が更新されるタグを使っている場合は、`docker compose pull`、`docker compose up -d` の順に実行すると更新できます。
 
-- **The target is still the latest stable release.** Start a **new run** with the same
-  inputs. If the fixed image already exists, the workflow tests it again and finishes
-  updating the remaining aliases.
-- **A newer stable release is available.** The workflow rejects the old inputs. Let the
-  newer release's normal publication finish and verify `latest` and its year and month
-  tags. If that release still needs a Node.js update, start a rebuild for the new tag.
+#### Node.js の更新に伴う再ビルドが中断した場合の復旧手順
 
-The workflow cannot finish updating aliases specific to a superseded release. For example,
-after `2026.12.1` ships, `2026.12.0` and its `--node` aliases may still need repair.
-Ask a registry maintainer to check the smoke test results for both architectures and
-compare each affected tag's digest with the original and rebuilt fixed images.
-Stop and investigate any unexpected digest. Once no publication is in progress,
-point only the outstanding aliases for that release at the verified rebuilt digest.
-Never move a fixed tag or roll a shared tag back to an older release.
+タグは一つずつ更新されます。再試行する前に、GitHub Releases で最新の安定版を確認してください。
+
+- **対象のリリースが引き続き最新の安定版の場合**は、同じ入力値でワークフローを**新規に実行**してください。
+  固定タグのイメージがすでに存在する場合、ワークフローはそのイメージを再テストし、残りの別名タグの更新を完了します。
+- **新しい安定版が公開されている場合**は、ワークフローが以前の入力値を受け付けません。
+  新しい安定版の通常の公開処理が完了するのを待ち、`latest` とそのリリースの年別・年月別のタグを確認してください。
+  新しい安定版でも Node.js の更新が必要な場合は、新しいタグを指定して再ビルドしてください。
+
+新しい安定版が公開されると、ワークフローでは旧版固有の別名タグの更新を完了できません。
+たとえば、`2026.12.1` の公開後に `2026.12.0` とその `--node` 系の別名タグの修正が必要になることがあります。
+レジストリの管理者に、次の 2 点を依頼してください。
+
+- 両アーキテクチャのスモークテストの結果を確認する。
+- 対象の各タグのダイジェストを、更新前と再ビルド後の固定タグが指すイメージのダイジェストと照合する。
+
+想定外のダイジェストが見つかった場合は、作業を中断して原因を調査してください。
+公開処理が進行中でないことを確認してから、旧版固有の別名タグのうち未更新のものだけを、検証済みの再ビルド後のダイジェストに向けてください。
+固定タグの参照先を変更したり、複数のリリースで共有するタグを旧版に戻したりしてはいけません。
