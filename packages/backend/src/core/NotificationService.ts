@@ -26,6 +26,21 @@ import { trackPromise } from '@/misc/promise-tracker.js';
 import { checkWordMute } from '@/misc/check-word-mute.js';
 // import { escapeHtml } from '@/misc/escape-html.js';
 
+type WordMuteCheckableNote = Pick<MiNote, 'userId' | 'text' | 'cw'>;
+
+/**
+ * ワードミュート判定に用いるノート。リプライ先・リノート先も判定対象となる
+ */
+export type NotificationTargetNote = WordMuteCheckableNote & {
+	reply: WordMuteCheckableNote | null;
+	renote: WordMuteCheckableNote | null;
+};
+
+/**
+ * ハードワードミュートの判定対象とする通知の種類 (他人のノートの内容を通知するもの)
+ */
+const hardWordMuteTargetNotificationTypes = new Set<MiNotification['type']>(['reply', 'mention', 'quote', 'note', 'pollEnded']);
+
 @Injectable()
 export class NotificationService implements OnApplicationShutdown {
 	#shutdownController = new AbortController();
@@ -87,9 +102,10 @@ export class NotificationService implements OnApplicationShutdown {
 		type: T,
 		data: Omit<FilterUnionByProperty<MiNotification, 'type', T>, 'type' | 'id' | 'createdAt' | 'notifierId'>,
 		notifierId?: MiUser['id'] | null,
+		note?: NotificationTargetNote | null,
 	) {
 		trackPromise(
-			this.#createNotificationInternal(notifieeId, type, data, notifierId),
+			this.#createNotificationInternal(notifieeId, type, data, notifierId, note),
 		);
 	}
 
@@ -98,6 +114,7 @@ export class NotificationService implements OnApplicationShutdown {
 		type: T,
 		data: Omit<FilterUnionByProperty<MiNotification, 'type', T>, 'type' | 'id' | 'createdAt' | 'notifierId'>,
 		notifierId?: MiUser['id'] | null,
+		note?: NotificationTargetNote | null,
 	): Promise<MiNotification | null> {
 		const profile = await this.cacheService.userProfileCache.fetch(notifieeId);
 
@@ -153,9 +170,9 @@ export class NotificationService implements OnApplicationShutdown {
 		}
 
 		// ハードワードミュートに該当するノートに関する通知は作成しない
-		const noteId = (data as { noteId?: MiNote['id'] }).noteId;
-		if (noteId != null && profile.hardMutedWords.length > 0) {
-			if (await this.isNoteHardMuted(noteId, notifieeId, profile.hardMutedWords)) {
+		if (hardWordMuteTargetNotificationTypes.has(type) && profile.hardMutedWords.length > 0) {
+			const targetNote = note ?? await this.fetchNotificationTargetNote((data as { noteId?: MiNote['id'] }).noteId);
+			if (targetNote != null && await this.isNoteHardMuted(targetNote, notifieeId, profile.hardMutedWords)) {
 				return null;
 			}
 		}
@@ -216,21 +233,28 @@ export class NotificationService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	private async isNoteHardMuted(
-		noteId: MiNote['id'],
-		notifieeId: MiUser['id'],
-		hardMutedWords: (string[] | string)[],
-	): Promise<boolean> {
-		const note = await this.notesRepository.findOne({
+	private async fetchNotificationTargetNote(noteId: MiNote['id'] | undefined): Promise<NotificationTargetNote | null> {
+		if (noteId == null) return null;
+
+		return await this.notesRepository.findOne({
 			where: { id: noteId },
 			relations: {
 				reply: true,
 				renote: true,
 			},
 		});
-		if (note == null) return false;
+	}
 
-		const notesToCheck = [note, note.reply, note.renote].filter((x): x is MiNote => x != null);
+	@bindThis
+	private async isNoteHardMuted(
+		note: NotificationTargetNote,
+		notifieeId: MiUser['id'],
+		hardMutedWords: (string[] | string)[],
+	): Promise<boolean> {
+		// 自分のノートに関する通知 (自分の投票の終了など) はミュートしない
+		if (note.userId === notifieeId) return false;
+
+		const notesToCheck = [note, note.reply, note.renote].filter((x): x is WordMuteCheckableNote => x != null);
 		for (const n of notesToCheck) {
 			if (await checkWordMute(n, { id: notifieeId }, hardMutedWords)) return true;
 		}
