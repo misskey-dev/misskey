@@ -13,7 +13,7 @@ name="misskey-${work##*.}"
 # shellcheck disable=SC2329 # Invoked by the EXIT trap.
 cleanup() {
   docker rm -fv "$name" "$name-db" "$name-redis" >/dev/null 2>&1 || true
-  docker network rm "$name" >/dev/null
+  docker network rm "$name" >/dev/null || true
   rm -rf "$work"
 }
 docker network create --internal "$name"
