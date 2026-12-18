@@ -194,6 +194,7 @@ import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { ensureSignin } from '@/i.js';
 import { checkNoteWordMute } from '@/utility/check-word-mute.js';
+import { getAppearNote } from '@/utility/get-appear-note.js';
 
 const $i = ensureSignin();
 
@@ -232,7 +233,7 @@ const softWordMutedNote = computed(() => {
 		case 'quote':
 		case 'note':
 		case 'pollEnded':
-			return checkNoteWordMute(notification.note, $i, $i.mutedWords) !== false ? notification.note : null;
+			return checkNoteWordMute(getAppearNote(notification.note) ?? notification.note, $i, $i.mutedWords) !== false ? notification.note : null;
 		default:
 			return null;
 	}

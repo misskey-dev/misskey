@@ -17,6 +17,7 @@ import { bindThis } from '@/decorators.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { PushNotificationService } from '@/core/PushNotificationService.js';
 import { NotificationEntityService } from '@/core/entities/NotificationEntityService.js';
+import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { IdService } from '@/core/IdService.js';
 import { CacheService } from '@/core/CacheService.js';
 import type { Config } from '@/config.js';
@@ -24,17 +25,8 @@ import { UserListService } from '@/core/UserListService.js';
 import { FilterUnionByProperty, groupedNotificationTypes, obsoleteNotificationTypes } from '@/types.js';
 import { trackPromise } from '@/misc/promise-tracker.js';
 import { checkWordMute } from '@/misc/check-word-mute.js';
+import { isQuote, isRenote } from '@/misc/is-renote.js';
 // import { escapeHtml } from '@/misc/escape-html.js';
-
-type WordMuteCheckableNote = Pick<MiNote, 'userId' | 'text' | 'cw'>;
-
-/**
- * ワードミュート判定に用いるノート。リプライ先・リノート先も判定対象となる
- */
-export type NotificationTargetNote = WordMuteCheckableNote & {
-	reply: WordMuteCheckableNote | null;
-	renote: WordMuteCheckableNote | null;
-};
 
 /**
  * ハードワードミュートの判定対象とする通知の種類 (他人のノートの内容を通知するもの)
@@ -59,6 +51,7 @@ export class NotificationService implements OnApplicationShutdown {
 		private notesRepository: NotesRepository,
 
 		private notificationEntityService: NotificationEntityService,
+		private noteEntityService: NoteEntityService,
 		private idService: IdService,
 		private globalEventService: GlobalEventService,
 		private pushNotificationService: PushNotificationService,
@@ -102,7 +95,7 @@ export class NotificationService implements OnApplicationShutdown {
 		type: T,
 		data: Omit<FilterUnionByProperty<MiNotification, 'type', T>, 'type' | 'id' | 'createdAt' | 'notifierId'>,
 		notifierId?: MiUser['id'] | null,
-		note?: NotificationTargetNote | null,
+		note?: MiNote | null,
 	) {
 		trackPromise(
 			this.#createNotificationInternal(notifieeId, type, data, notifierId, note),
@@ -114,7 +107,7 @@ export class NotificationService implements OnApplicationShutdown {
 		type: T,
 		data: Omit<FilterUnionByProperty<MiNotification, 'type', T>, 'type' | 'id' | 'createdAt' | 'notifierId'>,
 		notifierId?: MiUser['id'] | null,
-		note?: NotificationTargetNote | null,
+		note?: MiNote | null,
 	): Promise<MiNotification | null> {
 		const profile = await this.cacheService.userProfileCache.fetch(notifieeId);
 
@@ -233,30 +226,38 @@ export class NotificationService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	private async fetchNotificationTargetNote(noteId: MiNote['id'] | undefined): Promise<NotificationTargetNote | null> {
+	private async fetchNotificationTargetNote(noteId: MiNote['id'] | undefined): Promise<MiNote | null> {
 		if (noteId == null) return null;
 
 		return await this.notesRepository.findOne({
 			where: { id: noteId },
 			relations: {
 				reply: true,
-				renote: true,
+				renote: {
+					reply: true,
+					renote: true,
+				},
 			},
 		});
 	}
 
 	@bindThis
 	private async isNoteHardMuted(
-		note: NotificationTargetNote,
+		note: MiNote,
 		notifieeId: MiUser['id'],
 		hardMutedWords: (string[] | string)[],
 	): Promise<boolean> {
-		// 自分のノートに関する通知 (自分の投票の終了など) はミュートしない
-		if (note.userId === notifieeId) return false;
+		const appearNote = isRenote(note) && !isQuote(note) && note.renote != null ? note.renote : note;
 
-		const notesToCheck = [note, note.reply, note.renote].filter((x): x is WordMuteCheckableNote => x != null);
+		// 自分のノートに関する通知 (自分の投票の終了など) はミュートしない
+		if (appearNote.userId === notifieeId) return false;
+
+		const notesToCheck = [appearNote, appearNote.reply, appearNote.renote].filter((x): x is MiNote => x != null);
 		for (const n of notesToCheck) {
-			if (await checkWordMute(n, { id: notifieeId }, hardMutedWords)) return true;
+			if (!await checkWordMute(n, { id: notifieeId }, hardMutedWords)) continue;
+
+			// 受信者が閲覧できないノートの内容で通知の有無が変わらないようにする
+			if (await this.noteEntityService.isVisibleForMe(n, notifieeId)) return true;
 		}
 
 		return false;

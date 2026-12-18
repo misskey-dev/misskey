@@ -41,6 +41,18 @@ describe(checkWordMute, () => {
 			expect(await checkWordMute({ userId: '1', text: 'foo bar' }, { id: '1' }, [['foo', 'bar']])).toBe(false);
 		});
 	});
+	describe('empty keywords', () => {
+		it('should ignore empty groups', async () => {
+			expect(await checkWordMute({ userId: '1', text: 'foo' }, null, [[]])).toBe(false);
+		});
+		it('should ignore groups that contain only empty keywords', async () => {
+			expect(await checkWordMute({ userId: '1', text: 'foo' }, null, [[''], ['', '']])).toBe(false);
+		});
+		it('should ignore empty keywords in a group', async () => {
+			expect(await checkWordMute({ userId: '1', text: 'foo' }, null, [['', 'foo']])).toBe(true);
+			expect(await checkWordMute({ userId: '1', text: 'foo' }, null, [['', 'bar']])).toBe(false);
+		});
+	});
 	describe('RegExp mode', () => {
 		it('should return false if text does not contain muted words', async () => {
 			expect(await checkWordMute({ userId: '1', text: 'foo' }, null, ['/bar/'])).toBe(false);
