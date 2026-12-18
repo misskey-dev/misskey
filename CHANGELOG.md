@@ -1,7 +1,9 @@
 ## 2026.12.1
 
 ### General
--
+- Enhance: 人気ユーザーの算出基準を変更できるように  
+  (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/653, https://github.com/MisskeyIO/misskey/pull/664, https://github.com/MisskeyIO/misskey/pull/728, https://github.com/MisskeyIO/misskey/pull/734, https://github.com/MisskeyIO/misskey/pull/737)
+- Enhance: 人気ユーザーを表示しないようにできるように
 
 ### Client
 - Fix: 高度なMFMをオフにしているとき、 `$[position]` が構文のまま表示される問題を修正
