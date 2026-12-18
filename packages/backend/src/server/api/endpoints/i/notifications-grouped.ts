@@ -94,13 +94,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				excludeTypes,
 			});
 
-			if (notifications.length === 0) {
-				return [];
-			}
-
 			// Mark all as read
+			// クライアントは取得成功時に未読バッジを消すため、結果が空でも既読にする
 			if (ps.markAsRead) {
 				this.notificationService.readAllNotification(me.id);
+			}
+
+			if (notifications.length === 0) {
+				return [];
 			}
 
 			// grouping

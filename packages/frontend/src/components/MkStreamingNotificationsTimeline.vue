@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <component :is="prefer.s.enablePullToRefresh ? MkPullToRefresh : 'div'" :refresher="() => reload()">
 	<MkLoading v-if="paginator.fetching.value"/>
 
-	<MkError v-else-if="paginator.error.value" @retry="paginator.init()"/>
+	<MkError v-else-if="paginator.error.value" @retry="init()"/>
 
 	<div v-else-if="paginator.items.value.length === 0" key="_empty_">
 		<slot name="empty"><MkResult type="empty" :text="i18n.ts.noNotifications"/></slot>
@@ -42,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onUnmounted, onMounted, computed, useTemplateRef, TransitionGroup, markRaw, watch } from 'vue';
+import { onUnmounted, onMounted, onActivated, onDeactivated, computed, useTemplateRef, TransitionGroup, markRaw, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { notificationTypes } from 'misskey-js';
 import { useInterval } from '@@/js/use-interval.js';
@@ -57,6 +57,8 @@ import { prefer } from '@/preferences.js';
 import { store } from '@/store.js';
 import { isSeparatorNeeded, getSeparatorInfo } from '@/utility/timeline-date-separate.js';
 import { Paginator } from '@/utility/paginator.js';
+import { $i } from '@/i.js';
+import { markNotificationsReadLocally, prepareMarkNotificationsReadLocally, sendReadNotification } from '@/utility/notification-read.js';
 
 const props = defineProps<{
 	excludeTypes?: typeof notificationTypes[number][] | null;
@@ -85,9 +87,15 @@ const POLLING_INTERVAL =
 
 if (!store.s.realtimeMode) {
 	useInterval(async () => {
-		paginator.fetchNewer({
+		const newestIdBefore = paginator.items.value[0]?.id;
+		const markReadLocally = prepareMarkNotificationsReadLocally();
+		await paginator.fetchNewer({
 			toQueue: false,
 		});
+		// 新しい通知を取得できた場合のみ (失敗時や新着なしの場合はサーバー側で既読にならないことがある)
+		if (paginator.items.value.length > 0 && paginator.items.value[0].id !== newestIdBefore) {
+			markReadLocally();
+		}
 	}, POLLING_INTERVAL, {
 		immediate: false,
 		afterMounted: true,
@@ -125,6 +133,27 @@ watch(rootEl, (el) => {
 
 const visibility = useDocumentVisibility();
 let isPausingUpdate = false;
+// <KeepAlive> でキャッシュされて画面外にある間は false
+let isActive = true;
+// 画面外にある間に受信し、まだ既読にしていない通知があるか
+let hasUnreadOffscreen = false;
+
+function isOnScreen() {
+	return isActive && window.document.visibilityState === 'visible';
+}
+
+/**
+ * 画面外にある間に受け取った通知を既読にする
+ * @param includeAccountUnread この一覧で受け取ったものに限らず、未読の通知があれば既読にする
+ */
+function readNotificationsOnScreen(includeAccountUnread: boolean) {
+	const hasUnread = hasUnreadOffscreen || (includeAccountUnread && $i != null && ($i.hasUnreadNotification || $i.unreadNotificationsCount > 0));
+	if (!hasUnread) return;
+	// リアルタイムモードでない場合はポーリングでの取得時に既読になる
+	if (!sendReadNotification()) return;
+	hasUnreadOffscreen = false;
+	markNotificationsReadLocally();
+}
 
 watch(visibility, () => {
 	if (visibility.value === 'hidden') {
@@ -134,15 +163,18 @@ watch(visibility, () => {
 		if (isTop()) {
 			releaseQueue();
 		}
+		if (isActive) {
+			readNotificationsOnScreen(false);
+		}
 	}
 });
 
 function onNotification(notification: Misskey.entities.Notification) {
 	const isMuted = props.excludeTypes ? props.excludeTypes.includes(notification.type as typeof notificationTypes[number]) : false;
-	if (isMuted || window.document.visibilityState === 'visible') {
-		if (store.s.realtimeMode) {
-			useStream().send('readNotification');
-		}
+	if (isMuted || isOnScreen()) {
+		sendReadNotification();
+	} else {
+		hasUnreadOffscreen = true;
 	}
 
 	if (!isMuted) {
@@ -154,18 +186,32 @@ function onNotification(notification: Misskey.entities.Notification) {
 	}
 }
 
+async function fetchNotifications(load: () => Promise<void>) {
+	const markReadLocally = prepareMarkNotificationsReadLocally();
+	await load();
+	// 後続の取得に置き換えられた場合 (fetching のまま) や失敗時は何もしない
+	if (paginator.fetching.value || paginator.error.value) return;
+	// i/notifications(-grouped) は結果が空でも取得時にサーバー側で既読化するので、
+	// WebSocket の readAllNotifications を待たずに (リアルタイムモードがオフでも) 未読バッジを消す
+	markReadLocally();
+}
+
+function init() {
+	return fetchNotifications(() => paginator.init());
+}
+
 function reload() {
-	return paginator.reload();
+	return fetchNotifications(() => paginator.reload());
 }
 
 let connection: Misskey.IChannelConnection<Misskey.Channels['main']> | null = null;
 
 onMounted(() => {
-	paginator.init();
+	init();
 
 	if (paginator.computedParams) {
 		watch(paginator.computedParams, () => {
-			paginator.reload();
+			reload();
 		}, { immediate: false, deep: true });
 	}
 
@@ -173,6 +219,23 @@ onMounted(() => {
 		connection = useStream().useChannel('main');
 		connection.on('notification', onNotification);
 		connection.on('notificationFlushed', reload);
+	}
+});
+
+onDeactivated(() => {
+	isActive = false;
+});
+
+onActivated(() => {
+	// 初回マウント時は init() で既読になるので、<KeepAlive> からの復帰時のみ処理する
+	if (isActive) return;
+	isActive = true;
+	if (isTop()) {
+		paginator.releaseQueue();
+	}
+	if (window.document.visibilityState === 'visible') {
+		// 一覧を開き直したので、ページを開いたとき (init) と同様にすべて既読にする
+		readNotificationsOnScreen(true);
 	}
 });
 

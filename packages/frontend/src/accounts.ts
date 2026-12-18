@@ -136,8 +136,19 @@ export function replaceCurrentAccountData(accountData: Misskey.entities.MeDetail
 	miLocalStorage.setItem('account', JSON.stringify($i));
 }
 
+// 未読通知の状態をローカルで変更するたびに進める世代番号
+// (i の取得中に既読化・未読通知の受信が起きた場合に、遅れて返った古い未読数で上書きしないために使う)
+let unreadNotificationStateEpoch = 0;
+
+export function getUnreadNotificationStateEpoch() {
+	return unreadNotificationStateEpoch;
+}
+
 export function updateCurrentAccount(accountData: Partial<Misskey.entities.MeDetailed>) {
 	if (!$i) return;
+	if ('hasUnreadNotification' in accountData || 'unreadNotificationsCount' in accountData) {
+		unreadNotificationStateEpoch++;
+	}
 	for (const [key, value] of Object.entries(accountData)) {
 		($i[key as keyof typeof accountData] as any) = value;
 	}
@@ -150,7 +161,20 @@ export function updateCurrentAccount(accountData: Partial<Misskey.entities.MeDet
 export async function refreshCurrentAccount() {
 	if (!$i) return;
 	const me = $i;
-	return fetchAccount($i.token, $i.id).then(replaceCurrentAccountData).catch(reason => {
+	const epochAtStart = unreadNotificationStateEpoch;
+	return fetchAccount($i.token, $i.id).then(accountData => {
+		if ($i != null && unreadNotificationStateEpoch !== epochAtStart) {
+			// 取得中にローカルの未読状態が更新されたので、取得結果の未読状態は古い可能性がある
+			// (取得中の既読化・新着通知の受信を反映済みの、現在の未読状態を保持する)
+			replaceCurrentAccountData({
+				...accountData,
+				hasUnreadNotification: $i.hasUnreadNotification,
+				unreadNotificationsCount: $i.unreadNotificationsCount,
+			});
+		} else {
+			replaceCurrentAccountData(accountData);
+		}
+	}).catch(reason => {
 		if (reason === isAccountDeleted) {
 			removeAccount(host, me.id);
 			if (Object.keys(store.s.accountTokens).length > 0) {
