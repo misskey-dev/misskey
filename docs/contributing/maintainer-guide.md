@@ -78,3 +78,35 @@ An actual domain will be assigned so you can test the federation.
 > - To distribute responsibility
 > - To check direct commits to develop
 > - To celebrate the release together 🎉
+
+### Rebuild the latest stable Docker image with a newer Node.js
+
+Use **Publish Docker image** in GitHub Actions on the default branch of `misskey-dev/misskey`.
+Supply both `stable_tag` (e.g. `2026.12.0`) and `node_version` (e.g. `26.15.1`).
+Check Node.js compatibility with the release before dispatching, especially for major upgrades.
+Leaving both inputs empty keeps the normal publish behavior for the selected ref.
+
+The workflow checks the latest stable GitHub release, builds its exact Git commit with
+the Dockerfile's existing distribution suffix, and tests startup on Linux amd64 and arm64.
+It does not change the Git tag or publish a new GitHub release.
+For changes to Misskey itself, follow the regular release process.
+
+| Example Docker Hub tag | What it follows |
+| --- | --- |
+| `2026.12.0` | Recommended image of this release |
+| `2026.12.0--node` | Latest Node.js build of this release, including major upgrades |
+| `2026.12.0--node-26` | Latest Node.js 26 build of this release |
+| `2026.12.0--node-26.15.1` | One fixed multi-platform image |
+| `2026.12`, `2026`, `latest` | Latest recommended stable image within each range |
+
+The first rebuild also pins the previous image, e.g. `2026.12.0--node-26.13.1`.
+A fixed tag cannot be reused to refresh OS packages with the same Node.js version.
+Before enabling publication, configure a Docker Hub immutability rule for fixed tags.
+The registry must prevent concurrent writes between the workflow's check and push. Match
+`^[0-9]+[.][0-9]+[.][0-9]+--node-[0-9]+[.][0-9]+[.][0-9]+$`.
+Avoid manual pushes and reruns of old workflows that predate these checks.
+
+Tag updates are sequential. If publication stops midway, start a **new run** with the
+same inputs. It verifies and tests the existing fixed image again before finishing the
+remaining aliases. Investigate unexpected digests before taking further action.
+Users following a moving tag can run `docker compose pull` and `docker compose up -d`.
