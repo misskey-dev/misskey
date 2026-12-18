@@ -9,9 +9,10 @@ import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import { In } from 'typeorm';
 import { ReplyError } from 'ioredis';
 import { DI } from '@/di-symbols.js';
-import type { UsersRepository } from '@/models/_.js';
+import type { NotesRepository, UsersRepository } from '@/models/_.js';
 import type { MiUser } from '@/models/User.js';
 import type { MiNotification } from '@/models/Notification.js';
+import type { MiNote } from '@/models/Note.js';
 import { bindThis } from '@/decorators.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { PushNotificationService } from '@/core/PushNotificationService.js';
@@ -22,6 +23,7 @@ import type { Config } from '@/config.js';
 import { UserListService } from '@/core/UserListService.js';
 import { FilterUnionByProperty, groupedNotificationTypes, obsoleteNotificationTypes } from '@/types.js';
 import { trackPromise } from '@/misc/promise-tracker.js';
+import { checkWordMute } from '@/misc/check-word-mute.js';
 // import { escapeHtml } from '@/misc/escape-html.js';
 
 @Injectable()
@@ -37,6 +39,9 @@ export class NotificationService implements OnApplicationShutdown {
 
 		@Inject(DI.usersRepository)
 		private usersRepository: UsersRepository,
+
+		@Inject(DI.notesRepository)
+		private notesRepository: NotesRepository,
 
 		private notificationEntityService: NotificationEntityService,
 		private idService: IdService,
@@ -147,6 +152,14 @@ export class NotificationService implements OnApplicationShutdown {
 			}
 		}
 
+		// ハードワードミュートに該当するノートに関する通知は作成しない
+		const noteId = (data as { noteId?: MiNote['id'] }).noteId;
+		if (noteId != null && profile.hardMutedWords.length > 0) {
+			if (await this.isNoteHardMuted(noteId, notifieeId, profile.hardMutedWords)) {
+				return null;
+			}
+		}
+
 		const createdAt = new Date();
 		let notification: FilterUnionByProperty<MiNotification, 'type', T>;
 		let redisId: string;
@@ -200,6 +213,29 @@ export class NotificationService implements OnApplicationShutdown {
 		}, () => { /* aborted, ignore it */ });
 
 		return notification;
+	}
+
+	@bindThis
+	private async isNoteHardMuted(
+		noteId: MiNote['id'],
+		notifieeId: MiUser['id'],
+		hardMutedWords: (string[] | string)[],
+	): Promise<boolean> {
+		const note = await this.notesRepository.findOne({
+			where: { id: noteId },
+			relations: {
+				reply: true,
+				renote: true,
+			},
+		});
+		if (note == null) return false;
+
+		const notesToCheck = [note, note.reply, note.renote].filter((x): x is MiNote => x != null);
+		for (const n of notesToCheck) {
+			if (await checkWordMute(n, { id: notifieeId }, hardMutedWords)) return true;
+		}
+
+		return false;
 	}
 
 	// TODO
