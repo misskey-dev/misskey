@@ -96,7 +96,10 @@ function registry(node = input.node) {
 		 * @returns {void}
 		 */
 		create(name, hashes) {
-			if (hashes.length > 1) assert.deepEqual(hashes, Object.values(parts));
+			if (hashes.length > 1) {
+				assert.deepEqual(hashes, Object.values(parts));
+			}
+
 			tags.set(name, hashes.length === 1 ? hashes[0] : next);
 		},
 	};
@@ -111,7 +114,10 @@ test('initial stable release publishes the Node tags as well as existing aliases
 	publish(store, release, parts, latest);
 
 	assert.deepEqual([...store.tags.keys()].sort(), [...aliases, pin, tag + '--node', tag + '--node-26'].sort());
-	for (const digest of store.tags.values()) assert.equal(digest, next);
+
+	for (const digest of store.tags.values()) {
+		assert.equal(digest, next);
+	}
 });
 
 test('an older regular release can finish without moving newer aliases back', () => {
@@ -121,8 +127,13 @@ test('an older regular release can finish without moving newer aliases back', ()
 
 	const inspect = store.inspect;
 	store.inspect = digest => {
-		if (digest === hash('c')) return index('28.0.0', '2027.1.0');
-		if (digest === hash('d')) return index('26.15.1', '2026.12.1');
+		if (digest === hash('c')) {
+			return index('28.0.0', '2027.1.0');
+		}
+
+		if (digest === hash('d')) {
+			return index('26.15.1', '2026.12.1');
+		}
 
 		return inspect(digest);
 	};
@@ -144,12 +155,20 @@ test('an older regular release can finish without moving newer aliases back', ()
 test('first rebuild preserves the old index and never touches prereleases', () => {
 	const store = registry();
 	const untouched = ['2026.12.1-alpha.0', '2026.12.0-beta.1', '2026.12.0-rc.0', 'develop', 'edge'];
-	for (const name of untouched) store.tags.set(name, old);
+
+	for (const name of untouched) {
+		store.tags.set(name, old);
+	}
 
 	publish(store, plan(store, input), parts, latest);
 
-	for (const name of [...untouched, oldPin]) assert.equal(store.resolve(name), old);
-	for (const name of [...aliases, tag + '--node', tag + '--node-26', pin]) assert.equal(store.resolve(name), next);
+	for (const name of [...untouched, oldPin]) {
+		assert.equal(store.resolve(name), old);
+	}
+
+	for (const name of [...aliases, tag + '--node', tag + '--node-26', pin]) {
+		assert.equal(store.resolve(name), next);
+	}
 
 	assert.throws(() => plan(store, { ...input, rebuild: false, node: '26.13.1' }));
 });
@@ -244,7 +263,10 @@ test('a concurrent publisher creates the new fixed tag while the old image is be
 	const create = store.create;
 	store.create = (name, hashes) => {
 		create(name, hashes);
-		if (name === oldPin) store.tags.set(pin, hash('c'));
+
+		if (name === oldPin) {
+			store.tags.set(pin, hash('c'));
+		}
 	};
 
 	assert.throws(() => publish(store, release, parts, latest), /Fixed tag appeared/);

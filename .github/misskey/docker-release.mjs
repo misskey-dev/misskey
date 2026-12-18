@@ -178,7 +178,9 @@ export function registry(image) {
 				return manifest.digest;
 			} catch (error) {
 				// 照会に失敗しただけで固定タグを上書きしないよう、エラーの種類を限定する。
-				if (/** @type {{ stderr?: string }} */ (error).stderr?.trim().endsWith(`${ref}: not found`)) return null;
+				if (/** @type {{ stderr?: string }} */ (error).stderr?.trim().endsWith(`${ref}: not found`)) {
+					return null;
+				}
 
 				throw error;
 			}
@@ -274,7 +276,10 @@ export function plan(store, { tag, sha, node, rebuild }) {
 	const candidate = /** @type {ImageDescription | null} */ (
 		target && describe(store.inspect(target), sha)
 	);
-	if (candidate) assert.equal(candidate.node, node);
+
+	if (candidate) {
+		assert.equal(candidate.node, node);
+	}
 
 	return { tag, sha, node, rebuild, current, previous, target, parts: candidate?.parts ?? {} };
 }
@@ -312,9 +317,15 @@ export function publish(store, release, parts, resolveSha = releaseSha) {
 	const aliases = [major(tag, node), `${tag}--node`, ...shared, tag];
 	const pin = fixed(tag, node);
 
-	for (const arch of architectures) assert.match(parts[arch], digest);
+	for (const arch of architectures) {
+		assert.match(parts[arch], digest);
+	}
+
 	assert.notEqual(parts.amd64, parts.arm64);
-	if (target) assert.deepEqual(parts, release.parts);
+
+	if (target) {
+		assert.deepEqual(parts, release.parts);
+	}
 
 	// 再開時に更新前のイメージを特定できるよう、Misskey のバージョンタグ（例 `2026.12.0`）は最後に切り替える。
 	const before = new Map(aliases.map(alias => [alias, store.resolve(alias)]));
@@ -325,11 +336,18 @@ export function publish(store, release, parts, resolveSha = releaseSha) {
 	const versions = new Map();
 
 	for (const [alias, value] of before) {
-		if (value && (value === current || value === target)) continue;
-		if (!value && (!current || alias.includes('--node'))) continue;
+		if (value && (value === current || value === target)) {
+			continue;
+		}
+
+		if (!value && (!current || alias.includes('--node'))) {
+			continue;
+		}
 
 		if (!rebuild && value && shared.includes(alias)) {
-			if (!versions.has(value)) versions.set(value, publishedVersion(store, value));
+			if (!versions.has(value)) {
+				versions.set(value, publishedVersion(store, value));
+			}
 
 			const comparison = /** @type {string} */ (versions.get(value)).localeCompare(tag, 'en', { numeric: true });
 			if (comparison > 0) {
@@ -337,7 +355,9 @@ export function publish(store, release, parts, resolveSha = releaseSha) {
 				continue;
 			}
 
-			if (comparison < 0 && !current) continue;
+			if (comparison < 0 && !current) {
+				continue;
+			}
 		}
 
 		throw new Error(`Unexpected digest for ${alias}`);
@@ -351,13 +371,19 @@ export function publish(store, release, parts, resolveSha = releaseSha) {
 		const oldPin = fixed(tag, /** @type {string} */ (previous));
 		const existing = store.resolve(oldPin);
 
-		if (!existing) store.create(oldPin, [current]);
+		if (!existing) {
+			store.create(oldPin, [current]);
+		}
+
 		assert.equal(store.resolve(oldPin), current);
 
 		// メジャー更新の場合は、旧系列の最終ビルドも残す。
 		const oldMajor = major(tag, /** @type {string} */ (previous));
 		if (oldMajor !== major(tag, node)) {
-			if (!store.resolve(oldMajor)) store.create(oldMajor, [current]);
+			if (!store.resolve(oldMajor)) {
+				store.create(oldMajor, [current]);
+			}
+
 			assert.equal(store.resolve(oldMajor), current);
 		}
 	}
@@ -370,20 +396,28 @@ export function publish(store, release, parts, resolveSha = releaseSha) {
 
 	const hash = /** @type {string} */ (store.resolve(pin));
 	assert.match(hash, digest);
-	if (target) assert.equal(hash, target);
+
+	if (target) {
+		assert.equal(hash, target);
+	}
+
 	assert.deepEqual(describe(store.inspect(hash), sha), { node, parts });
 
 	// 公開対象と各タグの参照先が変わっていないことを確認しながら切り替える。
 	assert.equal(resolveSha(tag, rebuild), sha);
 
 	for (const [alias, value] of before) {
-		if (value === hash) continue;
+		if (value === hash) {
+			continue;
+		}
 
 		assert.equal(store.resolve(alias), value, `Tag changed during publication: ${alias}`);
 		store.create(alias, [hash]);
 	}
 
-	for (const alias of [pin, ...before.keys()]) assert.equal(store.resolve(alias), hash);
+	for (const alias of [pin, ...before.keys()]) {
+		assert.equal(store.resolve(alias), hash);
+	}
 
 	return hash;
 }
@@ -412,7 +446,11 @@ function prepare(store) {
 	}
 
 	const sha = releaseSha(tag, rebuild);
-	if (!rebuild) assert.equal(sha, GITHUB_SHA);
+
+	if (!rebuild) {
+		assert.equal(sha, GITHUB_SHA);
+	}
+
 	assert.equal(JSON.parse(sourceFile('package.json', sha)).version, tag);
 
 	// リリース時の Dockerfile からディストリビューションの指定を引き継ぐ。
