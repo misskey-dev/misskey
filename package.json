@@ -71,6 +71,7 @@
 		"globals": "17.15.0",
 		"ncp": "2.0.0",
 		"start-server-and-test": "3.0.13",
+		"tsrs": "7.1.0",
 		"typescript": "npm:@typescript/typescript6@6.0.2"
 	}
 }
