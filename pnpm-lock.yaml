@@ -451,6 +451,12 @@ importers:
       deep-email-validator:
         specifier: 0.1.27
         version: 0.1.27
+      domhandler:
+        specifier: 6.0.1
+        version: 6.0.1
+      domutils:
+        specifier: 4.0.2
+        version: 4.0.2
       fastify:
         specifier: 5.12.8
         version: 5.12.8
@@ -469,6 +475,9 @@ importers:
       hpagent:
         specifier: 1.2.0
         version: 1.2.0
+      htmlparser2:
+        specifier: 12.0.0
+        version: 12.0.0
       http-link-header:
         specifier: 2.0.0
         version: 2.0.0
@@ -523,9 +532,6 @@ importers:
       node-fetch:
         specifier: 3.3.2
         version: 3.3.2
-      node-html-parser:
-        specifier: 9.0.16
-        version: 9.0.16
       nodemailer:
         specifier: 10.6.4
         version: 10.6.4
@@ -6583,9 +6589,6 @@ packages:
     resolution: {integrity: sha512-FpNzOLFACKG0oRBYbZ5WOeWD1EqRTIWX90MaRIWTO18lVYPx8fqIjrdS3pihjnCkSmgop6zVGkSqg1vXZLksuw==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
     hasBin: true
-
-  node-html-parser@9.0.16:
-    resolution: {integrity: sha512-GgbzYGtM3yoHYUjuNVAEX4/I4pTqqNFnlOb7KvCo0XuNARQgNbaJQ2wg0u6nNIeli7WBEQYp+GoYDW8oEbDE4A==}
 
   nodemailer@10.6.4:
     resolution: {integrity: sha512-uyC6SAynzDI8ANWhtOHb0crABGYgcCGXDLaavYYIH/NqL8upzRfAL/SW8LXPPx93JVFAqKMV6TFTPTc1HfRvxQ==}
@@ -14431,11 +14434,6 @@ snapshots:
       tinyglobby: 0.2.17
       undici: 8.12.3
       which: 7.0.0
-
-  node-html-parser@9.0.16:
-    dependencies:
-      css-select: 5.2.2
-      entities: 8.1.0
 
   nodemailer@10.6.4: {}
 
