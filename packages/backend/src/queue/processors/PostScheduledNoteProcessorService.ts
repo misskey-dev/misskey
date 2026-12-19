@@ -39,6 +39,21 @@ export class PostScheduledNoteProcessorService {
 			return;
 		}
 
+		if (draft.user.isDeleted) {
+			return;
+		}
+
+		// 投稿できない状態のアカウントからは投稿しない
+		// 凍結解除後などに再度予約できるよう、下書き自体は残しておく
+		if (draft.user.isSuspended || draft.user.movedToUri != null) {
+			await this.noteDraftsRepository.update(draft.id, { isActuallyScheduled: false });
+
+			this.notificationService.createNotification(draft.userId, 'scheduledNotePostFailed', {
+				noteDraftId: draft.id,
+			});
+			return;
+		}
+
 		try {
 			const note = await this.noteCreateService.fetchAndCreate(draft.user, {
 				createdAt: new Date(),
