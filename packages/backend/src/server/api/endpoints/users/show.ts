@@ -55,8 +55,16 @@ export const meta = {
 			id: '4362f8dc-731f-4ad8-a694-be5a88922a24',
 			httpStatusCode: 404,
 		},
+
+		tooManyUserIds: {
+			message: 'Too many userIds.',
+			code: 'TOO_MANY_USER_IDS',
+			id: '3c2b5348-2d79-4fc9-b7fa-0ea4d3325ab3',
+		},
 	},
 } as const;
+
+const MAX_USER_IDS = 100;
 
 export const paramDef = {
 	allOf: [
@@ -72,7 +80,7 @@ export const paramDef = {
 				{
 					type: 'object',
 					properties: {
-						userIds: { type: 'array', uniqueItems: true, maxItems: 100, items: {
+						userIds: { type: 'array', uniqueItems: true, maxItems: MAX_USER_IDS, items: {
 							type: 'string', format: 'misskey:id',
 						} },
 					},
@@ -131,6 +139,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if ('userIds' in ps) {
 				if (ps.userIds.length === 0) {
 					return [];
+				}
+
+				// userId などと同時に指定されると userIds の maxItems を検証せずにスキーマを通過するため、ここでも確認する
+				if (ps.userIds.length > MAX_USER_IDS) {
+					throw new ApiError(meta.errors.tooManyUserIds);
 				}
 
 				const users = await this.usersRepository.findBy(isModerator ? {
