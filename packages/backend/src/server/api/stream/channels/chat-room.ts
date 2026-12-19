@@ -25,8 +25,8 @@ export class ChatRoomChannel extends Channel {
 	private roomId: string;
 	private room: MiChatRoom;
 	private permissionCheckedAt = 0;
-	private permissionCheck: Promise<boolean | null> | null = null;
 	private disposed = false;
+	private eventQueue: Promise<void> = Promise.resolve();
 
 	constructor(
 		@Inject(REQUEST)
@@ -54,8 +54,8 @@ export class ChatRoomChannel extends Channel {
 		if (room == null) return false;
 		if (!(await this.chatService.hasPermissionToViewRoomTimeline(this.user.id, room))) return false;
 
+		// ここでの確認結果は使わず、最初のイベントで確認し直す (確認から購読開始までの間の所属変更を取りこぼさないため)
 		this.room = room;
-		this.permissionCheckedAt = Date.now();
 
 		this.subscriber.on(`chatRoomStream:${this.roomId}`, this.onEvent);
 
@@ -63,12 +63,20 @@ export class ChatRoomChannel extends Channel {
 	}
 
 	@bindThis
-	private async onEvent(data: GlobalEvents['chatRoom']['payload']) {
-		// 自分の所属が変わったときは、閲覧権限を確認し直す
+	private onEvent(data: GlobalEvents['chatRoom']['payload']) {
+		// 権限の確認を挟んでもイベントの順序が入れ替わらないよう、受け取った順に 1 件ずつ処理する
+		this.eventQueue = this.eventQueue.then(() => this.handleEvent(data)).catch(() => {});
+	}
+
+	@bindThis
+	private async handleEvent(data: GlobalEvents['chatRoom']['payload']) {
+		if (this.disposed) return;
+
+		// 自分の所属が変わったときは、確認済みの結果を使わずに閲覧権限を確認し直す
 		if (data.type === 'internalMembershipUpdated') {
 			if (data.body.userId !== this.user!.id) return;
 
-			const permitted = await this.recheckPermission();
+			const permitted = await this.checkPermission();
 
 			// 確認中に切断されていれば何もしない (同じ ID で接続し直したチャンネルを切断しないため)
 			if (this.disposed) return;
@@ -81,7 +89,7 @@ export class ChatRoomChannel extends Channel {
 
 		// クライアントに転送するのはメッセージ・リアクションのイベントのみ
 		if (data.type === 'message' || data.type === 'deleted' || data.type === 'react' || data.type === 'unreact') {
-			const permitted = await this.hasPermission();
+			const permitted = Date.now() - this.permissionCheckedAt < PERMISSION_RECHECK_INTERVAL ? true : await this.checkPermission();
 
 			// 権限の確認中に切断されていれば送らない
 			if (this.disposed) return;
@@ -96,26 +104,6 @@ export class ChatRoomChannel extends Channel {
 
 			this.send(data);
 		}
-	}
-
-	@bindThis
-	private hasPermission(): Promise<boolean | null> | boolean {
-		if (this.permissionCheck != null) return this.permissionCheck;
-		if (Date.now() - this.permissionCheckedAt < PERMISSION_RECHECK_INTERVAL) return true;
-
-		return this.recheckPermission();
-	}
-
-	/**
-	 * 確認済みの結果を使わずに閲覧権限を確認し直す。確認が終わるまでは、届いたイベントもその結果を待つ
-	 */
-	@bindThis
-	private recheckPermission(): Promise<boolean | null> {
-		const check: Promise<boolean | null> = this.checkPermission().finally(() => {
-			if (this.permissionCheck === check) this.permissionCheck = null;
-		});
-		this.permissionCheck = check;
-		return check;
 	}
 
 	/**
