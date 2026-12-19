@@ -56,8 +56,6 @@ minimumReleaseAgeExclude:
   - '@vizejs/native'
   - '@vizejs/native-*'
   - vize
-  - '@tsrs/*'
-  - tsrs
   - '@typescript/typescript-*'
   - typescript
   # そのうち消す
