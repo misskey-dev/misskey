@@ -46,11 +46,21 @@ export class PostScheduledNoteProcessorService {
 		// 投稿できない状態のアカウントからは投稿しない
 		// 凍結解除後などに再度予約できるよう、下書き自体は残しておく
 		if (draft.user.isSuspended || draft.user.movedToUri != null) {
-			await this.noteDraftsRepository.update(draft.id, { isActuallyScheduled: false });
-
-			this.notificationService.createNotification(draft.userId, 'scheduledNotePostFailed', {
-				noteDraftId: draft.id,
+			// 読み込んだ後に予約し直されていた場合は、新しい予約を解除しない
+			const result = await this.noteDraftsRepository.update({
+				id: draft.id,
+				isActuallyScheduled: true,
+				scheduledAt: draft.scheduledAt,
+			}, {
+				isActuallyScheduled: false,
+				scheduledAt: null,
 			});
+
+			if (result.affected) {
+				this.notificationService.createNotification(draft.userId, 'scheduledNotePostFailed', {
+					noteDraftId: draft.id,
+				});
+			}
 			return;
 		}
 
