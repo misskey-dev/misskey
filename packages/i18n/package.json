@@ -19,7 +19,7 @@
 		"verify": "tsx scripts/verify.ts",
 		"build": "tsx ./build.ts",
 		"watch": "nodemon -w package.json -e json --exec \"tsx ./build.ts --watch\"",
-		"typecheck": "tsc --noEmit",
+		"typecheck": "tsrs --fast --noEmit",
 		"lint": "pnpm typecheck && pnpm eslint",
 		"lint:fix": "pnpm eslint --fix"
 	},
