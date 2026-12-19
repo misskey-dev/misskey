@@ -41,23 +41,14 @@ export const useWidgetPropsManager = <F extends FormWithDefault>(
 	save: () => void;
 	configure: () => void;
 } => {
-	const widgetProps = reactive((() => {
-		const np = getDefaultFormValues(propsDef);
-		if (props.widget?.data != null) {
-			for (const key of Object.keys(props.widget.data) as (keyof F)[]) {
-				np[key] = props.widget.data[key] as GetFormResultType<F>[typeof key];
-			}
-		}
-		return np;
-	})());
+	const widgetProps = reactive(getDefaultFormValues(propsDef));
 
-	watch(() => props.widget?.data, (to) => {
-		if (to != null) {
-			for (const key of Object.keys(propsDef)) {
-				(widgetProps as any)[key] = to[key];
-			}
+	watch(() => props.widget?.data, (data) => {
+		for (const key of Object.keys(propsDef)) {
+			const value = data?.[key];
+			(widgetProps as Record<string, unknown>)[key] = value === undefined ? propsDef[key].default : value;
 		}
-	}, { deep: true });
+	}, { deep: true, immediate: true });
 
 	const save = throttle(3000, () => {
 		emit('updateProps', widgetProps as GetFormResultType<F>);
