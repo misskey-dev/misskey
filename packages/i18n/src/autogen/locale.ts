@@ -8407,6 +8407,10 @@ export interface Locale extends ILocale {
              */
             "canUseTranslator": string;
             /**
+             * MCPの利用
+             */
+            "canUseMcp": string;
+            /**
              * チャンネルの作成
              */
             "canCreateChannel": string;
