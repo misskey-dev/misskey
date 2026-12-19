@@ -79,8 +79,8 @@ void main() {
 	vec3 color = in_color.rgb;
 
 	// ホワイトバランスは線形光で Bradford 色順応行列を掛けて補正する
-	// 彩度の高い色は行列の非対角成分で負になり得るため、0 未満を切り捨てる
-	color = linear2srgb(max(u_whiteBalanceMatrix * srgb2linear(color), 0.0));
+	// 補正後の値は [0, 1] に制限してから後続の色調整へ渡す
+	color = linear2srgb(clamp(u_whiteBalanceMatrix * srgb2linear(color), 0.0, 1.0));
 
 	color = color * u_brightness;
 	color += vec3(u_lightness);
