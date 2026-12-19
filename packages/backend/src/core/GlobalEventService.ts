@@ -185,10 +185,8 @@ export interface ChatEventTypes {
 }
 
 export interface ChatRoomEventTypes extends ChatEventTypes {
-	// サーバー内部でのみ使用し、クライアントには転送しない
-	memberLeft: {
-		userId: MiUser['id'];
-	};
+	// internal なイベントはクライアントには転送しない
+	internalMembershipUpdated: { userId: MiUser['id']; };
 }
 
 export interface ReversiEventTypes {

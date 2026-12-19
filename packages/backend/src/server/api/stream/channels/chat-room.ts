@@ -63,19 +63,23 @@ export class ChatRoomChannel extends Channel {
 
 	@bindThis
 	private async onEvent(data: GlobalEvents['chatRoom']['payload']) {
-		if (data.type === 'memberLeft') {
+		// 自分の所属が変わったときは、閲覧権限を確認し直す
+		if (data.type === 'internalMembershipUpdated') {
 			if (data.body.userId === this.user!.id && !(await this.checkPermission())) {
 				this.connection.disconnectChannel(this.id);
 			}
 			return;
 		}
 
-		if (!(await this.hasPermission())) {
-			this.connection.disconnectChannel(this.id);
-			return;
-		}
+		// クライアントに転送するのはメッセージ・リアクションのイベントのみ
+		if (data.type === 'message' || data.type === 'deleted' || data.type === 'react' || data.type === 'unreact') {
+			if (!(await this.hasPermission())) {
+				this.connection.disconnectChannel(this.id);
+				return;
+			}
 
-		this.send(data.type, data.body);
+			this.send(data);
+		}
 	}
 
 	@bindThis
