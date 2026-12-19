@@ -12,6 +12,7 @@ import * as distort from '../image-compositor-functions/distort.js';
 import * as polkadot from '../image-compositor-functions/polkadot.js';
 import * as tearing from '../image-compositor-functions/tearing.js';
 import * as grayscale from '../image-compositor-functions/grayscale.js';
+import * as sepia from '../image-compositor-functions/sepia.js';
 import * as invert from '../image-compositor-functions/invert.js';
 import * as mirror from '../image-compositor-functions/mirror.js';
 import * as stripe from '../image-compositor-functions/stripe.js';
@@ -36,6 +37,7 @@ export const FXS = {
 	polkadot,
 	tearing,
 	grayscale,
+	sepia,
 	invert,
 	mirror,
 	stripe,
