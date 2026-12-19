@@ -14,7 +14,7 @@ uniform float u_contrast;
 uniform float u_hue;
 uniform float u_lightness;
 uniform float u_saturation;
-uniform vec3 u_whiteBalanceGain;
+uniform mat3 u_whiteBalanceMatrix;
 out vec4 out_color;
 
 vec3 srgb2linear(vec3 c) {
@@ -78,8 +78,9 @@ void main() {
 	vec4 in_color = texture(in_texture, in_uv);
 	vec3 color = in_color.rgb;
 
-	// ホワイトバランスは線形光で RGB 各チャンネルにゲインを掛けて補正する (von Kries 型)
-	color = linear2srgb(srgb2linear(color) * u_whiteBalanceGain);
+	// ホワイトバランスは線形光で Bradford 色順応行列を掛けて補正する
+	// 彩度の高い色は行列の非対角成分で負になり得るため、0 未満を切り捨てる
+	color = linear2srgb(max(u_whiteBalanceMatrix * srgb2linear(color), 0.0));
 
 	color = color * u_brightness;
 	color += vec3(u_lightness);
