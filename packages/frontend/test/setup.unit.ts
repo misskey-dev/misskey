@@ -59,6 +59,8 @@ export const preferState: Record<string, unknown> = {
 	},
 
 	mutingEmojis: [],
+	disableShowingAnimatedImages: false,
+	showAvatarDecorations: true,
 };
 
 export let preferReactive: Record<string, Ref<unknown>> = {};
