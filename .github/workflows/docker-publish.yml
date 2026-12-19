@@ -26,6 +26,10 @@ jobs:
             exit 1
           fi
 
+      # バージョン表記が不正、またはタグと package.json が食い違う場合は公開しない
+      - name: Check version
+        run: node scripts/check-version.mjs "$GITHUB_REF_NAME"
+
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
 

@@ -33,6 +33,8 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
 
+      - run: node scripts/check-version.mjs
+
       - run: pnpm i --frozen-lockfile
 
       - run: cp .github/misskey/test.yml .config/test.yml
