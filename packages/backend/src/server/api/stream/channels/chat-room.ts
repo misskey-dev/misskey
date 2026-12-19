@@ -25,7 +25,8 @@ export class ChatRoomChannel extends Channel {
 	private roomId: string;
 	private room: MiChatRoom;
 	private permissionCheckedAt = 0;
-	private permissionCheck: Promise<boolean> | null = null;
+	private permissionCheck: Promise<boolean | null> | null = null;
+	private disposed = false;
 
 	constructor(
 		@Inject(REQUEST)
@@ -65,7 +66,7 @@ export class ChatRoomChannel extends Channel {
 	private async onEvent(data: GlobalEvents['chatRoom']['payload']) {
 		// 自分の所属が変わったときは、閲覧権限を確認し直す
 		if (data.type === 'internalMembershipUpdated') {
-			if (data.body.userId === this.user!.id && !(await this.checkPermission())) {
+			if (data.body.userId === this.user!.id && (await this.checkPermission()) === false) {
 				this.connection.disconnectChannel(this.id);
 			}
 			return;
@@ -73,17 +74,25 @@ export class ChatRoomChannel extends Channel {
 
 		// クライアントに転送するのはメッセージ・リアクションのイベントのみ
 		if (data.type === 'message' || data.type === 'deleted' || data.type === 'react' || data.type === 'unreact') {
-			if (!(await this.hasPermission())) {
+			const permitted = await this.hasPermission();
+
+			// 権限の確認中に切断されていれば送らない
+			if (this.disposed) return;
+
+			if (permitted === false) {
 				this.connection.disconnectChannel(this.id);
 				return;
 			}
+
+			// 権限を確認できなかった場合は、切断せずにこのイベントだけ送らない
+			if (permitted === null) return;
 
 			this.send(data);
 		}
 	}
 
 	@bindThis
-	private hasPermission(): Promise<boolean> | boolean {
+	private hasPermission(): Promise<boolean | null> | boolean {
 		if (this.permissionCheck != null) return this.permissionCheck;
 		if (Date.now() - this.permissionCheckedAt < PERMISSION_RECHECK_INTERVAL) return true;
 
@@ -93,15 +102,19 @@ export class ChatRoomChannel extends Channel {
 		return this.permissionCheck;
 	}
 
+	/**
+	 * 閲覧権限を確認する。確認できなかった場合は null を返す
+	 */
 	@bindThis
-	private async checkPermission(): Promise<boolean> {
+	private async checkPermission(): Promise<boolean | null> {
 		try {
 			const permitted = await this.chatService.hasPermissionToViewRoomTimeline(this.user!.id, this.room);
 			this.permissionCheckedAt = Date.now();
 			return permitted;
 		} catch {
 			// 一時的なエラーで切断しないよう、次のイベント受信時に確認し直す
-			return true;
+			this.permissionCheckedAt = 0;
+			return null;
 		}
 	}
 
@@ -118,6 +131,7 @@ export class ChatRoomChannel extends Channel {
 
 	@bindThis
 	public dispose() {
+		this.disposed = true;
 		this.subscriber.off(`chatRoomStream:${this.roomId}`, this.onEvent);
 	}
 }
