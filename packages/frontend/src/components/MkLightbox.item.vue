@@ -6,7 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div
 	ref="rootEl"
-	:class="$style.root"
+	:class="[$style.root, {
+		[$style.reduceAnimation]: !animationEnabled,
+	}]"
 >
 	<div
 		ref="mainEl"
@@ -200,11 +202,11 @@ export function calculateSourceTransform({
 
 <script lang="ts" setup>
 import { computed, nextTick, ref, useTemplateRef, markRaw, watch, provide, onBeforeUnmount, defineAsyncComponent } from 'vue';
-import MkBlurhash from '@/components/MkBlurhash.vue';
 import XControl from './MkLightbox.item.controls.vue';
-import type XAudioVisualizer__TypeReferenceOnly from './MkLightbox.item.audio-visualizer.vue';
 import XFileInfo from './MkLightbox.item.fileinfo.vue';
+import type XAudioVisualizer__TypeReferenceOnly from './MkLightbox.item.audio-visualizer.vue';
 import type { MenuItem } from '@/types/menu.js';
+import MkBlurhash from '@/components/MkBlurhash.vue';
 import { DI } from '@/di.js';
 import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
@@ -275,6 +277,7 @@ const volume = ref(0.25);
 const isMediaReady = computed(() => mediaControl.value?.isReady ?? false);
 const isMediaPlaying = computed(() => mediaControl.value?.isPlaying ?? false);
 const isMediaActuallyPlaying = computed(() => mediaControl.value?.isActuallyPlaying ?? false);
+const animationEnabled = prefer.s.animation;
 let canOpenAnimation = false;
 
 const contentHideFileIcon = computed(() => {
@@ -305,7 +308,7 @@ const contentHideFileText = computed(() => {
 const videoAspectRatio = ref<number | null>(
 	props.content.width != null && props.content.height != null && props.content.width > 0 && props.content.height > 0
 		? props.content.width / props.content.height
-		: null
+		: null,
 );
 
 function onVideoLoadedMetadata() {
@@ -405,7 +408,7 @@ function getScaleAndTranslationForSourceElement() {
 	});
 }
 
-if (props.content.sourceElement != null && props.activated) {
+if (animationEnabled && props.content.sourceElement != null && props.activated) {
 	const sourceTransform = getScaleAndTranslationForSourceElement();
 	if (sourceTransform != null) {
 		transform.value.scale = sourceTransform.scale;
@@ -415,7 +418,7 @@ if (props.content.sourceElement != null && props.activated) {
 	}
 }
 
-const hideForFallback = ref(!canOpenAnimation);
+const hideForFallback = ref(animationEnabled && !canOpenAnimation);
 
 const isZooming = ref(false);
 
@@ -472,12 +475,14 @@ function zoomInTo(x: number, y: number, factor = 1.1, withAnimation = false, cla
 		};
 }
 
-function resetToNeutral() {
+function resetToNeutral(withAnimation = true) {
 	if (rootEl.value == null) return;
 
 	isZooming.value = false;
 
-	enableTransition.value = true;
+	// 既に初期位置のときはtransitionendが発火せずtransitionが有効なまま残ってしまうため、有効にしない
+	const isNeutral = transform.value.x === 0 && transform.value.y === 0 && transform.value.scale === 1;
+	enableTransition.value = withAnimation && !isNeutral;
 	rootEl.value.offsetHeight; // reflow
 	transform.value.scale = 1;
 	transform.value.x = 0;
@@ -489,7 +494,7 @@ function closeThis() {
 
 	infoShowing.value = false;
 
-	if (rootEl.value == null) return;
+	if (rootEl.value == null || !animationEnabled) return;
 
 	const sourceTransform = getScaleAndTranslationForSourceElement();
 	if (sourceTransform != null) {
@@ -550,6 +555,8 @@ const AXIS_SWIPE_HYSTERISIS = 10;
 const MIN_VELOCITY_TO_SWIPE = 0.5;
 /**縦スワイプで閉じるのに必要な移動量の、ビューポート高の1/3に対する比 */
 const MIN_RATIO_TO_CLOSE = 0.4;
+/** 等倍からのピンチで閉じる表示倍率 */
+const PINCH_CLOSE_SCALE = 0.6;
 /** 横スワイプで前後のコンテンツに移動するのに必要な移動量 (px) */
 const HORIZONTAL_SWIPE_DISTANCE_THRESHOLD = 150;
 /** 速度を平均する時間窓 (ms) */
@@ -571,6 +578,8 @@ let swipeOrigin = { x: 0, y: 0 };
 
 const pointerEventCache = new Map<number, PointerEvent>();
 let pointerVec = { x: 0, y: 0 };
+let pinchStartScale: number | null = null;
+let prevTwoTouchPointsDistance = 0;
 
 // 単発のpointermoveの増分から速度を求めると、表示のリフレッシュレートを超える頻度で
 // pointermoveを発火する環境では値が暴れるため、直近VELOCITY_WINDOW msの平均を取る
@@ -648,6 +657,12 @@ function onPointerdown(ev: PointerEvent) {
 	pointerEventCache.set(ev.pointerId, ev);
 	mainEl.value.setPointerCapture(ev.pointerId);
 
+	if (pointerEventCache.size === 2) {
+		const [a, b] = pointerEventCache.values();
+		prevTwoTouchPointsDistance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+		pinchStartScale = transform.value.scale;
+	}
+
 	isDragging = true;
 	isClick = pointerEventCache.size === 1;
 	clickAction = resolveClickAction(ev.target);
@@ -674,12 +689,10 @@ function onPointerdown(ev: PointerEvent) {
 	}
 }
 
-let prevTwoTouchPointsDistance = 0;
-
 function onPointermove(ev: PointerEvent) {
 	const currentTime = ev.timeStamp;
 
-	if (pointerEventCache.size === 0) {
+	if (!pointerEventCache.has(ev.pointerId)) {
 		return;
 	}
 
@@ -691,8 +704,7 @@ function onPointermove(ev: PointerEvent) {
 		isVerticalSwiping = false;
 		isHorizontalSwiping = false;
 		isClick = false;
-		const a = Array.from(pointerEventCache.values())[0];
-		const b = Array.from(pointerEventCache.values())[1];
+		const [a, b] = pointerEventCache.values();
 		const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
 		if (prevTwoTouchPointsDistance > 0) {
 			const delta = distance - prevTwoTouchPointsDistance;
@@ -759,11 +771,12 @@ function onPointermove(ev: PointerEvent) {
 }
 
 function onPointerup(ev: PointerEvent) {
-	if (mainEl.value == null) return;
+	if (mainEl.value == null || !pointerEventCache.delete(ev.pointerId)) return;
 	isBackgroundTap = isBackgroundTap && isOutsideContent(ev.clientX, ev.clientY);
-	pointerEventCache.delete(ev.pointerId);
 	mainEl.value.releasePointerCapture(ev.pointerId);
 	prevTwoTouchPointsDistance = 0;
+	if (pointerEventCache.size > 1) return;
+
 	isDragging = false;
 	if (currentPointerId === ev.pointerId) {
 		currentPointerId = null;
@@ -803,6 +816,15 @@ function onPointerup(ev: PointerEvent) {
 	isVerticalSwiping = false;
 	isHorizontalSwiping = false;
 
+	const shouldCloseByPinch = pinchStartScale === 1 && transform.value.scale <= PINCH_CLOSE_SCALE;
+	pinchStartScale = null;
+	if (shouldCloseByPinch) {
+		// 閉じるアニメーション中は残った指の操作も終了済みとして扱う
+		pointerEventCache.clear();
+		closeThis();
+		return;
+	}
+
 	onZoomGestureEnd();
 }
 
@@ -811,10 +833,10 @@ const doubleTapDetector = makeDoubleTapDetector((ev) => {
 
 	if (isZooming.value) {
 		isZooming.value = false;
-		resetToNeutral();
+		resetToNeutral(animationEnabled);
 	} else {
 		isZooming.value = true;
-		zoomInTo(ev.touches[0].clientX, ev.touches[0].clientY, 2, true);
+		zoomInTo(ev.touches[0].clientX, ev.touches[0].clientY, 2, animationEnabled);
 	}
 });
 
@@ -822,8 +844,10 @@ const doubleTapDetector = makeDoubleTapDetector((ev) => {
 function cancelPointerGesture() {
 	const wasVerticalSwiping = isVerticalSwiping;
 	const wasHorizontalSwiping = isHorizontalSwiping;
+	const wasPinching = pinchStartScale != null;
 
 	pointerEventCache.clear();
+	pinchStartScale = null;
 	prevTwoTouchPointsDistance = 0;
 	currentPointerId = null;
 	isDragging = false;
@@ -839,6 +863,7 @@ function cancelPointerGesture() {
 	doubleTapDetector.reset();
 
 	if (wasVerticalSwiping) resetToNeutral();
+	if (wasPinching) onZoomGestureEnd();
 	if (wasHorizontalSwiping) emit('cancelHorizontalSwipe');
 }
 
@@ -900,7 +925,7 @@ function animateFromSourceToNeutral() {
 	const sourceElement = props.content.sourceElement;
 	if (sourceElement == null || !props.activated) return;
 
-	enableTransition.value = true;
+	enableTransition.value = animationEnabled;
 	rootEl.value.offsetHeight; // reflow
 	transform.value.x = 0;
 	transform.value.y = 0;
@@ -954,7 +979,7 @@ function onClick(ev: MouseEvent) {
 	if (!isTouchUsing || wasBackgroundTap) {
 		if (isZooming.value) {
 			isZooming.value = false;
-			resetToNeutral();
+			resetToNeutral(animationEnabled);
 		} else {
 			closeThis();
 		}
@@ -1057,7 +1082,7 @@ function onActive() {
 function onDeactive() {
 	if (isZooming.value) {
 		isZooming.value = false;
-		resetToNeutral();
+		resetToNeutral(animationEnabled);
 	}
 	if (mediaEl.value != null && props.activated) {
 		mediaEl.value.pause();
@@ -1305,6 +1330,11 @@ defineExpose({
 .header.infoShowing {
 	top: 0px;
 	opacity: 1;
+}
+
+.reduceAnimation .header,
+.reduceAnimation .footer {
+	transition: none;
 }
 
 .title {
