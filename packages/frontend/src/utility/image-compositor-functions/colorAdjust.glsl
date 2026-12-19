@@ -14,7 +14,16 @@ uniform float u_contrast;
 uniform float u_hue;
 uniform float u_lightness;
 uniform float u_saturation;
+uniform vec3 u_whiteBalanceGain;
 out vec4 out_color;
+
+vec3 srgb2linear(vec3 c) {
+	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
+
+vec3 linear2srgb(vec3 c) {
+	return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+}
 
 // RGB to HSL
 vec3 rgb2hsl(vec3 c) {
@@ -68,6 +77,9 @@ vec3 hsl2rgb(vec3 hsl) {
 void main() {
 	vec4 in_color = texture(in_texture, in_uv);
 	vec3 color = in_color.rgb;
+
+	// ホワイトバランスは線形光で RGB 各チャンネルにゲインを掛けて補正する (von Kries 型)
+	color = linear2srgb(srgb2linear(color) * u_whiteBalanceGain);
 
 	color = color * u_brightness;
 	color += vec3(u_lightness);
