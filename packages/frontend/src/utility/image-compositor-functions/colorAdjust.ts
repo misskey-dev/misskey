@@ -123,8 +123,6 @@ export const fn = defineImageCompositorFunction<{
 export const uiDefinition = {
 	name: i18n.ts._imageEffector._fxs.colorAdjust,
 	params: {
-		// 一般的な画像編集ソフトの非 RAW 画像向け表示に合わせ、ケルビンではなく -100 ～ +100 の相対値で表示する
-		// (元画像の光源の色温度が分からないため、ケルビンの絶対値を表示しても意味を持たない)
 		whiteBalance: {
 			label: i18n.ts._imageEffector._fxProps.whiteBalance,
 			type: 'number',
