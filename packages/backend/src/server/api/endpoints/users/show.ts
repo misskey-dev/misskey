@@ -72,7 +72,7 @@ export const paramDef = {
 				{
 					type: 'object',
 					properties: {
-						userIds: { type: 'array', uniqueItems: true, items: {
+						userIds: { type: 'array', uniqueItems: true, maxItems: 100, items: {
 							type: 'string', format: 'misskey:id',
 						} },
 					},
@@ -143,9 +143,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 				// リクエストされた通りに並べ替え
 				// 順番は保持されるけど数は減ってる可能性がある
+				const userMap = new Map(users.map(u => [u.id, u]));
 				const _users: MiUser[] = [];
 				for (const id of ps.userIds) {
-					const user = users.find(x => x.id === id);
+					const user = userMap.get(id);
 					if (user != null) _users.push(user);
 				}
 
