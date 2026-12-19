@@ -83,6 +83,7 @@ import MkSwitch from '@/components/MkSwitch.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkDraggable from '@/components/MkDraggable.vue';
 import { useRouter } from '@/router.js';
+import { safeChannelColor } from '@@/js/channel.js';
 
 const router = useRouter();
 
@@ -95,7 +96,7 @@ const name = ref<string>('');
 const description = ref<string | null>(null);
 const bannerUrl = ref<string | null>(null);
 const bannerId = ref<string | null>(null);
-const color = ref('#000');
+const color = ref('#000000');
 const isSensitive = ref(false);
 const allowRenoteToExternal = ref(true);
 const pinnedNoteIds = ref<Misskey.entities.Note['id'][]>([]);
@@ -123,7 +124,7 @@ async function fetchChannel() {
 	bannerUrl.value = result.bannerUrl;
 	isSensitive.value = result.isSensitive;
 	pinnedNoteIds.value = result.pinnedNoteIds;
-	color.value = result.color;
+	color.value = safeChannelColor(result.color);
 	allowRenoteToExternal.value = result.allowRenoteToExternal;
 
 	channel.value = result;
