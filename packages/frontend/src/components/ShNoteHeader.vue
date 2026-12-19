@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.username"><MkAcct :user="note.user"/></div>
 				<div v-if="note.user.isBot" :class="$style.isBot">bot</div>
 				<div v-if="note.user.badgeRoles" :class="$style.badgeRoles">
-					<img v-for="role in note.user.badgeRoles" :key="role.id" v-tooltip="role.name" :class="$style.badgeRole" :src="role.iconUrl"/>
+					<img v-for="role in note.user.badgeRoles" :key="role.name" v-tooltip="role.name" :class="$style.badgeRole" :src="role.iconUrl ?? undefined"/>
 				</div>
 			</div>
 		</div>
@@ -32,7 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span v-if="note.localOnly" style="margin-left: 0.5em;" :title="i18n.ts._visibility['disableFederation']"><i class="ti ti-rocket-off"></i></span>
 				<span v-if="note.channel" style="margin-left: 0.5em;" :title="note.channel.name"><i class="ti ti-device-tv"></i></span>
 			</div>
-			<MkInstanceTicker v-if="showTicker" :class="$style.ticker" :instance="note.user.instance"/>
+			<MkInstanceTicker v-if="showTicker" :class="$style.ticker" :host="note.user.host" :instance="note.user.instance"/>
 		</div>
 	</div>
 </header>

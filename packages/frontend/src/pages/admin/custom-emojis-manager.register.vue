@@ -353,7 +353,7 @@ function fromDriveFile(it: Misskey.entities.DriveFile): GridItem {
 		aliases: '',
 		license: '',
 		isSensitive: it.isSensitive,
-		isHarmful: it.isHarmful,
+		isHarmful: false, // shrimpia
 		localOnly: false,
 		roleIdsThatCanBeUsedThisEmojiAsReaction: [],
 		type: it.type,

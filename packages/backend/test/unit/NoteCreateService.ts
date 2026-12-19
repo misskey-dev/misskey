@@ -38,6 +38,7 @@ describe('NoteCreateService', () => {
 			user: null,
 			localOnly: false,
 			reactionAcceptance: null,
+			allowHarmfulReaction: true, // shrimpia
 			renoteCount: 0,
 			repliesCount: 0,
 			clippedCount: 0,

@@ -56,6 +56,7 @@ const exampleNote = reactive<Misskey.entities.Note>({
 	visibility: 'public',
 	localOnly: false,
 	reactionAcceptance: null,
+	allowHarmfulReaction: true, // shrimpia
 	renoteCount: 0,
 	repliesCount: 1,
 	reactionCount: 0,

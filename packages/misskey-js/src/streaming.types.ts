@@ -1,3 +1,4 @@
+import type { EmojiSound } from './autogen/models.js'; // shrimpia
 import {
 	Antenna,
 	ChatMessage,
@@ -356,4 +357,8 @@ export type BroadcastEvents = {
 	emojiUpdated: (payload: EmojiUpdated) => void;
 	emojiDeleted: (payload: EmojiDeleted) => void;
 	announcementCreated: (payload: AnnouncementCreated) => void;
+	// #region shrimpia
+	emojiSoundUpdated: (payload: { emojiSounds: EmojiSound[] }) => void;
+	emojiSoundDeleted: (payload: { reaction: string }) => void;
+	// #endregion
 };

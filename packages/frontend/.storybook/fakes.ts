@@ -104,6 +104,7 @@ export function emojiDetailed(id = 'someemojiid', name = 'some_emoji'): entities
 		url: '/client-assets/about-icon.png',
 		license: null,
 		isSensitive: false,
+		isHarmful: false, // shrimpia
 		localOnly: false,
 		roleIdsThatCanBeUsedThisEmojiAsReaction: ['roleId1', 'roleId2'],
 	};
@@ -236,6 +237,7 @@ export function note(id = 'somenoteid'): entities.Note {
 		user: userLite(),
 		visibility: 'public',
 		reactionAcceptance: 'nonSensitiveOnly',
+		allowHarmfulReaction: true, // shrimpia
 		reactionEmojis: {},
 		reactions: {},
 		myReaction: null,
@@ -427,6 +429,7 @@ export function emoji(params?: {
 		category: params?.category ?? null,
 		license: params?.license ?? null,
 		isSensitive: params?.isSensitive ?? false,
+		isHarmful: false, // shrimpia
 		localOnly: params?.localOnly ?? false,
 		roleIdsThatCanBeUsedThisEmojiAsReaction: params?.roleIdsThatCanBeUsedThisEmojiAsReaction ?? [],
 		updatedAt: updatedAt,

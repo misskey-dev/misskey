@@ -81,13 +81,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</div>
 				<MkAd :preferForms="['horizontal', 'horizontal-big']"/>
-				<MkContainer :max-height="300" :foldable="true" class="other">
-					<template #icon><i class="ti ti-clock"></i></template>
-					<template #header>{{ i18n.ts.recentPosts }}</template>
-					<MkPagination v-slot="{items}" :paginator="otherPostsPaginator" :pullToRefresh="false" :class="$style.relatedPagesRoot" class="_gaps">
-						<MkPagePreview v-for="page in items" :key="page.id" :page="page" :class="$style.relatedPagesItem"/>
-					</MkPagination>
-				</MkContainer>
 			</div>
 			<MkError v-else-if="error" @retry="fetchPage()"/>
 			<MkLoading v-else/>
@@ -108,9 +101,6 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import MkMediaImage from '@/components/MkMediaImage.vue';
 import MkImgWithBlurhash from '@/components/MkImgWithBlurhash.vue';
 import MkFollowButton from '@/components/MkFollowButton.vue';
-import MkContainer from '@/components/MkContainer.vue';
-import MkPagination from '@/components/MkPagination.vue';
-import MkPagePreview from '@/components/MkPagePreview.vue';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { deepClone } from '@/utility/clone.js';
@@ -122,7 +112,6 @@ import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { useRouter } from '@/router.js';
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
-import { Paginator } from '@/utility/paginator.js';
 
 const router = useRouter();
 
@@ -133,12 +122,6 @@ const props = defineProps<{
 
 const page = ref<Misskey.entities.Page | null>(null);
 const error = ref<any>(null);
-const otherPostsPaginator = markRaw(new Paginator('users/pages', {
-	limit: 6,
-	computedParams: computed(() => page.value ? ({
-		userId: page.value.user.id,
-	}) : undefined),
-}));
 const path = computed(() => props.username + '/' + props.pageName);
 
 function fetchPage() {
@@ -530,11 +513,4 @@ definePage(() => ({
 	gap: var(--MI-marginHalf);
 }
 
-.relatedPagesRoot {
-	padding: var(--MI-margin);
-}
-
-.relatedPagesItem > article {
-	background-color: var(--MI_THEME-panelHighlight) !important;
-}
 </style>

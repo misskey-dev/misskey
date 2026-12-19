@@ -178,6 +178,7 @@ async function done() {
 			url: file.value ? file.value.url : props.emoji.url,
 			license: params.license,
 			isSensitive: params.isSensitive,
+			isHarmful: params.isHarmful, // shrimpia
 			localOnly: params.localOnly,
 			roleIdsThatCanBeUsedThisEmojiAsReaction: params.roleIdsThatCanBeUsedThisEmojiAsReaction,
 		} satisfies Misskey.entities.EmojiDetailed;

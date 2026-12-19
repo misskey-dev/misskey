@@ -995,6 +995,7 @@ type StoredDrafts = {
 			visibleUserIds?: string[];
 			quoteId: string | null;
 			reactionAcceptance: 'likeOnly' | 'likeOnlyForRemote' | 'nonSensitiveOnly' | 'nonSensitiveOnlyForLocalLikeOnlyForRemote' | null;
+			allowHarmfulReaction?: boolean; // shrimpia
 			scheduledAt: number | null;
 		};
 	};
@@ -1053,9 +1054,6 @@ async function saveServerDraft(options: {
 		replyId: replyTargetNote.value ? replyTargetNote.value.id : null,
 		channelId: targetChannel.value ? targetChannel.value.id : null,
 		reactionAcceptance: reactionAcceptance.value,
-		// #region shrimpia
-		allowHarmfulReaction: allowHarmfulReaction.value,
-		// #endregion
 		scheduledAt: scheduledAt.value,
 		isActuallyScheduled: options.isActuallyScheduled ?? false,
 	});
@@ -1597,6 +1595,7 @@ onMounted(() => {
 				}
 				quoteId.value = draft.data.quoteId;
 				reactionAcceptance.value = draft.data.reactionAcceptance;
+				allowHarmfulReaction.value = draft.data.allowHarmfulReaction ?? store.s.allowHarmfulReaction; // shrimpia
 				scheduledAt.value = draft.data.scheduledAt ?? null;
 			}
 		}
