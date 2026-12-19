@@ -66,7 +66,14 @@ export class ChatRoomChannel extends Channel {
 	private async onEvent(data: GlobalEvents['chatRoom']['payload']) {
 		// 自分の所属が変わったときは、閲覧権限を確認し直す
 		if (data.type === 'internalMembershipUpdated') {
-			if (data.body.userId === this.user!.id && (await this.checkPermission()) === false) {
+			if (data.body.userId !== this.user!.id) return;
+
+			const permitted = await this.recheckPermission();
+
+			// 確認中に切断されていれば何もしない (同じ ID で接続し直したチャンネルを切断しないため)
+			if (this.disposed) return;
+
+			if (permitted === false) {
 				this.connection.disconnectChannel(this.id);
 			}
 			return;
@@ -96,10 +103,19 @@ export class ChatRoomChannel extends Channel {
 		if (this.permissionCheck != null) return this.permissionCheck;
 		if (Date.now() - this.permissionCheckedAt < PERMISSION_RECHECK_INTERVAL) return true;
 
-		this.permissionCheck = this.checkPermission().finally(() => {
-			this.permissionCheck = null;
+		return this.recheckPermission();
+	}
+
+	/**
+	 * 確認済みの結果を使わずに閲覧権限を確認し直す。確認が終わるまでは、届いたイベントもその結果を待つ
+	 */
+	@bindThis
+	private recheckPermission(): Promise<boolean | null> {
+		const check: Promise<boolean | null> = this.checkPermission().finally(() => {
+			if (this.permissionCheck === check) this.permissionCheck = null;
 		});
-		return this.permissionCheck;
+		this.permissionCheck = check;
+		return check;
 	}
 
 	/**
