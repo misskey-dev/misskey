@@ -5,7 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
-import { In } from 'typeorm';
+import { In, LessThan } from 'typeorm';
 import { ModuleRef } from '@nestjs/core';
 import type {
 	MiMeta,
@@ -31,6 +31,8 @@ import type { Packed } from '@/misc/json-schema.js';
 import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { QueueService } from '@/core/QueueService.js';
+import { LoggerService } from '@/core/LoggerService.js';
+import type Logger from '@/logger.js';
 import { isAdministratorRole, isModeratorRole } from '@/misc/role-privilege.js';
 import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 
@@ -128,6 +130,7 @@ export const DEFAULT_POLICIES: RolePolicies = {
 @Injectable()
 export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	private rolesCache: MemorySingleCache<MiRole[]>;
+	private logger: Logger;
 	private roleAssignmentByUserIdCache: MemoryKVCache<MiRoleAssignment[]>;
 	private notificationService: NotificationService;
 
@@ -165,7 +168,9 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		private moderationLogService: ModerationLogService,
 		private fanoutTimelineService: FanoutTimelineService,
 		private queueService: QueueService,
+		private loggerService: LoggerService,
 	) {
+		this.logger = this.loggerService.getLogger('role');
 		this.rolesCache = new MemorySingleCache<MiRole[]>(1000 * 60 * 60); // 1h
 		this.roleAssignmentByUserIdCache = new MemoryKVCache<MiRoleAssignment[]>(1000 * 60 * 5); // 5m
 
@@ -569,11 +574,8 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 
 		if (existing) {
 			if (existing.expiresAt && (existing.expiresAt.getTime() < now)) {
-				await this.roleAssignmentsRepository.delete({
-					roleId: roleId,
-					userId: userId,
-				});
-				this.globalEventService.publishInternalEvent('userRoleUnassigned', existing);
+				// 確認した割り当てだけを削除する (並行して作成された新しい割り当てを消さないため)
+				await this.deleteAssignmentAndPublish(existing);
 			} else {
 				throw new RoleService.AlreadyAssignedError();
 			}
@@ -593,7 +595,13 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		this.globalEventService.publishInternalEvent('userRoleAssigned', created);
 
 		if (expiresAt != null) {
-			await this.queueService.scheduleRoleAssignmentExpiration(created.id, expiresAt);
+			// 予約に失敗してもアサイン自体は完了しているので、失敗扱いにはしない
+			// (期限切れのアサインは読み出し時に除外され、定期的な clean でも削除・イベント発行される)
+			try {
+				await this.queueService.scheduleRoleAssignmentExpiration(created.id, expiresAt);
+			} catch (err) {
+				this.logger.error(`Failed to schedule expiration of role assignment ${created.id}`, { error: err });
+			}
 		}
 
 		const user = await this.usersRepository.findOneByOrFail({ id: userId });
@@ -624,24 +632,28 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		if (existing == null) {
 			throw new RoleService.NotAssignedError();
 		} else if (existing.expiresAt && (existing.expiresAt.getTime() < now.getTime())) {
-			await this.roleAssignmentsRepository.delete({
-				roleId: roleId,
-				userId: userId,
-			});
-			this.globalEventService.publishInternalEvent('userRoleUnassigned', existing);
+			// 確認した割り当てだけを削除する (並行して作成された新しい割り当てを消さないため)
+			await this.deleteAssignmentAndPublish(existing);
 			throw new RoleService.NotAssignedError();
 		}
 
-		await this.roleAssignmentsRepository.delete(existing.id);
+		if (!await this.deleteAssignmentAndPublish(existing)) {
+			// 並行して解除・失効された
+			throw new RoleService.NotAssignedError();
+		}
 
 		this.rolesRepository.update(roleId, {
 			lastUsedAt: now,
 		});
 
-		this.globalEventService.publishInternalEvent('userRoleUnassigned', existing);
-
 		if (existing.expiresAt != null) {
-			await this.queueService.clearRoleAssignmentExpiration(existing.id);
+			// 取消に失敗しても解除自体は完了しているので、失敗扱いにはしない
+			// (残った失効ジョブは、割り当てが存在しなければ何もせずに終了する)
+			try {
+				await this.queueService.clearRoleAssignmentExpiration(existing.id);
+			} catch (err) {
+				this.logger.error(`Failed to clear expiration job of role assignment ${existing.id}`, { error: err });
+			}
 		}
 
 		if (moderator) {
@@ -660,23 +672,36 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	}
 
 	/**
+	 * 割り当てを削除し、実際に削除できた場合のみアサイン解除イベントを発行する.
+	 *
+	 * @returns 削除した場合 true. 並行して削除済みだった場合は false
+	 */
+	@bindThis
+	private async deleteAssignmentAndPublish(assignment: MiRoleAssignment): Promise<boolean> {
+		const result = await this.roleAssignmentsRepository.delete(assignment.id);
+		if (result.affected === 0) return false;
+
+		this.globalEventService.publishInternalEvent('userRoleUnassigned', assignment);
+		return true;
+	}
+
+	/**
 	 * 期限付きアサインを期限到来時に削除し、アサイン解除イベントを発行する.
 	 * 期限切れのアサインは読み出し時にも除外されるが、権限の変化をイベントで追えるようにするために行う.
 	 *
-	 * @returns 削除した場合 true. 既に解除済みであるなど、予約時のアサインと一致しない場合は false
+	 * @returns
+	 * - `expired`: 削除した
+	 * - `notYet`: 割り当てはまだ期限前 (ジョブが前倒しで実行された)
+	 * - `mismatch`: 既に解除済みであるなど、予約時の割り当てと一致しない
 	 */
 	@bindThis
-	public async expireAssignment(assignmentId: MiRoleAssignment['id'], expiresAt: Date): Promise<boolean> {
+	public async expireAssignment(assignmentId: MiRoleAssignment['id'], expiresAt: Date): Promise<'expired' | 'notYet' | 'mismatch'> {
 		const assignment = await this.roleAssignmentsRepository.findOneBy({ id: assignmentId });
-		if (assignment?.expiresAt == null) return false;
-		if (assignment.expiresAt.getTime() !== expiresAt.getTime()) return false;
-		if (assignment.expiresAt.getTime() > Date.now()) return false;
+		if (assignment?.expiresAt == null) return 'mismatch';
+		if (assignment.expiresAt.getTime() !== expiresAt.getTime()) return 'mismatch';
+		if (assignment.expiresAt.getTime() > Date.now()) return 'notYet';
 
-		await this.roleAssignmentsRepository.delete(assignment.id);
-
-		this.globalEventService.publishInternalEvent('userRoleUnassigned', assignment);
-
-		return true;
+		return await this.deleteAssignmentAndPublish(assignment) ? 'expired' : 'mismatch';
 	}
 
 	/**
@@ -685,18 +710,17 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	 */
 	@bindThis
 	public async deleteExpiredAssignments(): Promise<void> {
-		const expiredAssignments = await this.roleAssignmentsRepository.createQueryBuilder('assign')
-			.where('assign.expiresAt IS NOT NULL')
-			.andWhere('assign.expiresAt < :now', { now: new Date() })
-			.getMany();
+		// 実際に削除した割り当てだけを通知するため、削除した行を RETURNING で受け取る
+		// (期限到来時のジョブと並行して実行された場合に、同じ割り当ての解除を二重に通知しないため)
+		const result = await this.roleAssignmentsRepository.createQueryBuilder()
+			.delete()
+			// 期限なし (NULL) は比較で除外される
+			.where({ expiresAt: LessThan(new Date()) })
+			.returning('*')
+			.execute();
 
-		if (expiredAssignments.length === 0) return;
-
-		await this.roleAssignmentsRepository.delete({
-			id: In(expiredAssignments.map(x => x.id)),
-		});
-
-		for (const assignment of expiredAssignments) {
+		const deleted = (result.raw as MiRoleAssignment[]).map(raw => this.roleAssignmentsRepository.create(raw));
+		for (const assignment of deleted) {
 			this.globalEventService.publishInternalEvent('userRoleUnassigned', assignment);
 		}
 	}

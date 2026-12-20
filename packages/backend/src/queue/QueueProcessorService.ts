@@ -167,7 +167,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 		// 以下の各 Worker はジョブの実処理全体を worker span で囲む。
 		//#region system
 		{
-			const processer = (job: Bull.Job) => {
+			const processer = (job: Bull.Job, token?: string) => {
 				switch (job.name) {
 					case 'tickCharts': return this.tickChartsProcessorService.process();
 					case 'resyncCharts': return this.resyncChartsProcessorService.process();
@@ -175,7 +175,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					case 'aggregateRetention': return this.aggregateRetentionProcessorService.process();
 					case 'checkExpiredMutings': return this.checkExpiredMutingsProcessorService.process();
 					case 'archiveAnnouncement': return this.archiveAnnouncementProcessorService.process(job as Bull.Job<ArchiveAnnouncementJobData>);
-					case 'expireRoleAssignment': return this.expireRoleAssignmentProcessorService.process(job as Bull.Job<ExpireRoleAssignmentJobData>);
+					case 'expireRoleAssignment': return this.expireRoleAssignmentProcessorService.process(job as Bull.Job<ExpireRoleAssignmentJobData>, token);
 					case 'bakeBufferedReactions': return this.bakeBufferedReactionsProcessorService.process();
 					case 'checkModeratorsActivity': return this.checkModeratorsActivityProcessorService.process();
 					case 'clean': return this.cleanProcessorService.process();
@@ -185,11 +185,11 @@ export class QueueProcessorService implements OnApplicationShutdown {
 			};
 			const logger = this.logger.createSubLogger('system');
 
-			this.systemQueueWorker = new Bull.Worker(QUEUE.SYSTEM, (job) => {
+			this.systemQueueWorker = new Bull.Worker(QUEUE.SYSTEM, (job, token) => {
 				return runQueueJob(
 					this.telemetryService,
 					'Queue: System: ' + job.name,
-					() => processer(job) as Promise<void>,
+					() => processer(job, token) as Promise<void>,
 					err => {
 						logger.error(`failed(${err.name}: ${err.message}) id=${job.id}`, { job: renderJob(job), e: renderError(err) });
 						this.telemetryService.captureMessage(`Queue: System: ${job.name}: ${err.name}: ${err.message}`, {

@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { DelayedError } from 'bullmq';
 import type { TelemetryService } from '@/core/telemetry/TelemetryService.js';
 
 type QueueTelemetryService = Pick<TelemetryService, 'startSpan'>;
@@ -18,6 +19,9 @@ export function runQueueJob<T>(
 		try {
 			return await processJob();
 		} catch (error) {
+			// DelayedError はジョブを遅延状態へ戻すための BullMQ の制御用の例外で、失敗ではない
+			if (error instanceof DelayedError) throw error;
+
 			// 失敗イベントを待たず、processor Spanがactiveな間にログと通知を行います。
 			const normalizedError = error instanceof Error ? error : new Error(String(error));
 			try {

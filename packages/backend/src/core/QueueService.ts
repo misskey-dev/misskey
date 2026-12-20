@@ -305,13 +305,12 @@ export class QueueService {
 			jobId: this.roleAssignmentExpirationJobId(assignmentId),
 			// 期限ちょうどに実行されると、時計のずれによってまだ期限切れでないと判定される可能性があるため、少し遅らせる
 			delay: Math.max(0, expiresAt.getTime() - Date.now()) + 1000,
+			// count はキュー全体で数えられ、system キューの他のジョブの履歴まで消してしまうため期間のみで指定する
 			removeOnComplete: {
 				age: 3600 * 24 * 7, // keep up to 7 days
-				count: 30,
 			},
 			removeOnFail: {
 				age: 3600 * 24 * 7, // keep up to 7 days
-				count: 100,
 			},
 		});
 	}

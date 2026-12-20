@@ -4,6 +4,7 @@
  */
 
 import { describe, expect, test, vi } from 'vitest';
+import { DelayedError } from 'bullmq';
 import { runQueueJob } from '@/queue/queue-job-runner.js';
 import { TelemetryService } from '@/core/telemetry/TelemetryService.js';
 
@@ -52,5 +53,19 @@ describe('runQueueJob', () => {
 
 		expect(onError).toHaveBeenCalledOnce();
 		expect(spanActive).toBe(false);
+	});
+
+	test('rethrows DelayedError without invoking the error handler', async () => {
+		const telemetryService = {
+			startSpan: vi.fn(<T>(_name: string, fn: () => T): T => fn()),
+		} as unknown as TelemetryService;
+		const onError = vi.fn();
+		const delayedError = new DelayedError();
+
+		await expect(runQueueJob(telemetryService, 'Queue: test', async () => {
+			throw delayedError;
+		}, onError)).rejects.toBe(delayedError);
+
+		expect(onError).not.toHaveBeenCalled();
 	});
 });
