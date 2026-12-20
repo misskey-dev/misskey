@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { jest } from '@jest/globals';
+import { describe, expect, test, beforeAll, beforeEach, afterEach, afterAll, vi } from 'vitest';
+import type { Mocked } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import * as lolex from '@sinonjs/fake-timers';
-import { addHours, addSeconds, subDays, subHours, subSeconds } from 'date-fns';
 import { CheckModeratorsActivityProcessorService } from '@/queue/processors/CheckModeratorsActivityProcessorService.js';
 import { MiSystemWebhook, MiUser, MiUserProfile, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
@@ -15,16 +15,23 @@ import { GlobalModule } from '@/GlobalModule.js';
 import { MetaService } from '@/core/MetaService.js';
 import { DI } from '@/di-symbols.js';
 import { QueueLoggerService } from '@/queue/QueueLoggerService.js';
-import { EmailService } from '@/core/EmailService.js';
+import { EmailService } from '@/core/email/EmailService.js';
 import { SystemWebhookService } from '@/core/SystemWebhookService.js';
 import { AnnouncementService } from '@/core/AnnouncementService.js';
 import { SystemWebhookEventType } from '@/models/SystemWebhook.js';
 
 const baseDate = new Date(Date.UTC(2000, 11, 15, 12, 0, 0));
+const hour = 60 * 60 * 1000;
+
+function daysAgo(days: number, offsetMs = 0): Date {
+	const date = new Date(baseDate.getTime() + offsetMs);
+	date.setDate(date.getDate() - days);
+	return date;
+}
 
 describe('CheckModeratorsActivityProcessorService', () => {
 	let app: TestingModule;
-	let clock: lolex.InstalledClock;
+	let clock: lolex.Clock;
 	let service: CheckModeratorsActivityProcessorService;
 
 	// --------------------------------------------------------------------------------------
@@ -32,10 +39,10 @@ describe('CheckModeratorsActivityProcessorService', () => {
 	let usersRepository: UsersRepository;
 	let userProfilesRepository: UserProfilesRepository;
 	let idService: IdService;
-	let roleService: jest.Mocked<RoleService>;
-	let announcementService: jest.Mocked<AnnouncementService>;
-	let emailService: jest.Mocked<EmailService>;
-	let systemWebhookService: jest.Mocked<SystemWebhookService>;
+	let roleService: Mocked<RoleService>;
+	let announcementService: Mocked<AnnouncementService>;
+	let emailService: Mocked<EmailService>;
+	let systemWebhookService: Mocked<SystemWebhookService>;
 
 	let systemWebhook1: MiSystemWebhook;
 	let systemWebhook2: MiSystemWebhook;
@@ -94,30 +101,30 @@ describe('CheckModeratorsActivityProcessorService', () => {
 					CheckModeratorsActivityProcessorService,
 					IdService,
 					{
-						provide: RoleService, useFactory: () => ({ getModerators: jest.fn() }),
+						provide: RoleService, useFactory: () => ({ getModerators: vi.fn() }),
 					},
 					{
-						provide: MetaService, useFactory: () => ({ fetch: jest.fn() }),
+						provide: MetaService, useFactory: () => ({ fetch: vi.fn() }),
 					},
 					{
-						provide: AnnouncementService, useFactory: () => ({ create: jest.fn() }),
+						provide: AnnouncementService, useFactory: () => ({ create: vi.fn() }),
 					},
 					{
-						provide: EmailService, useFactory: () => ({ sendEmail: jest.fn() }),
+						provide: EmailService, useFactory: () => ({ sendEmail: vi.fn() }),
 					},
 					{
 						provide: SystemWebhookService, useFactory: () => ({
-							fetchActiveSystemWebhooks: jest.fn(),
-							enqueueSystemWebhook: jest.fn(),
+							fetchActiveSystemWebhooks: vi.fn(),
+							enqueueSystemWebhook: vi.fn(),
 						}),
 					},
 					{
 						provide: QueueLoggerService, useFactory: () => ({
 							logger: ({
 								createSubLogger: () => ({
-									info: jest.fn(),
-									warn: jest.fn(),
-									succ: jest.fn(),
+									info: vi.fn(),
+									warn: vi.fn(),
+									succ: vi.fn(),
 								}),
 							}),
 						}),
@@ -131,16 +138,18 @@ describe('CheckModeratorsActivityProcessorService', () => {
 
 		service = app.get(CheckModeratorsActivityProcessorService);
 		idService = app.get(IdService);
-		roleService = app.get(RoleService) as jest.Mocked<RoleService>;
-		announcementService = app.get(AnnouncementService) as jest.Mocked<AnnouncementService>;
-		emailService = app.get(EmailService) as jest.Mocked<EmailService>;
-		systemWebhookService = app.get(SystemWebhookService) as jest.Mocked<SystemWebhookService>;
+		roleService = app.get(RoleService) as Mocked<RoleService>;
+		announcementService = app.get(AnnouncementService) as Mocked<AnnouncementService>;
+		emailService = app.get(EmailService) as Mocked<EmailService>;
+		systemWebhookService = app.get(SystemWebhookService) as Mocked<SystemWebhookService>;
 
 		app.enableShutdownHooks();
 	});
 
 	beforeEach(async () => {
 		clock = lolex.install({
+			// https://github.com/sinonjs/sinon/issues/2620
+			toFake: Object.keys(lolex.timers).filter((key) => !['nextTick', 'queueMicrotask'].includes(key)) as lolex.FakeMethod[],
 			now: new Date(baseDate),
 			shouldClearNativeTimers: true,
 		});
@@ -175,11 +184,11 @@ describe('CheckModeratorsActivityProcessorService', () => {
 		test('[isModeratorsInactive] inactiveなモデレーターがいても他のモデレーターがアクティブなら"運営が非アクティブ"としてみなされない', async () => {
 			const [user1, user2, user3, user4] = await Promise.all([
 				// 期限よりも1秒新しいタイミングでアクティブ化（セーフ）
-				createUser({ lastActiveDate: subDays(addSeconds(baseDate, 1), 7) }),
+				createUser({ lastActiveDate: daysAgo(7, 1000) }),
 				// 期限ちょうどにアクティブ化（セーフ）
-				createUser({ lastActiveDate: subDays(baseDate, 7) }),
+				createUser({ lastActiveDate: daysAgo(7) }),
 				// 期限よりも1秒古いタイミングでアクティブ化（アウト）
-				createUser({ lastActiveDate: subDays(subSeconds(baseDate, 1), 7) }),
+				createUser({ lastActiveDate: daysAgo(7, -1000) }),
 				// 対象外
 				createUser({ lastActiveDate: null }),
 			]);
@@ -194,7 +203,7 @@ describe('CheckModeratorsActivityProcessorService', () => {
 		test('[isModeratorsInactive] 全員非アクティブなら"運営が非アクティブ"としてみなされる', async () => {
 			const [user1, user2] = await Promise.all([
 				// 期限よりも1秒古いタイミングでアクティブ化（アウト）
-				createUser({ lastActiveDate: subDays(subSeconds(baseDate, 1), 7) }),
+				createUser({ lastActiveDate: daysAgo(7, -1000) }),
 				// 対象外
 				createUser({ lastActiveDate: null }),
 			]);
@@ -208,10 +217,10 @@ describe('CheckModeratorsActivityProcessorService', () => {
 
 		test('[remainingTime] 猶予まで24時間ある場合、猶予1日として計算される', async () => {
 			const [user1, user2] = await Promise.all([
-				createUser({ lastActiveDate: subDays(baseDate, 8) }),
+				createUser({ lastActiveDate: daysAgo(8) }),
 				// 猶予はこのユーザ基準で計算される想定。
 				// 期限まで残り24時間->猶予1日として計算されるはずである
-				createUser({ lastActiveDate: subDays(baseDate, 6) }),
+				createUser({ lastActiveDate: daysAgo(6) }),
 			]);
 
 			mockModeratorRole([user1, user2]);
@@ -225,10 +234,10 @@ describe('CheckModeratorsActivityProcessorService', () => {
 
 		test('[remainingTime] 猶予まで25時間ある場合、猶予1日として計算される', async () => {
 			const [user1, user2] = await Promise.all([
-				createUser({ lastActiveDate: subDays(baseDate, 8) }),
+				createUser({ lastActiveDate: daysAgo(8) }),
 				// 猶予はこのユーザ基準で計算される想定。
 				// 期限まで残り25時間->猶予1日として計算されるはずである
-				createUser({ lastActiveDate: subDays(addHours(baseDate, 1), 6) }),
+				createUser({ lastActiveDate: daysAgo(6, hour) }),
 			]);
 
 			mockModeratorRole([user1, user2]);
@@ -242,10 +251,10 @@ describe('CheckModeratorsActivityProcessorService', () => {
 
 		test('[remainingTime] 猶予まで23時間ある場合、猶予0日として計算される', async () => {
 			const [user1, user2] = await Promise.all([
-				createUser({ lastActiveDate: subDays(baseDate, 8) }),
+				createUser({ lastActiveDate: daysAgo(8) }),
 				// 猶予はこのユーザ基準で計算される想定。
 				// 期限まで残り23時間->猶予0日として計算されるはずである
-				createUser({ lastActiveDate: subDays(subHours(baseDate, 1), 6) }),
+				createUser({ lastActiveDate: daysAgo(6, -hour) }),
 			]);
 
 			mockModeratorRole([user1, user2]);
@@ -259,10 +268,10 @@ describe('CheckModeratorsActivityProcessorService', () => {
 
 		test('[remainingTime] 期限ちょうどの場合、猶予0日として計算される', async () => {
 			const [user1, user2] = await Promise.all([
-				createUser({ lastActiveDate: subDays(baseDate, 8) }),
+				createUser({ lastActiveDate: daysAgo(8) }),
 				// 猶予はこのユーザ基準で計算される想定。
 				// 期限ちょうど->猶予0日として計算されるはずである
-				createUser({ lastActiveDate: subDays(baseDate, 7) }),
+				createUser({ lastActiveDate: daysAgo(7) }),
 			]);
 
 			mockModeratorRole([user1, user2]);
@@ -276,10 +285,10 @@ describe('CheckModeratorsActivityProcessorService', () => {
 
 		test('[remainingTime] 期限より1時間超過している場合、猶予-1日として計算される', async () => {
 			const [user1, user2] = await Promise.all([
-				createUser({ lastActiveDate: subDays(baseDate, 8) }),
+				createUser({ lastActiveDate: daysAgo(8) }),
 				// 猶予はこのユーザ基準で計算される想定。
 				// 期限より1時間超過->猶予-1日として計算されるはずである
-				createUser({ lastActiveDate: subDays(subHours(baseDate, 1), 7) }),
+				createUser({ lastActiveDate: daysAgo(7, -hour) }),
 			]);
 
 			mockModeratorRole([user1, user2]);
@@ -293,10 +302,10 @@ describe('CheckModeratorsActivityProcessorService', () => {
 
 		test('[remainingTime] 期限より25時間超過している場合、猶予-2日として計算される', async () => {
 			const [user1, user2] = await Promise.all([
-				createUser({ lastActiveDate: subDays(baseDate, 10) }),
+				createUser({ lastActiveDate: daysAgo(10) }),
 				// 猶予はこのユーザ基準で計算される想定。
 				// 期限より1時間超過->猶予-1日として計算されるはずである
-				createUser({ lastActiveDate: subDays(subHours(baseDate, 25), 7) }),
+				createUser({ lastActiveDate: daysAgo(7, -25 * hour) }),
 			]);
 
 			mockModeratorRole([user1, user2]);

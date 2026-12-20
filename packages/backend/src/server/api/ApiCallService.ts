@@ -7,7 +7,6 @@ import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as stream from 'node:stream/promises';
 import { Inject, Injectable } from '@nestjs/common';
-import * as Sentry from '@sentry/node';
 import { DI } from '@/di-symbols.js';
 import { getIpHash } from '@/misc/get-ip-hash.js';
 import type { MiLocalUser, MiUser } from '@/models/User.js';
@@ -17,20 +16,78 @@ import type { MiMeta, UserIpsRepository } from '@/models/_.js';
 import { createTemp } from '@/misc/create-temp.js';
 import { bindThis } from '@/decorators.js';
 import { RoleService } from '@/core/RoleService.js';
+import { TelemetryService } from '@/core/telemetry/TelemetryService.js';
 import type { Config } from '@/config.js';
 import { ApiError } from './error.js';
 import { RateLimiterService } from './RateLimiterService.js';
 import { ApiLoggerService } from './ApiLoggerService.js';
 import { AuthenticateService, AuthenticationError } from './AuthenticateService.js';
+import type { Readable } from 'node:stream';
 import type { FastifyRequest, FastifyReply } from 'fastify';
+import type { MultipartFile } from '@fastify/multipart';
 import type { OnApplicationShutdown } from '@nestjs/common';
 import type { IEndpointMeta, IEndpoint } from './endpoints.js';
+
+/** IPの記録済みかどうかを覚えておくユーザー数の上限 */
+const MAX_USER_IP_HISTORIES = 20_000;
+/** 1ユーザーあたりに覚えておくIP数の上限 */
+const MAX_IPS_PER_USER = 32;
 
 const accessDenied = {
 	message: 'Access denied.',
 	code: 'ACCESS_DENIED',
 	id: '56f35758-7dd5-468b-8439-5d6fb8ec9b8e',
 };
+
+const MULTIPART_LIMIT_ERROR_CODES = new Set(['FST_PARTS_LIMIT', 'FST_FIELDS_LIMIT', 'FST_FILES_LIMIT']);
+
+function getMultipartErrorStatusCode(err: unknown): 400 | 413 {
+	const code = typeof err === 'object' && err != null && 'code' in err ? err.code : null;
+	return typeof code === 'string' && MULTIPART_LIMIT_ERROR_CODES.has(code) ? 413 : 400;
+}
+
+/**
+ * multipartのpartを一時ファイルへ書き出す。
+ * クライアントの問題により書き出しできなかった場合はエラーを返し、サーバーの問題により書き出しできなかった場合は例外を投げる。
+ *
+ * ここで `stream.pipeline()` を使ってはいけない。EOFをpush済みだが 'end' はまだ発火していない状態のままdestroyされた
+ * readableに対し、`stream.pipeline()` は発火しない 'end' を待ち続けるため
+ */
+async function writeMultipartFileToTemp(file: Readable, path: string): Promise<Error | null> {
+	const dest = fs.createWriteStream(path);
+
+	// 片方が失敗するともう片方は完了しなくなるため、先に失敗した側だけを原因として記録する
+	let failed = false;
+	const reading = stream.finished(file, { writable: false }).then(() => null, (err: Error) => {
+		if (failed) return null; // 書き込み側の失敗に巻き込まれた
+		failed = true;
+		return err;
+	});
+	const writing = stream.finished(dest, { readable: false }).then(() => null, (err: Error) => {
+		if (failed) return null; // 読み込み側の失敗に巻き込まれた
+		failed = true;
+		file.destroy(); // partを待ち続けても意味がないので破棄
+		return err;
+	});
+
+	// end: falseにして、書き込み側を終わらせるのはpartの決着を見届けてから自分で行う。
+	// pipe()任せの自動end()はpartが 'end' を発火しないままdestroyされると呼ばれず、
+	// 書き込み側が永久に完了しない (空のpartの直後にlimitへ達した場合など)
+	file.pipe(dest, { end: false });
+
+	const readError = await reading;
+	if (failed) {
+		file.destroy();
+		dest.destroy();
+	} else {
+		dest.end();
+	}
+	const writeError = await writing;
+
+	if (readError != null) return readError;
+	if (writeError != null) throw writeError;
+	return null;
+}
 
 @Injectable()
 export class ApiCallService implements OnApplicationShutdown {
@@ -52,13 +109,14 @@ export class ApiCallService implements OnApplicationShutdown {
 		private rateLimiterService: RateLimiterService,
 		private roleService: RoleService,
 		private apiLoggerService: ApiLoggerService,
+		private telemetryService: TelemetryService,
 	) {
 		this.logger = this.apiLoggerService.logger;
 		this.userIpHistories = new Map<MiUser['id'], Set<string>>();
 
 		this.userIpHistoriesClearIntervalId = setInterval(() => {
 			this.userIpHistories.clear();
-		}, 1000 * 60 * 60);
+		}, 1000 * 60 * 60).unref();
 	}
 
 	#sendApiError(reply: FastifyReply, err: ApiError): void {
@@ -109,35 +167,31 @@ export class ApiCallService implements OnApplicationShutdown {
 			throw err;
 		} else {
 			const errId = randomUUID();
-			this.logger.error(`Internal error occurred in ${ep.name}: ${err.message}`, {
-				ep: ep.name,
-				ps: data,
-				e: {
-					message: err.message,
-					code: err.name,
-					stack: err.stack,
-					id: errId,
+			this.logger.write({
+				level: 'error',
+				eventName: 'api.endpoint.failed',
+				message: `Internal error occurred in ${ep.name}: ${err.message}`,
+				attributes: {
+					'api.endpoint': ep.name,
+					'error.id': errId,
+					'api.params': data,
 				},
+				error: err,
 			});
 
-			if (this.config.sentryForBackend) {
-				Sentry.captureMessage(`Internal error occurred in ${ep.name}: ${err.message}`, {
-					level: 'error',
-					user: {
-						id: userId,
+			this.telemetryService.captureMessage(`Internal error occurred in ${ep.name}: ${err.message}`, {
+				level: 'error',
+				userId,
+				extra: {
+					ep: ep.name,
+					e: {
+						message: err.message,
+						code: err.name,
+						stack: err.stack,
+						id: errId,
 					},
-					extra: {
-						ep: ep.name,
-						ps: data,
-						e: {
-							message: err.message,
-							code: err.name,
-							stack: err.stack,
-							id: errId,
-						},
-					},
-				});
-			}
+				},
+			});
 
 			throw new ApiError(null, {
 				e: {
@@ -154,7 +208,7 @@ export class ApiCallService implements OnApplicationShutdown {
 		endpoint: IEndpoint & { exec: any },
 		request: FastifyRequest<{ Body: Record<string, unknown> | undefined, Querystring: Record<string, unknown> }>,
 		reply: FastifyReply,
-	): void {
+	): Promise<void> {
 		const body = request.method === 'GET'
 			? request.query
 			: request.body;
@@ -165,10 +219,11 @@ export class ApiCallService implements OnApplicationShutdown {
 			: body?.['i'];
 		if (token != null && typeof token !== 'string') {
 			reply.code(400);
-			return;
+			return Promise.resolve();
 		}
-		this.authenticateService.authenticate(token).then(([user, app]) => {
-			this.call(endpoint, user, app, body, null, request).then((res) => {
+
+		return this.telemetryService.startSpan('API: ' + endpoint.name, () => this.authenticateService.authenticate(token).then(([user, app]) => {
+			const call = this.call(endpoint, user, app, body, null, request).then((res) => {
 				if (request.method === 'GET' && endpoint.meta.cacheSec && !token && !user) {
 					reply.header('Cache-Control', `public, max-age=${endpoint.meta.cacheSec}`);
 				}
@@ -180,9 +235,11 @@ export class ApiCallService implements OnApplicationShutdown {
 			if (user) {
 				this.logIp(request, user);
 			}
+
+			return call;
 		}).catch(err => {
 			this.#sendAuthenticationError(reply, err);
-		});
+		}));
 	}
 
 	@bindThis
@@ -191,56 +248,103 @@ export class ApiCallService implements OnApplicationShutdown {
 		request: FastifyRequest<{ Body: Record<string, unknown>, Querystring: Record<string, unknown> }>,
 		reply: FastifyReply,
 	): Promise<void> {
-		const multipartData = await request.file().catch(() => {
-			/* Fastify throws if the remote didn't send multipart data. Return 400 below. */
-		});
-		if (multipartData == null) {
+		const files = request.files();
+		let first: IteratorResult<MultipartFile>;
+		try {
+			first = await files.next();
+		} catch (err) {
+			reply.code(getMultipartErrorStatusCode(err));
+			reply.send();
+			return;
+		}
+		if (first.done) {
 			reply.code(400);
 			reply.send();
 			return;
 		}
-
+		const multipartData = first.value;
 		const [path, cleanup] = await createTemp();
-		await stream.pipeline(multipartData.file, fs.createWriteStream(path));
 
-		// ファイルサイズが制限を超えていた場合
-		// なお truncated はストリームを読み切ってからでないと機能しないため、stream.pipeline より後にある必要がある
-		if (multipartData.file.truncated) {
-			cleanup();
-			reply.code(413);
-			reply.send();
-			return;
-		}
+		try {
+			const multipartError = await writeMultipartFileToTemp(multipartData.file, path);
 
-		const fields = {} as Record<string, unknown>;
-		for (const [k, v] of Object.entries(multipartData.fields)) {
-			fields[k] = typeof v === 'object' && 'value' in v ? v.value : undefined;
-		}
-
-		// https://datatracker.ietf.org/doc/html/rfc6750.html#section-2.1 (case sensitive)
-		const token = request.headers.authorization?.startsWith('Bearer ')
-			? request.headers.authorization.slice(7)
-			: fields['i'];
-		if (token != null && typeof token !== 'string') {
-			reply.code(400);
-			return;
-		}
-		this.authenticateService.authenticate(token).then(([user, app]) => {
-			this.call(endpoint, user, app, fields, {
-				name: multipartData.filename,
-				path: path,
-			}, request).then((res) => {
-				this.send(reply, res);
-			}).catch((err: ApiError) => {
-				this.#sendApiError(reply, err);
-			});
-
-			if (user) {
-				this.logIp(request, user);
+			// multipartを読み切れなかった場合
+			// クライアント起因なので400
+			if (multipartError != null) {
+				this.logger.debug(`Failed to read the multipart request body: ${multipartError.message}`);
+				reply.code(400);
+				reply.send();
+				return;
 			}
-		}).catch(err => {
-			this.#sendAuthenticationError(reply, err);
-		});
+
+			// ファイルサイズが制限を超えていた場合
+			// truncated はストリームを読み切ってからでないと機能しないため、書き出しより後にある必要がある
+			if (multipartData.file.truncated) {
+				reply.code(413);
+				reply.send();
+				return;
+			}
+
+			// ファイルの後に送られたフィールドも受信してから検査する
+			try {
+				const rest = await files.next();
+				if (!rest.done) {
+					rest.value.file.resume();
+					reply.code(413);
+					reply.send();
+					return;
+				}
+			} catch (err) {
+				reply.code(getMultipartErrorStatusCode(err));
+				reply.send();
+				return;
+			}
+
+			// フィールド名・値がサイズ制限を超えて切り詰められていた場合
+			const truncatedField = Object.values(multipartData.fields)
+				.flatMap(v => v == null ? [] : Array.isArray(v) ? v : [v])
+				.some(v => v.type === 'field' && (v.fieldnameTruncated || v.valueTruncated));
+			if (truncatedField) {
+				reply.code(413);
+				reply.send();
+				return;
+			}
+
+			const fields = {} as Record<string, unknown>;
+			for (const [k, v] of Object.entries(multipartData.fields)) {
+				fields[k] = typeof v === 'object' && 'value' in v ? v.value : undefined;
+			}
+
+			// https://datatracker.ietf.org/doc/html/rfc6750.html#section-2.1 (case sensitive)
+			const token = request.headers.authorization?.startsWith('Bearer ')
+				? request.headers.authorization.slice(7)
+				: fields['i'];
+			if (token != null && typeof token !== 'string') {
+				reply.code(400);
+				return;
+			}
+
+			return await this.telemetryService.startSpan('API: ' + endpoint.name, () => this.authenticateService.authenticate(token).then(([user, app]) => {
+				const call = this.call(endpoint, user, app, fields, {
+					name: multipartData.filename,
+					path: path,
+				}, request).then((res) => {
+					this.send(reply, res);
+				}).catch((err: ApiError) => {
+					this.#sendApiError(reply, err);
+				});
+
+				if (user) {
+					this.logIp(request, user);
+				}
+
+				return call;
+			}).catch(err => {
+				this.#sendAuthenticationError(reply, err);
+			}));
+		} finally {
+			cleanup();
+		}
 	}
 
 	@bindThis
@@ -269,22 +373,31 @@ export class ApiCallService implements OnApplicationShutdown {
 	private logIp(request: FastifyRequest, user: MiLocalUser) {
 		if (!this.meta.enableIpLogging) return;
 		const ip = request.ip;
-		const ips = this.userIpHistories.get(user.id);
-		if (ips == null || !ips.has(ip)) {
-			if (ips == null) {
-				this.userIpHistories.set(user.id, new Set([ip]));
-			} else {
-				ips.add(ip);
-			}
+		let ips = this.userIpHistories.get(user.id);
+		if (ips?.has(ip)) return;
 
-			try {
-				this.userIpsRepository.createQueryBuilder().insert().values({
-					createdAt: new Date(),
-					userId: user.id,
-					ip: ip,
-				}).orIgnore(true).execute();
-			} catch {
+		// 1時間ごとに全てクリアするが、その間もアクティブなユーザー数やIP数に比例して増え続けないよう上限を設ける。
+		// (userId, ip) のユニーク制約とorIgnoreにより記録内容は重複しない
+		if (ips == null) {
+			if (this.userIpHistories.size >= MAX_USER_IP_HISTORIES) {
+				const oldest = this.userIpHistories.keys().next();
+				if (!oldest.done) this.userIpHistories.delete(oldest.value);
 			}
+			ips = new Set();
+			this.userIpHistories.set(user.id, ips);
+		} else if (ips.size >= MAX_IPS_PER_USER) {
+			const oldest = ips.values().next();
+			if (!oldest.done) ips.delete(oldest.value);
+		}
+		ips.add(ip);
+
+		try {
+			this.userIpsRepository.createQueryBuilder().insert().values({
+				createdAt: new Date(),
+				userId: user.id,
+				ip: ip,
+			}).orIgnore(true).execute();
+		} catch {
 		}
 	}
 
@@ -307,11 +420,14 @@ export class ApiCallService implements OnApplicationShutdown {
 		}
 
 		if (ep.meta.limit) {
-			// koa will automatically load the `X-Forwarded-For` header if `proxy: true` is configured in the app.
-			let limitActor: string;
+			let limitActor: string | null = null;
 			if (user) {
 				limitActor = user.id;
-			} else {
+			} else if (this.config.enableIpRateLimit) {
+				if (process.env.NODE_ENV === 'production' && (request.ip === '::1' || request.ip === '127.0.0.1')) {
+					this.logger.warn('Recieved API request from localhost IP address for rate limiting in production environment. This is likely due to an improper trustProxy setting in the config file.');
+				}
+
 				limitActor = getIpHash(request.ip);
 			}
 
@@ -324,7 +440,7 @@ export class ApiCallService implements OnApplicationShutdown {
 			// TODO: 毎リクエスト計算するのもあれだしキャッシュしたい
 			const factor = user ? (await this.roleService.getUserPolicies(user.id)).rateLimitFactor : 1;
 
-			if (factor > 0) {
+			if (limitActor != null && factor > 0) {
 				// Rate limit
 				const rateLimit = await this.rateLimiterService.limit(limit as IEndpointMeta['limit'] & { key: NonNullable<string> }, limitActor, factor);
 				if (rateLimit != null) {
@@ -387,9 +503,10 @@ export class ApiCallService implements OnApplicationShutdown {
 			}
 		}
 
-		if (ep.meta.requiredRolePolicy != null && (this.meta.rootUserId !== user!.id)) {
-			const myRoles = await this.roleService.getUserRoles(user!.id);
-			const policies = await this.roleService.getUserPolicies(user!.id);
+		// 未ログイン時は既定ポリシーで判定
+		if (ep.meta.requiredRolePolicy != null && (user == null || this.meta.rootUserId !== user.id)) {
+			const myRoles = user != null ? await this.roleService.getUserRoles(user.id) : [];
+			const policies = await this.roleService.getUserPolicies(user?.id ?? null);
 			if (!policies[ep.meta.requiredRolePolicy] && !myRoles.some(r => r.isAdministrator)) {
 				throw new ApiError({
 					message: 'You are not assigned to a required role.',
@@ -417,7 +534,7 @@ export class ApiCallService implements OnApplicationShutdown {
 				if (['boolean', 'number', 'integer'].includes(param.type ?? '') && typeof data[k] === 'string') {
 					try {
 						data[k] = JSON.parse(data[k]);
-					} catch (e) {
+					} catch (_) {
 						throw new ApiError({
 							message: 'Invalid param.',
 							code: 'INVALID_PARAM',
@@ -431,16 +548,10 @@ export class ApiCallService implements OnApplicationShutdown {
 			}
 		}
 
-		// API invoking
-		if (this.config.sentryForBackend) {
-			return await Sentry.startSpan({
-				name: 'API: ' + ep.name,
-			}, () => ep.exec(data, user, token, file, request.ip, request.headers)
-				.catch((err: Error) => this.#onExecError(ep, data, err, user?.id)));
-		} else {
-			return await ep.exec(data, user, token, file, request.ip, request.headers)
-				.catch((err: Error) => this.#onExecError(ep, data, err, user?.id));
-		}
+		// The API span starts in handleRequest/handleMultipartRequest so it also covers
+		// authentication, rate limiting, and parameter validation.
+		return await ep.exec(data, user, token, file, request.ip, request.headers)
+			.catch((err: Error) => this.#onExecError(ep, data, err, user?.id));
 	}
 
 	@bindThis

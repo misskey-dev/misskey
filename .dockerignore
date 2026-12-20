@@ -1,13 +1,16 @@
 .autogen
 .github
 .travis
+.claude
+.agents
 .vscode
 .config
 Dockerfile
 build/
 built/
+src-js/
 db/
-.devcontainer/compose.yml
+.devcontainer
 node_modules/
 packages/*/node_modules
 redis/

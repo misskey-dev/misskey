@@ -42,13 +42,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script setup lang="ts">
 import { ref } from 'vue';
+import { instanceName } from '@@/js/config.js';
 import { $i } from '@/i.js';
 import MkButton from '@/components/MkButton.vue';
 import { instance } from '@/instance.js';
-import { apiWithDialog, promiseDialog } from '@/os.js';
+import { apiWithDialog, promiseDialog, alert } from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { getAccounts } from '@/accounts.js';
+import { encodePushSubscriptionKey } from '@/utility/encode-push-subscription-key.js';
 
 defineProps<{
 	primary?: boolean;
@@ -72,11 +74,28 @@ const supported = ref(false);
 const pushSubscription = ref<PushSubscription | null>(null);
 const pushRegistrationInServer = ref<{ state?: string; key?: string; userId: string; endpoint: string; sendReadMessage: boolean; } | undefined>();
 
-function subscribe() {
+async function subscribe() {
 	if (!registration.value || !supported.value || !instance.swPublickey) return;
 
+	if ('Notification' in window) {
+		let permission = Notification.permission;
+
+		if (Notification.permission === 'default') {
+			permission = await promiseDialog(Notification.requestPermission(), null, null, i18n.ts.pleaseAllowPushNotification);
+		}
+
+		if (permission !== 'granted') {
+			alert({
+				type: 'error',
+				title: i18n.ts.browserPushNotificationDisabled,
+				text: i18n.tsx.browserPushNotificationDisabledDescription({ serverName: instanceName }),
+			});
+			return;
+		}
+	}
+
 	// SEE: https://developer.mozilla.org/en-US/docs/Web/API/PushManager/subscribe#Parameters
-	return promiseDialog(registration.value.pushManager.subscribe({
+	await promiseDialog(registration.value.pushManager.subscribe({
 		userVisibleOnly: true,
 		applicationServerKey: urlBase64ToUint8Array(instance.swPublickey),
 	})
@@ -86,8 +105,8 @@ function subscribe() {
 			// Register
 			pushRegistrationInServer.value = await misskeyApi('sw/register', {
 				endpoint: subscription.endpoint,
-				auth: encode(subscription.getKey('auth')),
-				publickey: encode(subscription.getKey('p256dh')),
+				auth: encodePushSubscriptionKey(subscription.getKey('auth')),
+				publickey: encodePushSubscriptionKey(subscription.getKey('p256dh')),
 			});
 		}, async err => { // When subscribe failed
 			// 通知が許可されていなかったとき
@@ -107,26 +126,24 @@ function subscribe() {
 async function unsubscribe() {
 	if (!pushSubscription.value) return;
 
-	const endpoint = pushSubscription.value.endpoint;
+	const params = {
+		endpoint: pushSubscription.value.endpoint,
+		auth: encodePushSubscriptionKey(pushSubscription.value.getKey('auth')),
+		publickey: encodePushSubscriptionKey(pushSubscription.value.getKey('p256dh')),
+	};
 	const accounts = await getAccounts();
 
 	pushRegistrationInServer.value = undefined;
 
 	if ($i && accounts.length >= 2) {
-		apiWithDialog('sw/unregister', {
-			endpoint,
-		}, $i.token);
+		// ブラウザの購読は他アカウントと共有しているので、このアカウントの登録のみ解除する
+		apiWithDialog('sw/unregister', params, $i.token);
 	} else {
+		// ブラウザの購読ごと解除するので、この購読に紐づく全アカウントの登録を解除する
 		pushSubscription.value.unsubscribe();
-		apiWithDialog('sw/unregister', {
-			endpoint,
-		}, null);
+		apiWithDialog('sw/unregister', params, null);
 		pushSubscription.value = null;
 	}
-}
-
-function encode(buffer: ArrayBuffer | null) {
-	return btoa(String.fromCharCode.apply(null, buffer ? new Uint8Array(buffer) as any : []));
 }
 
 /**

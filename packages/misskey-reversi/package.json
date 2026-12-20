@@ -24,14 +24,12 @@
 		"lint": "pnpm typecheck && pnpm eslint"
 	},
 	"devDependencies": {
-		"@types/node": "24.9.1",
-		"@typescript-eslint/eslint-plugin": "8.46.1",
-		"@typescript-eslint/parser": "8.46.1",
-		"esbuild": "0.25.10",
-		"execa": "9.6.0",
-		"glob": "11.0.3",
-		"nodemon": "3.1.10",
-		"typescript": "5.9.3"
+		"@types/node": "26.6.11",
+		"@typescript-eslint/eslint-plugin": "8.75.0",
+		"@typescript-eslint/parser": "8.75.0",
+		"esbuild": "0.28.2",
+		"execa": "10.2.1",
+		"nodemon": "3.1.14"
 	},
 	"files": [
 		"built"

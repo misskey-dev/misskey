@@ -11,17 +11,15 @@
 		"lint": "pnpm typecheck && pnpm eslint"
 	},
 	"devDependencies": {
-		"@types/node": "24.9.1",
+		"@types/node": "26.6.11",
 		"@types/wawoff2": "1.0.2",
-		"@typescript-eslint/eslint-plugin": "8.46.1",
-		"@typescript-eslint/parser": "8.46.1"
+		"@typescript-eslint/eslint-plugin": "8.75.0",
+		"@typescript-eslint/parser": "8.75.0"
 	},
 	"dependencies": {
 		"@tabler/icons-webfont": "3.35.0",
-		"harfbuzzjs": "0.4.13",
-		"tiny-glob": "0.2.9",
-		"tsx": "4.20.6",
-		"typescript": "5.9.3",
+		"harfbuzzjs": "1.6.4",
+		"tsx": "4.23.15",
 		"wawoff2": "2.0.1"
 	},
 	"files": [

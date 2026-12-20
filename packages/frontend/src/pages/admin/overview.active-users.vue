@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onMounted, useTemplateRef, ref } from 'vue';
+import { onMounted, onUnmounted, useTemplateRef, ref } from 'vue';
 import { Chart } from 'chart.js';
 import gradient from 'chartjs-plugin-gradient';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -27,6 +27,7 @@ initChart();
 const chartEl = useTemplateRef('chartEl');
 const now = new Date();
 let chartInstance: Chart | null = null;
+let disposed = false;
 const chartLimit = 7;
 const fetching = ref(true);
 
@@ -47,7 +48,7 @@ async function renderChart() {
 		return new Date(y, m, d - ago);
 	};
 
-	const format = (arr) => {
+	const format = (arr: number[]) => {
 		return arr.map((v, i) => ({
 			x: getDate(i).getTime(),
 			y: v,
@@ -55,6 +56,8 @@ async function renderChart() {
 	};
 
 	const raw = await misskeyApi('charts/active-users', { limit: chartLimit, span: 'day' });
+
+	if (disposed || chartEl.value == null) return;
 
 	const vLineColor = store.s.darkMode ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.2)';
 
@@ -70,26 +73,20 @@ async function renderChart() {
 				parsing: false,
 				label: 'Read',
 				data: format(raw.read).slice().reverse(),
-				pointRadius: 0,
 				borderWidth: 0,
-				borderJoinStyle: 'round',
 				borderRadius: 4,
 				backgroundColor: colorRead,
 				barPercentage: 0.7,
 				categoryPercentage: 0.5,
-				fill: true,
 			}, {
 				parsing: false,
 				label: 'Write',
 				data: format(raw.write).slice().reverse(),
-				pointRadius: 0,
 				borderWidth: 0,
-				borderJoinStyle: 'round',
 				borderRadius: 4,
 				backgroundColor: colorWrite,
 				barPercentage: 0.7,
 				categoryPercentage: 0.5,
-				fill: true,
 			}],
 		},
 		options: {
@@ -161,8 +158,13 @@ async function renderChart() {
 	fetching.value = false;
 }
 
-onMounted(async () => {
+onMounted(() => {
 	renderChart();
+});
+
+onUnmounted(() => {
+	disposed = true;
+	chartInstance?.destroy();
 });
 </script>
 

@@ -6,6 +6,7 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
+import { afterAll, beforeAll, beforeEach, describe, test } from 'vitest';
 import { api, port, post, signup, startJobQueue } from '../utils.js';
 import type { INestApplicationContext } from '@nestjs/common';
 import type * as misskey from 'misskey-js';
@@ -16,7 +17,7 @@ describe('export-clips', () => {
 	let bob: misskey.entities.SignupResponse;
 
 	// XXX: Any better way to get the result?
-	async function pollFirstDriveFile() {
+	async function pollFirstDriveFile(): Promise<any> {
 		while (true) {
 			const files = (await api('drive/files', {}, alice)).body;
 			if (!files.length) {
@@ -168,7 +169,7 @@ describe('export-clips', () => {
 		assert.strictEqual(exported[1].clipNotes[0].note.text, 'baz2');
 	});
 
-	test('Clipping other user\'s note', async () => {
+	test('Clipping other user\'s note (followers only notes are excluded when not following, specified notes are included when specified)', async () => {
 		const res = await api('clips/create', {
 			name: 'kawaii',
 			description: 'kawaii',
@@ -181,11 +182,58 @@ describe('export-clips', () => {
 			visibility: 'followers',
 		});
 
-		const res2 = await api('clips/add-note', {
-			clipId: clip.id,
-			noteId: note.id,
+		// フォローしていなくても宛先に指定されていれば見れる
+		const specifiedNote = await post(bob, {
+			text: 'specified baz',
+			visibility: 'specified',
+			visibleUserIds: [alice.id],
+		});
+
+		for (const noteId of [note.id, specifiedNote.id]) {
+			const res2 = await api('clips/add-note', {
+				clipId: clip.id,
+				noteId,
+			}, alice);
+			assert.strictEqual(res2.status, 204);
+		}
+
+		const res3 = await api('i/export-clips', {}, alice);
+		assert.strictEqual(res3.status, 204);
+
+		const exported = await pollFirstDriveFile();
+		assert.strictEqual(exported[0].clipNotes.length, 1);
+		assert.strictEqual(exported[0].clipNotes[0].note.text, 'specified baz');
+	});
+
+	test('Clipping other user\'s note (followers only notes are included when following, specified notes merely mentioning are excluded)', async () => {
+		// Alice follows Bob
+		await api('following/create', { userId: bob.id }, alice);
+
+		const res = await api('clips/create', {
+			name: 'kawaii',
+			description: 'kawaii',
 		}, alice);
-		assert.strictEqual(res2.status, 204);
+		assert.strictEqual(res.status, 200);
+		const clip = res.body;
+
+		const note = await post(bob, {
+			text: 'baz',
+			visibility: 'followers',
+		});
+
+		// フォローしていても、本文でメンションされているだけで宛先に指定されていなければ見れない
+		const specifiedNote = await post(bob, {
+			text: '@alice specified baz',
+			visibility: 'specified',
+		});
+
+		for (const noteId of [note.id, specifiedNote.id]) {
+			const res2 = await api('clips/add-note', {
+				clipId: clip.id,
+				noteId,
+			}, alice);
+			assert.strictEqual(res2.status, 204);
+		}
 
 		const res3 = await api('i/export-clips', {}, alice);
 		assert.strictEqual(res3.status, 204);
