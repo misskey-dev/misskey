@@ -23,6 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			}]"
 			:style="{
 				'--width': width != null ? `${width}px` : 'auto',
+				'--minWidth': `${minWidth}px`,
 				maxHeight: maxHeight ? `${maxHeight}px` : 'auto',
 			}">
 			<!-- drawer 表示時は入力欄が背景に隠れるため、現在の値をここに表示する -->
@@ -114,7 +115,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<div :class="$style.timeLists">
 						<div ref="hourListEl" role="radiogroup" :aria-label="i18n.ts._time.hour" :class="$style.timeList">
-							<div v-for="h in HOURS" :key="h" :class="$style.timeItem">
+							<div v-for="h in HOURS" :key="h" :class="$style.timeItem" :data-value="h">
 								<input
 									:id="`${id}-hour-${h}`"
 									v-model="hourModel"
@@ -128,12 +129,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 									class="_button"
 									:class="[$style.timeItemLabel, { [$style.disabled]: isHourDisabled(h) }]"
 									:for="`${id}-hour-${h}`"
-									:data-value="h"
 								>{{ pad2(h) }}</label>
 							</div>
 						</div>
 						<div ref="minuteListEl" role="radiogroup" :aria-label="i18n.ts._time.minute" :class="$style.timeList">
-							<div v-for="m in MINUTES" :key="m" :class="$style.timeItem">
+							<div v-for="m in MINUTES" :key="m" :class="$style.timeItem" :data-value="m">
 								<input
 									:id="`${id}-minute-${m}`"
 									v-model="minuteModel"
@@ -147,13 +147,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 									class="_button"
 									:class="[$style.timeItemLabel, { [$style.disabled]: isMinuteDisabled(m) }]"
 									:for="`${id}-minute-${m}`"
-									:data-value="m"
 								>{{ pad2(m) }}</label>
 							</div>
 						</div>
 					</div>
 				</div>
 			</div>
+			<MkInfo v-if="isOutOfRange" warn :class="$style.rangeWarning">
+				{{ rangeMessage }}
+				<button class="_textButton" :class="$style.adjustButton" @click="adjustToRange">{{ i18n.ts._dateTimeInput.adjustToRange }}</button>
+			</MkInfo>
 			<div v-if="!required" :class="$style.footer">
 				<MkButton small rounded :disabled="valueObject == null" @click="clear"><i class="ti ti-eraser"></i> {{ i18n.ts.clear }}</MkButton>
 			</div>
@@ -162,13 +165,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup generic="T extends MkDateTimeInputType">
-import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { genId } from '@/utility/id.js';
 import MkModal from '@/components/MkModal.vue';
 import MkButton from '@/components/MkButton.vue';
-import { formatDateTimeInputValue } from '@/utility/date-time-input.js';
+import MkInfo from '@/components/MkInfo.vue';
+import { clampDateTimeInputValue, formatDateTimeInputValue, getDateTimeInputRangeMessage, isDateTimeInputValueInRange, parseDateString, toDateString } from '@/utility/date-time-input.js';
 import type { MkDateTimeInputType, MkDateTimeInputDateObject, MkDateTimeInputTimeObject, MkDateTimeInputDateTimeObject, MkDateTimeInputValue } from '@/utility/date-time-input.js';
-import { i18n } from '@/i18n';
+import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
 	type: T;
@@ -188,6 +192,24 @@ const emit = defineEmits<{
 }>();
 
 const fixedInitialValue = props.initialValue;
+
+//#region Popup Size
+const ROOT_PADDING = 24;
+const CALENDAR_WIDTH = 32 * 7;
+const TIME_MIN_WIDTH = 160;
+// カレンダーと時刻を横に並べられる幅 (CALENDAR_WIDTH + 列間の gap 16px + TIME_MIN_WIDTH)。
+// style の @container (min-width: 400px) と揃えること
+const DATETIME_SIDE_BY_SIDE_WIDTH = 400;
+
+const minWidth = (() => {
+	switch (props.type) {
+		case 'date': return CALENDAR_WIDTH + ROOT_PADDING * 2;
+		case 'time': return TIME_MIN_WIDTH + ROOT_PADDING * 2;
+		case 'datetime': return DATETIME_SIDE_BY_SIDE_WIDTH + ROOT_PADDING * 2;
+		default: return CALENDAR_WIDTH + ROOT_PADDING * 2;
+	}
+})();
+//#endregion
 
 const id = genId();
 
@@ -215,14 +237,6 @@ function createDate(year: number, monthIndex: number, date: number): Date {
 	return d;
 }
 
-const minDate = shallowRef<Date | null>(null);
-const maxDate = shallowRef<Date | null>(null);
-watch(() => props.min, (to) => {
-	minDate.value = props.type !== 'time' && to != null ? createDate((to as MkDateTimeInputDateObject).year, (to as MkDateTimeInputDateObject).month - 1, (to as MkDateTimeInputDateObject).date) : null;
-}, { immediate: true });
-watch(() => props.max, (to) => {
-	maxDate.value = props.type !== 'time' && to != null ? createDate((to as MkDateTimeInputDateObject).year, (to as MkDateTimeInputDateObject).month - 1, (to as MkDateTimeInputDateObject).date) : null;
-}, { immediate: true });
 
 //#region Calendar Controls
 const year = ref((props.initialValue as MkDateTimeInputDateObject)?.year ?? now.getFullYear());
@@ -284,26 +298,17 @@ function isSameDateObject(date1: MkDateTimeInputDateObject, date2: MkDateTimeInp
 		&& date1.date === date2.date;
 }
 
+// 日付単位で判定する (datetime の場合も、その日のうちに範囲内の時刻があれば選べる)
+function toDateObject(value: MkDateTimeInputValue<T> | undefined): MkDateTimeInputDateObject | null {
+	if (value == null) return null;
+	const v = value as MkDateTimeInputDateObject;
+	return { year: v.year, month: v.month, date: v.date };
+}
+const minDateObject = computed(() => props.type !== 'time' ? toDateObject(props.min) : null);
+const maxDateObject = computed(() => props.type !== 'time' ? toDateObject(props.max) : null);
+
 function isDisabled(date: MkDateTimeInputDateObject): boolean {
-	if (props.min == null && props.max == null) {
-		return false;
-	}
-
-	const dateInstance = createDate(date.year, date.month - 1, date.date);
-
-	if (minDate.value != null) {
-		if (dateInstance < minDate.value) {
-			return true;
-		}
-	}
-
-	if (maxDate.value != null) {
-		if (dateInstance > maxDate.value) {
-			return true;
-		}
-	}
-
-	return false;
+	return !isDateTimeInputValueInRange('date', date, minDateObject.value, maxDateObject.value);
 }
 
 const calDateArray = computed<CalendarValue[]>(() => {
@@ -473,31 +478,32 @@ const minuteModel = computed<number | null>({
 	},
 });
 
-// time では min / max をそのまま使う。datetime では min / max と同じ日を選んでいるときだけ時刻を制限する
-function getTimeBoundary(boundary: MkDateTimeInputValue<T> | undefined): MkDateTimeInputTimeObject | null {
-	if (boundary == null) return null;
-	if (props.type === 'time') return boundary as MkDateTimeInputTimeObject;
-	if (props.type === 'datetime') {
-		const b = boundary as MkDateTimeInputDateTimeObject;
-		const boundaryDate = `${b.year.toString().padStart(4, '0')}-${pad2(b.month)}-${pad2(b.date)}`;
-		return dateValue.value === boundaryDate ? b : null;
+// 時・分の候補を min / max と比較できる値にする。datetime で日付が未選択の場合は制限しない (null)
+const selectedDate = computed(() => parseDateString(dateValue.value));
+function toTimeCandidate(hour: number, minute: number): MkDateTimeInputValue<T> | null {
+	if (props.type === 'time') {
+		return { hour, minute } as MkDateTimeInputValue<T>;
+	}
+	if (props.type === 'datetime' && selectedDate.value != null) {
+		return { ...selectedDate.value, hour, minute } as MkDateTimeInputValue<T>;
 	}
 	return null;
 }
-const minTime = computed(() => getTimeBoundary(props.min));
-const maxTime = computed(() => getTimeBoundary(props.max));
 
+// その時のうちに範囲内の分が 1 つでもあれば選べる
 function isHourDisabled(hour: number): boolean {
-	if (minTime.value != null && hour < minTime.value.hour) return true;
-	if (maxTime.value != null && hour > maxTime.value.hour) return true;
-	return false;
+	const first = toTimeCandidate(hour, 0);
+	const last = toTimeCandidate(hour, 59);
+	if (first == null || last == null) return false;
+	return !isDateTimeInputValueInRange<T>(props.type, last, props.min, null)
+		|| !isDateTimeInputValueInRange<T>(props.type, first, null, props.max);
 }
 
 function isMinuteDisabled(minute: number): boolean {
 	if (hourModel.value == null) return false;
-	if (minTime.value != null && hourModel.value === minTime.value.hour && minute < minTime.value.minute) return true;
-	if (maxTime.value != null && hourModel.value === maxTime.value.hour && minute > maxTime.value.minute) return true;
-	return false;
+	const candidate = toTimeCandidate(hourModel.value, minute);
+	if (candidate == null) return false;
+	return !isDateTimeInputValueInRange<T>(props.type, candidate, props.min, props.max);
 }
 
 const hourInputEl = useTemplateRef('hourInputEl');
@@ -567,6 +573,30 @@ function clear() {
 	isTimeSet.value = false;
 }
 
+//#region Range Check
+// 時刻を先に選んでから min / max と同じ日を選んだ場合や、初期値が範囲外の場合に起こりうる
+const isOutOfRange = computed(() => !isDateTimeInputValueInRange<T>(props.type, valueObject.value, props.min, props.max));
+const rangeMessage = computed(() => getDateTimeInputRangeMessage<T>(props.type, props.min, props.max));
+
+function adjustToRange() {
+	if (valueObject.value == null) return;
+	const adjusted = clampDateTimeInputValue<T>(props.type, valueObject.value, props.min, props.max);
+
+	if (props.type === 'date' || props.type === 'datetime') {
+		const d = adjusted as MkDateTimeInputDateObject;
+		dateValue.value = toDateString(d);
+		year.value = d.year;
+		month.value = d.month;
+	}
+	if (props.type === 'time' || props.type === 'datetime') {
+		const t = adjusted as MkDateTimeInputTimeObject;
+		setTime(t.hour, t.minute);
+		scrollToTimeItem(hourListEl.value, t.hour, 'smooth');
+		scrollToTimeItem(minuteListEl.value, t.minute, 'smooth');
+	}
+}
+//#endregion
+
 watch(valueObject, (to) => {
 	emit('chosen', to);
 });
@@ -577,7 +607,6 @@ watch(valueObject, (to) => {
 	padding: 24px;
 	box-sizing: border-box;
 	max-width: 100vw;
-	min-width: 200px;
 	overflow: auto;
 	overscroll-behavior: contain;
 	container-type: inline-size;
@@ -585,6 +614,10 @@ watch(valueObject, (to) => {
 
 	&:focus-visible {
 		outline: none;
+	}
+
+	&:not(.asDrawer) {
+		min-width: min(var(--minWidth), calc(100vw - 32px));
 	}
 
 	&:not(.asDrawer).widthSpecified {
@@ -651,6 +684,8 @@ watch(valueObject, (to) => {
 .timeLists {
 	display: grid;
 	grid-template-columns: 1fr 1fr;
+	// 行の高さを中身 (24 / 60 項目) に合わせず、コンテナの高さに収めてリスト内でスクロールさせる
+	grid-template-rows: minmax(0, 1fr);
 	gap: 4px;
 	height: 200px;
 }
@@ -693,9 +728,24 @@ watch(valueObject, (to) => {
 	background: var(--MI_THEME-accent);
 }
 
+// 選択中の値が後から範囲外になった場合 (時刻を選んだ後に min / max と同じ日を選んだ場合など)
+.timeItemRadio:checked:disabled + .timeItemLabel {
+	opacity: 1;
+	color: var(--MI_THEME-fgOnAccent);
+	background: var(--MI_THEME-error);
+}
+
 .timeItemRadio:focus-visible + .timeItemLabel {
 	outline: 2px solid var(--MI_THEME-focus);
 	outline-offset: -2px;
+}
+
+.rangeWarning {
+	margin-top: var(--MI-margin);
+}
+
+.adjustButton {
+	margin-left: 4px;
 }
 
 .footer {
@@ -723,7 +773,11 @@ watch(valueObject, (to) => {
 
 @container (min-width: 400px) {
 	.formRoot.datetime {
-		grid-template-columns: 2fr 1fr;
+		grid-template-columns: max-content 1fr;
+
+		.calendarRoot {
+			margin: 0;
+		}
 
 		// 横並びのときは時刻のリストの高さをカレンダーに揃える。
 		// contain: size で時刻側の内容 (24 + 60 項目) が行の高さに影響しないようにし、stretch でカレンダーの高さまで伸ばす
@@ -923,6 +977,20 @@ watch(valueObject, (to) => {
 		background: var(--MI_THEME-accent);
 		border-color: var(--MI_THEME-accent);
 		border-style: solid;
+	}
+}
+
+// 初期値が範囲外の場合など、選択中の日付が選べない日付になっている場合
+.calendarDayRadio:checked:disabled + .calendarDayLabel {
+	opacity: 1;
+
+	&:before {
+		background: var(--MI_THEME-error);
+		border-color: var(--MI_THEME-error);
+	}
+
+	&:after {
+		background: var(--MI_THEME-fgOnAccent);
 	}
 }
 </style>

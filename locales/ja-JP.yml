@@ -2636,6 +2636,12 @@ _weekdayShort:
   friday: "金"
   saturday: "土"
 
+_dateTimeInput:
+  outOfRangeMin: "{min}以降を指定してください"
+  outOfRangeMax: "{max}以前を指定してください"
+  outOfRangeMinMax: "{min}から{max}までの範囲で指定してください"
+  adjustToRange: "範囲内に調整"
+
 _widgets:
   profile: "プロフィール"
   instanceInfo: "サーバー情報"

@@ -10022,6 +10022,24 @@ export interface Locale extends ILocale {
          */
         "saturday": string;
     };
+    "_dateTimeInput": {
+        /**
+         * {min}以降を指定してください
+         */
+        "outOfRangeMin": ParameterizedString<"min">;
+        /**
+         * {max}以前を指定してください
+         */
+        "outOfRangeMax": ParameterizedString<"max">;
+        /**
+         * {min}から{max}までの範囲で指定してください
+         */
+        "outOfRangeMinMax": ParameterizedString<"min" | "max">;
+        /**
+         * 範囲内に調整
+         */
+        "adjustToRange": string;
+    };
     "_widgets": {
         /**
          * プロフィール

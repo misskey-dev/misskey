@@ -177,14 +177,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<template #suffix>{{ i18n.ts._time.month }}</template>
 								</MkInput>
 
-								<MkInput
+								<MkDateTimeInput
 									v-if="makeNotesFollowersOnlyBefore_type === 'absolute' && makeNotesFollowersOnlyBefore != null"
-									:modelValue="formatDateTimeString(new Date(makeNotesFollowersOnlyBefore * 1000), 'yyyy-MM-dd')"
+									:modelValue="dateToDateTimeInputValue('date', new Date(makeNotesFollowersOnlyBefore * 1000))"
 									type="date"
+									required
 									:manualSave="true"
-									@update:modelValue="makeNotesFollowersOnlyBefore = Math.floor(new Date($event).getTime() / 1000)"
+									@update:modelValue="makeNotesFollowersOnlyBefore = $event != null ? Math.floor(dateTimeInputValueToDate($event).getTime() / 1000) : makeNotesFollowersOnlyBefore"
 								>
-								</MkInput>
+								</MkDateTimeInput>
 							</div>
 
 							<template #caption>
@@ -227,14 +228,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<template #suffix>{{ i18n.ts._time.month }}</template>
 								</MkInput>
 
-								<MkInput
+								<MkDateTimeInput
 									v-if="makeNotesHiddenBefore_type === 'absolute' && makeNotesHiddenBefore != null"
-									:modelValue="formatDateTimeString(new Date(makeNotesHiddenBefore * 1000), 'yyyy-MM-dd')"
+									:modelValue="dateToDateTimeInputValue('date', new Date(makeNotesHiddenBefore * 1000))"
 									type="date"
+									required
 									:manualSave="true"
-									@update:modelValue="makeNotesHiddenBefore = Math.floor(new Date($event).getTime() / 1000)"
+									@update:modelValue="makeNotesHiddenBefore = $event != null ? Math.floor(dateTimeInputValueToDate($event).getTime() / 1000) : makeNotesHiddenBefore"
 								>
-								</MkInput>
+								</MkDateTimeInput>
 							</div>
 
 							<template #caption>
@@ -264,9 +266,10 @@ import { instance } from '@/instance.js';
 import { ensureSignin } from '@/i.js';
 import { definePage } from '@/page.js';
 import FormSlot from '@/components/form/slot.vue';
-import { formatDateTimeString } from '@/utility/format-time-string.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 import MkInput from '@/components/MkInput.vue';
+import MkDateTimeInput from '@/components/MkDateTimeInput.vue';
+import { dateTimeInputValueToDate, dateToDateTimeInputValue } from '@/utility/date-time-input.js';
 import MkDisableSection from '@/components/MkDisableSection.vue';
 import { FOLLOW_APPROVAL_MAX_SECONDS, FOLLOW_APPROVAL_UNIT_SECONDS, followApprovalPeriodFromSeconds, followApprovalPeriodToSeconds } from '@/utility/follow-approval.js';
 import * as os from '@/os.js';

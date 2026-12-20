@@ -185,6 +185,7 @@ import MkInfo from '@/components/MkInfo.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import { genId } from '@/utility/id.js';
 import MkDateTimeInput from '@/components/MkDateTimeInput.vue';
+import { parseDateString, toDateString } from '@/utility/date-time-input.js';
 import type { MkDateTimeInputDateObject } from '@/utility/date-time-input.js';
 import { replaceCurrentAccountData, updateCurrentAccount } from '@/accounts.js';
 
@@ -208,22 +209,9 @@ const profile = reactive({
 });
 
 const birthday = computed<MkDateTimeInputDateObject | null>({
-	get: () => {
-		if (!profile.birthday) return null;
-		const [year, month, date] = (profile.birthday ?? '').split('-').map(v => parseInt(v, 10));
-		if (Number.isNaN(year) || Number.isNaN(month) || Number.isNaN(date)) {
-			return null;
-		}
-		return { year, month, date };
-	},
+	get: () => parseDateString(profile.birthday),
 	set: (value) => {
-		if (value === null) {
-			profile.birthday = null;
-		} else {
-			const monthStr = value.month.toString().padStart(2, '0');
-			const dayStr = value.date.toString().padStart(2, '0');
-			profile.birthday = `${value.year}-${monthStr}-${dayStr}`;
-		}
+		profile.birthday = value != null ? toDateString(value) : null;
 	},
 });
 

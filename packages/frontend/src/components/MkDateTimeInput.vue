@@ -42,14 +42,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup generic="T extends MkDateTimeInputType">
-import { onMounted, nextTick, ref, computed, toRefs, useTemplateRef, watch, shallowRef, defineAsyncComponent } from 'vue';
+import { onMounted, nextTick, ref, computed, toRefs, useTemplateRef, watch, defineAsyncComponent } from 'vue';
 import { i18n } from '@/i18n.js';
 import { useInterval } from '@@/js/use-interval.js';
 import { getHTMLElementOrNull } from '@/utility/get-dom-node-or-null.js';
 import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
-import { formatDateTimeInputValue } from '@/utility/date-time-input.js';
-import type { MkDateTimeInputDateTimeObject, MkDateTimeInputType, MkDateTimeInputDateObject, MkDateTimeInputTimeObject, MkDateTimeInputValue } from '@/utility/date-time-input.js';
+import { formatDateTimeInputValue, isDateTimeInputValueInRange, isSameDateTimeInputValue } from '@/utility/date-time-input.js';
+import type { MkDateTimeInputType, MkDateTimeInputValue } from '@/utility/date-time-input.js';
 
 const props = defineProps<{
 	type: T;
@@ -68,35 +68,11 @@ const props = defineProps<{
 
 const model = defineModel<MkDateTimeInputValue<T> | null>({ required: true });
 const value = ref(model.value);
-const changed = computed(() => {
-	if (model.value == null && value.value == null) {
-		return false;
-	} else if (model.value == null && value.value != null) {
-		return true;
-	} else if (model.value != null && value.value == null) {
-		return true;
-	} else {
-		if (props.type === 'date') {
-			const mv = model.value as MkDateTimeInputDateObject;
-			const vv = value.value as MkDateTimeInputDateObject;
-			return mv.year !== vv.year || mv.month !== vv.month || mv.date !== vv.date;
-		} else if (props.type === 'time') {
-			const mv = model.value as MkDateTimeInputTimeObject;
-			const vv = value.value as MkDateTimeInputTimeObject;
-			return mv.hour !== vv.hour || mv.minute !== vv.minute;
-		} else if (props.type === 'datetime') {
-			const mv = model.value as MkDateTimeInputDateTimeObject;
-			const vv = value.value as MkDateTimeInputDateTimeObject;
-			return mv.year !== vv.year || mv.month !== vv.month || mv.date !== vv.date || mv.hour !== vv.hour || mv.minute !== vv.minute;
-		}
-		return false;
-	}
-});
+const changed = computed(() => !isSameDateTimeInputValue<T>(model.value, value.value as MkDateTimeInputValue<T> | null));
 
-watch(model, () => {
-	if (props.manualSave) {
-		value.value = model.value;
-	}
+watch(model, (to, from) => {
+	if (isSameDateTimeInputValue<T>(to, from)) return;
+	value.value = to;
 });
 
 watch(value, () => {
@@ -162,6 +138,8 @@ function show() {
 		returnFocusTo: getHTMLElementOrNull(container.value) ?? getHTMLElementOrNull(window.document.activeElement),
 	}, {
 		chosen: (newValue) => {
+			// 範囲外の値はダイアログ側で警告するのみとし、入力欄には反映しない (最後に範囲内だった値のままにする)
+			if (!isDateTimeInputValueInRange(props.type, newValue as MkDateTimeInputValue<T> | null, props.min, props.max)) return;
 			value.value = newValue;
 		},
 		closing: () => {

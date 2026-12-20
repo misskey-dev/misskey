@@ -43,10 +43,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				>
 					<template #label>{{ i18n.ts.display }}</template>
 				</MkRadios>
-				<MkInput v-model="autoArchiveAt" type="datetime-local">
+				<MkDateTimeInput v-model="autoArchiveAt" type="datetime">
 					<template #label>{{ i18n.ts._announcement.autoArchiveAt }}</template>
 					<template #caption>{{ i18n.ts._announcement.autoArchiveAtDescription }}</template>
-				</MkInput>
+				</MkDateTimeInput>
 				<MkSwitch v-model="needConfirmationToRead">
 					{{ i18n.ts._announcement.needConfirmationToRead }}
 					<template #caption>{{ i18n.ts._announcement.needConfirmationToReadDescription }}</template>
@@ -74,7 +74,9 @@ import { i18n } from '@/i18n.js';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkRadios from '@/components/MkRadios.vue';
-import { formatDateTimeString } from '@/utility/format-time-string.js';
+import MkDateTimeInput from '@/components/MkDateTimeInput.vue';
+import { dateTimeInputValueToDate, dateToDateTimeInputValue } from '@/utility/date-time-input.js';
+import type { MkDateTimeInputDateTimeObject } from '@/utility/date-time-input.js';
 
 type AdminAnnouncementType = Misskey.entities.AdminAnnouncementsListResponse[number];
 type AdminAnnouncementUpdate = Misskey.entities.AdminAnnouncementsCreateRequest & { id: string; };
@@ -95,8 +97,8 @@ const text = ref(props.announcement ? props.announcement.text : '');
 const icon = ref(props.announcement ? props.announcement.icon : 'info');
 const display = ref(props.announcement ? props.announcement.display : 'dialog');
 const needConfirmationToRead = ref(props.announcement ? props.announcement.needConfirmationToRead : false);
-const initialAutoArchiveAt = props.announcement?.autoArchiveAt ? formatDateTimeString(new Date(props.announcement.autoArchiveAt), 'yyyy-MM-ddTHH:mm') : '';
-const autoArchiveAt = ref(initialAutoArchiveAt);
+const initialAutoArchiveAt = props.announcement?.autoArchiveAt ? dateToDateTimeInputValue('datetime', new Date(props.announcement.autoArchiveAt)) : null;
+const autoArchiveAt = ref<MkDateTimeInputDateTimeObject | null>(initialAutoArchiveAt);
 
 const createAnnouncementErrors: ApiWithDialogCustomErrors = {
 	'2a892bd5-487d-46a2-a5fe-3d85ad51defe': {
@@ -106,9 +108,12 @@ const createAnnouncementErrors: ApiWithDialogCustomErrors = {
 };
 
 async function done() {
-	const autoArchiveAtMs = props.announcement?.autoArchiveAt != null && autoArchiveAt.value === initialAutoArchiveAt
+	// 入力欄は分単位のため、変更されていなければ元の値 (ミリ秒まで) をそのまま使う
+	const isAutoArchiveAtUnchanged = initialAutoArchiveAt != null && autoArchiveAt.value != null
+		&& dateTimeInputValueToDate(autoArchiveAt.value).getTime() === dateTimeInputValueToDate(initialAutoArchiveAt).getTime();
+	const autoArchiveAtMs = props.announcement?.autoArchiveAt != null && isAutoArchiveAtUnchanged
 		? new Date(props.announcement.autoArchiveAt).getTime()
-		: autoArchiveAt.value === '' ? null : new Date(autoArchiveAt.value).getTime();
+		: autoArchiveAt.value == null ? null : dateTimeInputValueToDate(autoArchiveAt.value).getTime();
 	if (!props.announcement && autoArchiveAtMs != null && (Number.isNaN(autoArchiveAtMs) || autoArchiveAtMs <= Date.now())) {
 		await os.alert({
 			type: 'error',

@@ -15,9 +15,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkSwitch v-model="noExpirationDate">
 						<template #label>{{ i18n.ts.noExpirationDate }}</template>
 					</MkSwitch>
-					<MkInput v-if="!noExpirationDate" v-model="expiresAt" type="datetime-local">
+					<MkDateTimeInput v-if="!noExpirationDate" v-model="expiresAt" type="datetime">
 						<template #label>{{ i18n.ts.expirationDate }}</template>
-					</MkInput>
+					</MkDateTimeInput>
 					<MkInput v-model="createCount" type="number" :min="1">
 						<template #label>{{ i18n.ts.createCount }}</template>
 					</MkInput>
@@ -56,11 +56,14 @@ import MkFolder from '@/components/MkFolder.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
+import MkDateTimeInput from '@/components/MkDateTimeInput.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import MkInviteCode from '@/components/MkInviteCode.vue';
 import { definePage } from '@/page.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 import { Paginator } from '@/utility/paginator.js';
+import { dateTimeInputValueToDate } from '@/utility/date-time-input.js';
+import type { MkDateTimeInputDateTimeObject } from '@/utility/date-time-input.js';
 
 const {
 	model: type,
@@ -96,13 +99,13 @@ const paginator = markRaw(new Paginator('admin/invite/list', {
 	offsetMode: true,
 }));
 
-const expiresAt = ref('');
+const expiresAt = ref<MkDateTimeInputDateTimeObject | null>(null);
 const noExpirationDate = ref(true);
 const createCount = ref(1);
 
 async function createWithOptions() {
 	const options = {
-		expiresAt: noExpirationDate.value ? null : expiresAt.value,
+		expiresAt: noExpirationDate.value || expiresAt.value == null ? null : dateTimeInputValueToDate(expiresAt.value).toISOString(),
 		count: createCount.value,
 	};
 

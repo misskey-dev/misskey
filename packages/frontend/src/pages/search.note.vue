@@ -20,12 +20,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<div class="_gaps_m">
 				<div style="display: flex; gap: 8px;">
-					<MkInput v-model="rangeStartAt" type="datetime-local">
+					<MkDateTimeInput v-model="rangeStartAt" type="datetime" :max="rangeEndAt ?? undefined">
 						<template #label>{{ i18n.ts._search.postFrom }}</template>
-					</MkInput>
-					<MkInput v-model="rangeEndAt" type="datetime-local">
+					</MkDateTimeInput>
+					<MkDateTimeInput v-model="rangeEndAt" type="datetime" :min="rangeStartAt ?? undefined">
 						<template #label>{{ i18n.ts._search.postTo }}</template>
-					</MkInput>
+					</MkDateTimeInput>
 				</div>
 
 				<MkRadios
@@ -131,10 +131,13 @@ import { useRouter } from '@/router.js';
 import MkButton from '@/components/MkButton.vue';
 import MkFoldableSection from '@/components/MkFoldableSection.vue';
 import MkInput from '@/components/MkInput.vue';
+import MkDateTimeInput from '@/components/MkDateTimeInput.vue';
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import MkRadios from '@/components/MkRadios.vue';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import { Paginator } from '@/utility/paginator.js';
+import { dateTimeInputValueToDate } from '@/utility/date-time-input.js';
+import type { MkDateTimeInputDateTimeObject } from '@/utility/date-time-input.js';
 import type { MkRadiosOption } from '@/components/MkRadios.vue';
 
 const props = withDefaults(defineProps<{
@@ -156,8 +159,8 @@ const paginator = shallowRef<Paginator<'notes/search'> | null>(null);
 
 const searchQuery = ref(toRef(props, 'query').value);
 const hostInput = ref(toRef(props, 'host').value);
-const rangeStartAt = ref<string | null>(null);
-const rangeEndAt = ref<string | null>(null);
+const rangeStartAt = ref<MkDateTimeInputDateTimeObject | null>(null);
+const rangeEndAt = ref<MkDateTimeInputDateTimeObject | null>(null);
 
 const user = shallowRef<Misskey.entities.UserLite | null>(null);
 
@@ -227,8 +230,8 @@ const fixHostIfLocal = (target: string | null | undefined) => {
 
 const searchRange = () => {
 	return {
-		rangeStartAt: rangeStartAt.value ? new Date(rangeStartAt.value).getTime() : null,
-		rangeEndAt: rangeEndAt.value ? new Date(rangeEndAt.value).getTime() : null,
+		rangeStartAt: rangeStartAt.value ? dateTimeInputValueToDate(rangeStartAt.value).getTime() : null,
+		rangeEndAt: rangeEndAt.value ? dateTimeInputValueToDate(rangeEndAt.value).getTime() : null,
 	};
 };
 

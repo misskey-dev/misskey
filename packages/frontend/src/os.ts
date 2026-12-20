@@ -27,6 +27,8 @@ import MkWaitingDialog from '@/components/MkWaitingDialog.vue';
 import MkPageWindow from '@/components/MkPageWindow.vue';
 import MkToast from '@/components/MkToast.vue';
 import MkDialog from '@/components/MkDialog.vue';
+import { dateTimeInputValueToDate, dateToDateTimeInputValue } from '@/utility/date-time-input.js';
+import type { MkDateTimeInputDateTimeObject } from '@/utility/date-time-input.js';
 import MkPopupMenu from '@/components/MkPopupMenu.vue';
 import MkContextMenu from '@/components/MkContextMenu.vue';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
@@ -434,21 +436,26 @@ export function inputNumber(props: {
 export function inputDatetime(props: {
 	title?: string;
 	text?: string;
-	placeholder?: string | null;
-	default?: string | null;
+	default?: Date | null;
+	min?: Date;
+	max?: Date;
 }): Promise<MkDialogReturnType<Date>> {
 	return new Promise(resolve => {
 		const { dispose } = popup(MkDialog, {
 			title: props.title,
 			text: props.text,
-			input: {
-				type: 'datetime-local',
-				placeholder: props.placeholder,
-				default: props.default ?? null,
+			dateTimeInput: {
+				type: 'datetime',
+				default: props.default != null ? dateToDateTimeInputValue('datetime', props.default) : null,
+				min: props.min != null ? dateToDateTimeInputValue('datetime', props.min) : undefined,
+				max: props.max != null ? dateToDateTimeInputValue('datetime', props.max) : undefined,
+				required: true,
 			},
 		}, {
 			done: result => {
-				resolve(result != null && typeof result.result === 'string' ? { result: new Date(result.result), canceled: false } : { result: undefined, canceled: true });
+				resolve(result != null && !result.canceled && result.result != null && typeof result.result === 'object'
+					? { result: dateTimeInputValueToDate(result.result as MkDateTimeInputDateTimeObject), canceled: false }
+					: { result: undefined, canceled: true });
 			},
 			closed: () => dispose(),
 		});
