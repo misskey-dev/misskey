@@ -99,7 +99,7 @@ function getCpuTimes() {
 
 async function cpuUsage(): Promise<number> {
 	const start = getCpuTimes();
-	await delay(1000);
+	await new Promise((res) => setTimeout(() => { res(); }, 1000));
 	const end = getCpuTimes();
 	const total = end.total - start.total;
 	const idle = end.idle - start.idle;
