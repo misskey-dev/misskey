@@ -4,9 +4,9 @@
  */
 
 import chalk from 'chalk';
-import { default as convertColor } from 'color-convert';
-import { format as dateFormat } from 'date-fns';
 import { envOption } from '@/env.js';
+import { formatLocalTime } from '@/misc/format-date.js';
+import { logColors } from './colors.js';
 import type { LogBackend } from './LogBackend.js';
 import type { AccessLogRecord, LogAttributeValue, LogRecord } from './types.js';
 
@@ -76,7 +76,7 @@ export class PrettyConsoleBackend implements LogBackend {
 			presentationLevel === 'info' ? chalk.blue('INFO') :
 			null;
 		const contexts = record.context.map(context => context.color
-			? chalk.rgb(...convertColor.keyword.rgb(context.color))(context.name)
+			? chalk.rgb(...logColors[context.color])(context.name)
 			: chalk.white(context.name));
 		const escapedMessage = escapeControlCharacters(record.message);
 		const message =
@@ -91,7 +91,7 @@ export class PrettyConsoleBackend implements LogBackend {
 
 		let log = `${label} ${worker}\t[${contexts.join(' ')}]\t${message}`;
 		if (this.dependencies.withLogTime()) {
-			log = chalk.gray(dateFormat(new Date(record.timestamp), 'HH:mm:ss')) + ' ' + log;
+			log = chalk.gray(formatLocalTime(new Date(record.timestamp))) + ' ' + log;
 		}
 
 		// `data`は文字列へ埋め込まず、第2引数として渡す従来の挙動を維持します。
@@ -123,7 +123,7 @@ export class PrettyConsoleBackend implements LogBackend {
 		const message = `${record.method} ${route} ${record.statusCode} ${record.durationMs.toFixed(2)}ms ${size}`;
 		let log = `${label} ${worker}\t[access]\t${message}`;
 		if (this.dependencies.withLogTime()) {
-			log = chalk.gray(dateFormat(new Date(record.timestamp), 'HH:mm:ss')) + ' ' + log;
+			log = chalk.gray(formatLocalTime(new Date(record.timestamp))) + ' ' + log;
 		}
 
 		const details = {
