@@ -1,0 +1,14 @@
+{
+	"name": "docker-release",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"eslint": "eslint './**/*.{js,ts}'",
+		"lint": "pnpm typecheck && pnpm eslint",
+		"test": "node --test test/*.test.ts",
+		"typecheck": "tsc --noEmit"
+	},
+	"devDependencies": {
+		"@types/node": "26.6.11"
+	}
+}
