@@ -189,12 +189,17 @@ function onNotification(notification: Misskey.entities.Notification) {
 	}
 }
 
+// fetchNotifications の呼び出しごとに進める世代番号
+let fetchNotificationsGeneration = 0;
+
 async function fetchNotifications(load: () => Promise<void>) {
+	const generation = ++fetchNotificationsGeneration;
 	// すべての種別を除外している場合はサーバー側で既読化されないので、ローカルの未読バッジも消さない
 	const willMarkAsRead = !isAllTypesExcluded.value;
 	const markReadLocally = prepareMarkNotificationsReadLocally();
 	await load();
-	// 後続の取得に置き換えられた場合 (fetching のまま) や失敗時は何もしない
+	// 後続の取得に置き換えられた場合や失敗時は何もしない
+	if (generation !== fetchNotificationsGeneration) return;
 	if (!willMarkAsRead || paginator.fetching.value || paginator.error.value) return;
 	// i/notifications(-grouped) は結果が空でも取得時にサーバー側で既読化するので、
 	// WebSocket の readAllNotifications を待たずに (リアルタイムモードがオフでも) 未読バッジを消す
