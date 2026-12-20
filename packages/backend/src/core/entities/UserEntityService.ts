@@ -40,7 +40,8 @@ import type {
 	UsersRepository,
 } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
-import { RoleService, isAdministratorRole, isModeratorRole } from '@/core/RoleService.js';
+import { RoleService } from '@/core/RoleService.js';
+import { isAdministratorRole, isModeratorRole } from '@/misc/role-privilege.js';
 import { ApPersonService } from '@/core/activitypub/models/ApPersonService.js';
 import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
 import { IdService } from '@/core/IdService.js';

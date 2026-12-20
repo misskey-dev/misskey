@@ -11,7 +11,8 @@ import { awaitAll } from '@/misc/prelude/await-all.js';
 import type { MiUser } from '@/models/User.js';
 import type { MiRole } from '@/models/Role.js';
 import { bindThis } from '@/decorators.js';
-import { DEFAULT_POLICIES, isAdministratorRole, isModeratorRole } from '@/core/RoleService.js';
+import { DEFAULT_POLICIES } from '@/core/RoleService.js';
+import { isAdministratorRole, isModeratorRole } from '@/misc/role-privilege.js';
 import { IdService } from '@/core/IdService.js';
 import { Packed } from '@/misc/json-schema.js';
 
