@@ -31,11 +31,24 @@ jobs:
       # Ensure npm 11.5.1 or later is installed
       - name: Update npm
         run: npm install -g npm@latest
+      # Publish prereleases (alpha / beta / rc) with the "next" dist-tag
+      # so that they are not installed as the latest version
+      - name: Determine dist-tag
+        id: dist-tag
+        run: |
+          VERSION=$(node -p "require('./packages/misskey-js/package.json').version")
+          if [[ "$VERSION" == *-* ]]; then
+            echo "tag=next" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=latest" >> "$GITHUB_OUTPUT"
+          fi
+          echo "misskey-js version: $VERSION"
       - name: Publish package
         run: |
           pnpm i --frozen-lockfile
           pnpm build
-          pnpm --filter misskey-js publish --access public --no-git-checks --provenance
+          pnpm --filter misskey-js publish --access public --no-git-checks --provenance --tag "$DIST_TAG"
         env:
+          DIST_TAG: ${{ steps.dist-tag.outputs.tag }}
           NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
           NPM_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}

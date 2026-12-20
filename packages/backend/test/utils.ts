@@ -11,7 +11,6 @@ import { inspect } from 'node:util';
 import WebSocket, { ClientOptions } from 'ws';
 import fetch, { Blob, FormData } from 'node-fetch';
 import type { RequestInit, Headers, Response } from 'node-fetch';
-import * as htmlParser from 'node-html-parser';
 import { DataSource } from 'typeorm';
 import Fastify from 'fastify';
 import { entities } from '@/postgres.js';
@@ -20,6 +19,7 @@ import type * as misskey from 'misskey-js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
 import { validateContentTypeSetAsActivityPub } from '@/core/activitypub/misc/validator.js';
 import { ApiError } from '@/server/api/error.js';
+import { parseUntrustedHtml } from '@/misc/parse-untrusted-html.js';
 
 export { server as startServer, jobQueue as startJobQueue } from '@/boot/common.js';
 
@@ -497,7 +497,7 @@ export const simpleGet = async (path: string, accept = '*/*', cookie: any = unde
 
 	const body =
 		jsonTypes.includes(res.headers.get('content-type') ?? '') ? await res.json() :
-		htmlTypes.includes(res.headers.get('content-type') ?? '') ? htmlParser.parse(await res.text()) :
+		htmlTypes.includes(res.headers.get('content-type') ?? '') ? parseUntrustedHtml(await res.text()) :
 		await bodyExtractor(res);
 
 	return {

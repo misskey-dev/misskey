@@ -1,14 +1,31 @@
-## Unreleased
+## 2026.12.1
 
 ### General
 - Feat: サードパーティクライアントでもWeb Pushを購読できるように
 
 ### Client
--
+- Fix: 高度なMFMをオフにしているとき、 `$[position]` が構文のまま表示される問題を修正
+- Fix: テンキーのEnterなどで入力欄の確定ができない問題を修正
+- Fix: デッキのアンテナ・リスト・チャンネル・ロールタイムラインのカラムで、新着ノートの通知音が鳴らない問題を修正
+- Fix: デッキUIでカラムを開閉するとウィジェットの状態が変化する場合があるのを修正
+- Fix: 動画再生にブラウザのUIを使用しているとき、全画面表示が乱れる問題を修正  
+  (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1717)
+- Fix: 一部のモバイル端末で画像エフェクトの「ティアリング」「ブロックノイズ」が描画されない問題を修正  
+  (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1716)
+- Fix: ソフトワードミュートに合致したノートの文面が、通知のトースト表示で省略されない問題を修正
 
 ### Server
+- Enhance: パフォーマンスの改善
+- Enhance: メモリ使用量の削減
+- Fix: ハードワードミュートに合致したノートが通知される問題を修正
+- Fix: 凍結・移行済みのアカウントの予約投稿が予定時刻に投稿される問題を修正
+- Fix: ActivityPub の featured コレクションでノートを返信先込みで出力しないように
+- Fix: 承認済みフォローリクエストの通知が再表示される問題を修正
 - Fix: MiAuth以外の経路でアクセストークンが発行された際に、アクセストークン発行の通知が発行されない問題を修正
 
+### Misskey.js
+- Fix: プレリリース版を `latest` タグでpublishしないように
+  - 今後プレリリース版は `next` タグで公開されます。 `npm install misskey-js@next`
 
 ## 2026.12.0
 
