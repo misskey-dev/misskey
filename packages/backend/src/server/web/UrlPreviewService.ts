@@ -201,9 +201,8 @@ export class UrlPreviewService implements OnApplicationShutdown {
 	public async onApplicationShutdown(): Promise<void> {
 		this.dispose();
 
-		const summalyInstance = this.summalyInstance;
-		this.summalyInstance = null;
 		// 実行中の要約を待ってから接続を閉じる
-		await summalyInstance?.then(summaly => summaly.close(), () => {});
+		// 閉じたインスタンスは保持したままにし、以降の呼び出しはsummaly側で拒否させる (新しいインスタンスを作らない)
+		await this.summalyInstance?.then(summaly => summaly.close(), () => {});
 	}
 }
