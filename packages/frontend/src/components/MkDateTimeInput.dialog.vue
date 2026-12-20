@@ -28,137 +28,148 @@ SPDX-License-Identifier: AGPL-3.0-only
 			}">
 			<!-- drawer 表示時は入力欄が背景に隠れるため、現在の値をここに表示する -->
 			<div v-if="modalType === 'drawer'" :class="$style.drawerHeader">
-				<div :class="[$style.drawerHeaderValue, { [$style.empty]: currentValueText == null }]">{{ currentValueText ?? i18n.ts.notSet }}</div>
+				<MkButton v-if="!required" iconOnly rounded :class="$style.drawerHeaderClear" :disabled="valueObject == null" @click="clear"><i class="ti ti-eraser"></i></MkButton>
+				<div :class="[$style.drawerHeaderValue, { [$style.empty]: currentValueText == null, [$style.outOfRange]: isOutOfRange }]">{{ currentValueText ?? i18n.ts.notSet }}</div>
 				<!-- 値は選択時点で反映済みのため、閉じる操作を確定 (チェック) として見せる -->
-				<MkButton iconOnly primary rounded :class="$style.drawerHeaderClose" :aria-label="i18n.ts.done" @click="close"><i class="ti ti-check"></i></MkButton>
+				<MkButton iconOnly primary rounded :class="$style.drawerHeaderClose" @click="close"><i class="ti ti-check"></i></MkButton>
 			</div>
-			<div :class="[$style.formRoot, { [$style.datetime]: type === 'datetime' }]">
-				<div v-if="type === 'date' || type === 'datetime'" :class="$style.dateRoot">
-					<div :class="$style.calendarRoot">
-						<div :class="$style.calendarControls">
-							<MkButton iconOnly @click="prevMonth"><i class="ti ti-chevron-left"></i></MkButton>
-							<div :class="$style.calendarYearMonth">
-								<input v-model.number="year" v-adaptive-border type="number" inputmode="numeric" min="1" max="9999" :class="[$style.calendarInput, $style.calendarYearInput]"/>
-								<span :class="$style.calendarYearMonthSeparator">/</span>
-								<input v-model.number="month" v-adaptive-border type="number" inputmode="numeric" min="1" max="12" :class="[$style.calendarInput, $style.calendarMonthInput]"/>
-							</div>
-							<MkButton iconOnly @click="nextMonth"><i class="ti ti-chevron-right"></i></MkButton>
-						</div>
-						<template v-if="isCalInvalid">
-							<div :class="$style.calendarInvalid">{{ i18n.ts.calendarInvalidDateError }}</div>
-						</template>
-						<template v-else>
-							<div :class="$style.calendarHeader">
-								<div>{{ i18n.ts._weekdayShort.sunday }}</div>
-								<div>{{ i18n.ts._weekdayShort.monday }}</div>
-								<div>{{ i18n.ts._weekdayShort.tuesday }}</div>
-								<div>{{ i18n.ts._weekdayShort.wednesday }}</div>
-								<div>{{ i18n.ts._weekdayShort.thursday }}</div>
-								<div>{{ i18n.ts._weekdayShort.friday }}</div>
-								<div>{{ i18n.ts._weekdayShort.saturday }}</div>
-							</div>
-							<div v-for="date in calDateArray" :key="date.radioValue">
-								<input
-									type="radio"
-									:class="$style.calendarDayRadio"
-									:name="id"
-									:id="`${id}-day-${date.radioValue}`"
-									:disabled="date.disabled"
-									:value="date.radioValue"
-									v-model="dateValue"
-								/>
-								<label
-									class="_button"
-									:class="[$style.calendarDayLabel, {
-										[$style.today]: date.isToday,
-										[$style.saturday]: date.day === 6,
-										[$style.sunday]: date.day === 0,
-										[$style.notCurrentMonth]: !date.isCurrentMonth,
-										[$style.initiallySelected]: date.isInitiallySelected,
-										[$style.disabled]: date.disabled,
-									}]"
-									:for="`${id}-day-${date.radioValue}`"
-								>{{ date.date.date }}</label>
-							</div>
-						</template>
-					</div>
-				</div>
-				<div v-if="type === 'time' || type === 'datetime'" :class="$style.timeRoot">
-					<div :class="$style.timeControls">
-						<input
-							ref="hourInputEl"
-							v-adaptive-border
-							type="text"
-							inputmode="numeric"
-							maxlength="2"
-							placeholder="--"
-							:value="hourText"
-							:aria-label="i18n.ts._time.hour"
-							:class="[$style.calendarInput, $style.timeInput]"
-							@input="onTimeTextInput('hour', $event)"
-							@blur="syncTimeTexts"
-						/>
-						<span :class="$style.calendarYearMonthSeparator">:</span>
-						<input
-							ref="minuteInputEl"
-							v-adaptive-border
-							type="text"
-							inputmode="numeric"
-							maxlength="2"
-							placeholder="--"
-							:value="minuteText"
-							:aria-label="i18n.ts._time.minute"
-							:class="[$style.calendarInput, $style.timeInput]"
-							@input="onTimeTextInput('minute', $event)"
-							@blur="syncTimeTexts"
-						/>
-					</div>
-					<div :class="$style.timeLists">
-						<div ref="hourListEl" role="radiogroup" :aria-label="i18n.ts._time.hour" :class="$style.timeList">
-							<div v-for="h in HOURS" :key="h" :class="$style.timeItem" :data-value="h">
-								<input
-									:id="`${id}-hour-${h}`"
-									v-model="hourModel"
-									type="radio"
-									:class="$style.timeItemRadio"
-									:name="`${id}-hour`"
-									:value="h"
-									:disabled="isHourDisabled(h)"
-								/>
-								<label
-									class="_button"
-									:class="[$style.timeItemLabel, { [$style.disabled]: isHourDisabled(h) }]"
-									:for="`${id}-hour-${h}`"
-								>{{ pad2(h) }}</label>
-							</div>
-						</div>
-						<div ref="minuteListEl" role="radiogroup" :aria-label="i18n.ts._time.minute" :class="$style.timeList">
-							<div v-for="m in MINUTES" :key="m" :class="$style.timeItem" :data-value="m">
-								<input
-									:id="`${id}-minute-${m}`"
-									v-model="minuteModel"
-									type="radio"
-									:class="$style.timeItemRadio"
-									:name="`${id}-minute`"
-									:value="m"
-									:disabled="isMinuteDisabled(m)"
-								/>
-								<label
-									class="_button"
-									:class="[$style.timeItemLabel, { [$style.disabled]: isMinuteDisabled(m) }]"
-									:for="`${id}-minute-${m}`"
-								>{{ pad2(m) }}</label>
-							</div>
-						</div>
-					</div>
+			<div v-if="modalType === 'drawer' && isOutOfRange" :class="$style.drawerWarning">
+				<i class="ti ti-alert-triangle" :class="$style.drawerWarningIcon"></i>
+				<div>
+					{{ rangeMessage }}
+					<button class="_textButton" :class="$style.adjustButton" @click="adjustToRange">{{ i18n.ts._dateTimeInput.adjustToRange }}</button>
 				</div>
 			</div>
-			<MkInfo v-if="isOutOfRange" warn :class="$style.rangeWarning">
-				{{ rangeMessage }}
-				<button class="_textButton" :class="$style.adjustButton" @click="adjustToRange">{{ i18n.ts._dateTimeInput.adjustToRange }}</button>
-			</MkInfo>
-			<div v-if="!required" :class="$style.footer">
-				<MkButton small rounded :disabled="valueObject == null" @click="clear"><i class="ti ti-eraser"></i> {{ i18n.ts.clear }}</MkButton>
+			<div :class="$style.body">
+				<MkInfo v-if="isOutOfRange && modalType !== 'drawer'" warn :class="$style.rangeWarning">
+					{{ rangeMessage }}
+					<button class="_textButton" :class="$style.adjustButton" @click="adjustToRange">{{ i18n.ts._dateTimeInput.adjustToRange }}</button>
+				</MkInfo>
+				<div :class="[$style.formRoot, { [$style.datetime]: type === 'datetime' }]">
+					<div v-if="type === 'date' || type === 'datetime'" :class="$style.dateRoot">
+						<div :class="$style.calendarRoot">
+							<div :class="$style.calendarControls">
+								<MkButton iconOnly @click="prevMonth"><i class="ti ti-chevron-left"></i></MkButton>
+								<div :class="$style.calendarYearMonth">
+									<input v-model.number="year" v-adaptive-border type="number" inputmode="numeric" min="1" max="9999" :class="[$style.calendarInput, $style.calendarYearInput]"/>
+									<span :class="$style.calendarYearMonthSeparator">/</span>
+									<input v-model.number="month" v-adaptive-border type="number" inputmode="numeric" min="1" max="12" :class="[$style.calendarInput, $style.calendarMonthInput]"/>
+								</div>
+								<MkButton iconOnly @click="nextMonth"><i class="ti ti-chevron-right"></i></MkButton>
+							</div>
+							<template v-if="isCalInvalid">
+								<div :class="$style.calendarInvalid">{{ i18n.ts.calendarInvalidDateError }}</div>
+							</template>
+							<template v-else>
+								<div :class="$style.calendarHeader">
+									<div>{{ i18n.ts._weekdayShort.sunday }}</div>
+									<div>{{ i18n.ts._weekdayShort.monday }}</div>
+									<div>{{ i18n.ts._weekdayShort.tuesday }}</div>
+									<div>{{ i18n.ts._weekdayShort.wednesday }}</div>
+									<div>{{ i18n.ts._weekdayShort.thursday }}</div>
+									<div>{{ i18n.ts._weekdayShort.friday }}</div>
+									<div>{{ i18n.ts._weekdayShort.saturday }}</div>
+								</div>
+								<div v-for="date in calDateArray" :key="date.radioValue">
+									<input
+										type="radio"
+										:class="$style.calendarDayRadio"
+										:name="id"
+										:id="`${id}-day-${date.radioValue}`"
+										:disabled="date.disabled"
+										:value="date.radioValue"
+										v-model="dateValue"
+									/>
+									<label
+										class="_button"
+										:class="[$style.calendarDayLabel, {
+											[$style.today]: date.isToday,
+											[$style.saturday]: date.day === 6,
+											[$style.sunday]: date.day === 0,
+											[$style.notCurrentMonth]: !date.isCurrentMonth,
+											[$style.initiallySelected]: date.isInitiallySelected,
+											[$style.disabled]: date.disabled,
+										}]"
+										:for="`${id}-day-${date.radioValue}`"
+									>{{ date.date.date }}</label>
+								</div>
+							</template>
+						</div>
+					</div>
+					<div v-if="type === 'time' || type === 'datetime'" :class="$style.timeRoot">
+						<div :class="$style.timeControls">
+							<input
+								ref="hourInputEl"
+								v-adaptive-border
+								type="text"
+								inputmode="numeric"
+								maxlength="2"
+								placeholder="--"
+								:value="hourText"
+								:aria-label="i18n.ts._time.hour"
+								:class="[$style.calendarInput, $style.timeInput]"
+								@input="onTimeTextInput('hour', $event)"
+								@blur="syncTimeTexts"
+							/>
+							<span :class="$style.calendarYearMonthSeparator">:</span>
+							<input
+								ref="minuteInputEl"
+								v-adaptive-border
+								type="text"
+								inputmode="numeric"
+								maxlength="2"
+								placeholder="--"
+								:value="minuteText"
+								:aria-label="i18n.ts._time.minute"
+								:class="[$style.calendarInput, $style.timeInput]"
+								@input="onTimeTextInput('minute', $event)"
+								@blur="syncTimeTexts"
+							/>
+						</div>
+						<div :class="$style.timeLists">
+							<div ref="hourListEl" role="radiogroup" :aria-label="i18n.ts._time.hour" :class="$style.timeList">
+								<div v-for="h in HOURS" :key="h" :class="$style.timeItem" :data-value="h">
+									<input
+										:id="`${id}-hour-${h}`"
+										v-model="hourModel"
+										type="radio"
+										:class="$style.timeItemRadio"
+										:name="`${id}-hour`"
+										:value="h"
+										:disabled="isHourDisabled(h)"
+									/>
+									<label
+										class="_button"
+										:class="[$style.timeItemLabel, { [$style.disabled]: isHourDisabled(h) }]"
+										:for="`${id}-hour-${h}`"
+									>{{ pad2(h) }}</label>
+								</div>
+							</div>
+							<div ref="minuteListEl" role="radiogroup" :aria-label="i18n.ts._time.minute" :class="$style.timeList">
+								<div v-for="m in MINUTES" :key="m" :class="$style.timeItem" :data-value="m">
+									<input
+										:id="`${id}-minute-${m}`"
+										v-model="minuteModel"
+										type="radio"
+										:class="$style.timeItemRadio"
+										:name="`${id}-minute`"
+										:value="m"
+										:disabled="isMinuteDisabled(m)"
+									/>
+									<label
+										class="_button"
+										:class="[$style.timeItemLabel, { [$style.disabled]: isMinuteDisabled(m) }]"
+										:for="`${id}-minute-${m}`"
+									>{{ pad2(m) }}</label>
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+				<!-- drawer ではヘッダー左上に表示する -->
+				<div v-if="!required && modalType !== 'drawer'" :class="$style.footer">
+					<MkButton small rounded :disabled="valueObject == null" @click="clear"><i class="ti ti-eraser"></i> {{ i18n.ts.clear }}</MkButton>
+				</div>
 			</div>
 		</div>
 	</MkModal>
@@ -194,7 +205,7 @@ const emit = defineEmits<{
 const fixedInitialValue = props.initialValue;
 
 //#region Popup Size
-const ROOT_PADDING = 24;
+const BODY_PADDING = 24;
 const CALENDAR_WIDTH = 32 * 7;
 const TIME_MIN_WIDTH = 160;
 // カレンダーと時刻を横に並べられる幅 (CALENDAR_WIDTH + 列間の gap 16px + TIME_MIN_WIDTH)。
@@ -203,10 +214,10 @@ const DATETIME_SIDE_BY_SIDE_WIDTH = 400;
 
 const minWidth = (() => {
 	switch (props.type) {
-		case 'date': return CALENDAR_WIDTH + ROOT_PADDING * 2;
-		case 'time': return TIME_MIN_WIDTH + ROOT_PADDING * 2;
-		case 'datetime': return DATETIME_SIDE_BY_SIDE_WIDTH + ROOT_PADDING * 2;
-		default: return CALENDAR_WIDTH + ROOT_PADDING * 2;
+		case 'date': return CALENDAR_WIDTH + BODY_PADDING * 2;
+		case 'time': return TIME_MIN_WIDTH + BODY_PADDING * 2;
+		case 'datetime': return DATETIME_SIDE_BY_SIDE_WIDTH + BODY_PADDING * 2;
+		default: return CALENDAR_WIDTH + BODY_PADDING * 2;
 	}
 })();
 //#endregion
@@ -604,12 +615,11 @@ watch(valueObject, (to) => {
 
 <style module lang="scss">
 .root {
-	padding: 24px;
+	display: flex;
+	flex-direction: column;
 	box-sizing: border-box;
 	max-width: 100vw;
-	overflow: auto;
-	overscroll-behavior: contain;
-	container-type: inline-size;
+	overflow: hidden;
 	position: relative;
 
 	&:focus-visible {
@@ -631,7 +641,6 @@ watch(valueObject, (to) => {
 	&.asDrawer {
 		max-width: 600px;
 		margin: auto;
-		padding: 24px 24px max(env(safe-area-inset-bottom, 0px), 24px);
 		width: 100%;
 		border-radius: 24px;
 		border-bottom-right-radius: 0;
@@ -639,24 +648,58 @@ watch(valueObject, (to) => {
 	}
 }
 
+.body {
+	flex: 1 1 auto;
+	min-height: 0;
+	padding: 24px;
+	box-sizing: border-box;
+	overflow: auto;
+	overscroll-behavior: contain;
+	container-type: inline-size;
+
+	.asDrawer > & {
+		padding-bottom: max(env(safe-area-inset-bottom, 0px), 24px);
+	}
+}
+
 .drawerHeader {
-	position: sticky;
-	top: 0;
-	z-index: 1;
+	flex: none;
 	display: grid;
 	// 値を中央に置いたまま右端にボタンを置くため、左右に同じ幅の列を確保する
 	grid-template-columns: 1fr auto 1fr;
 	align-items: center;
 	gap: 8px;
-	margin: -24px -24px var(--MI-margin);
 	padding: 12px 16px;
-	background: var(--MI_THEME-popup);
 	border-bottom: solid 0.5px var(--MI_THEME-divider);
 	text-align: center;
 }
 
+// MkInfo (warn) と同じ配色
+.drawerWarning {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 10px 16px;
+	font-size: 90%;
+	background: var(--MI_THEME-infoWarnBg);
+	color: var(--MI_THEME-infoWarnFg);
+	border-bottom: solid 0.5px var(--MI_THEME-divider);
+}
+
+.drawerWarningIcon {
+	flex-shrink: 0;
+}
+
+.drawerHeaderClear {
+	grid-column: 1;
+	grid-row: 1;
+	justify-self: start;
+}
+
 .drawerHeaderClose {
 	grid-column: 3;
+	grid-row: 1;
 	justify-self: end;
 }
 
@@ -695,6 +738,10 @@ watch(valueObject, (to) => {
 	overflow-y: auto;
 	overscroll-behavior: contain;
 	scrollbar-width: thin;
+	padding: 2px;
+	border: solid 1px var(--MI_THEME-divider);
+	border-radius: 6px;
+	box-sizing: border-box;
 }
 
 .timeItem {
@@ -706,7 +753,8 @@ watch(valueObject, (to) => {
 	height: 32px;
 	line-height: 32px;
 	text-align: center;
-	border-radius: 6px;
+	// 外枠 (.timeList) の角丸 6px から内側の余白 2px を引いた値
+	border-radius: 4px;
 	cursor: pointer;
 
 	&:hover {
@@ -741,7 +789,7 @@ watch(valueObject, (to) => {
 }
 
 .rangeWarning {
-	margin-top: var(--MI-margin);
+	margin-bottom: var(--MI-margin);
 }
 
 .adjustButton {
@@ -756,12 +804,18 @@ watch(valueObject, (to) => {
 
 .drawerHeaderValue {
 	grid-column: 2;
+	grid-row: 1;
 	font-weight: bold;
 	font-size: 1.1em;
 
 	&.empty {
 		font-weight: normal;
 		opacity: 0.7;
+	}
+
+	&.outOfRange {
+		text-decoration: line-through;
+		color: var(--MI_THEME-error);
 	}
 }
 
