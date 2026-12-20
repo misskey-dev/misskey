@@ -34,9 +34,7 @@ vec3 rgb2hsl(vec3 c) {
 	float h = 0.0;
 	if (maxc != minc) {
 		float d = maxc - minc;
-		// 範囲外の入力 (輝度やホワイトバランスで 1 を超えた成分など) では分母が 0 になり得るため保護する
-		float sDenom = l > 0.5 ? 2.0 - maxc - minc : maxc + minc;
-		s = abs(sDenom) > 1e-6 ? d / sDenom : 0.0;
+		s = l > 0.5 ? d / (2.0 - maxc - minc) : d / (maxc + minc);
 		if (maxc == c.r) {
 			h = (c.g - c.b) / d + (c.g < c.b ? 6.0 : 0.0);
 		} else if (maxc == c.g) {
@@ -81,23 +79,17 @@ void main() {
 	vec3 color = in_color.rgb;
 
 	// ホワイトバランスは線形光で Bradford 色順応行列を掛けて補正する
-	// 1 を超える成分は輝度などの調整で階調を取り戻せるよう保持し、pow に渡せない負値のみ切り捨てる
-	color = linear2srgb(max(u_whiteBalanceMatrix * srgb2linear(color), 0.0));
+	// 補正後は 8bit の画像編集と同様に [0, 1] へクリップし、後続の色調整には従来どおり範囲内の値を渡す
+	color = linear2srgb(clamp(u_whiteBalanceMatrix * srgb2linear(color), 0.0, 1.0));
 
 	color = color * u_brightness;
 	color += vec3(u_lightness);
 	color = (color - 0.5) * u_contrast + 0.5;
 
-	// HSL は [0, 1] の色を前提とし、1 を超える色では彩度が負になって無彩色化してしまう
-	// そのためホワイトバランス有効時は、1 を超える色を最大成分で正規化してから色相・彩度を調整し、後で戻す
-	float highlightScale = u_whiteBalanceMatrix != mat3(1.0)
-		? max(max(max(color.r, color.g), color.b), 1.0)
-		: 1.0;
-
-	vec3 hsl = rgb2hsl(color / highlightScale);
+	vec3 hsl = rgb2hsl(color);
 	hsl.x = mod(hsl.x + u_hue, 1.0);
 	hsl.y = clamp(hsl.y * u_saturation, 0.0, 1.0);
 
-	color = hsl2rgb(hsl) * highlightScale;
+	color = hsl2rgb(hsl);
 	out_color = vec4(color, in_color.a);
 }
