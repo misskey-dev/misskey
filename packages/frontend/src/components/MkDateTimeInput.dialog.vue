@@ -83,7 +83,75 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</div>
 				<div v-if="type === 'time' || type === 'datetime'" :class="$style.timeRoot">
-
+					<div :class="$style.timeControls">
+						<input
+							ref="hourInputEl"
+							v-adaptive-border
+							type="text"
+							inputmode="numeric"
+							maxlength="2"
+							placeholder="--"
+							:value="hourText"
+							:aria-label="i18n.ts._time.hour"
+							:class="[$style.calendarInput, $style.timeInput]"
+							@input="onTimeTextInput('hour', $event)"
+							@blur="syncTimeTexts"
+						/>
+						<span :class="$style.calendarYearMonthSeparator">:</span>
+						<input
+							ref="minuteInputEl"
+							v-adaptive-border
+							type="text"
+							inputmode="numeric"
+							maxlength="2"
+							placeholder="--"
+							:value="minuteText"
+							:aria-label="i18n.ts._time.minute"
+							:class="[$style.calendarInput, $style.timeInput]"
+							@input="onTimeTextInput('minute', $event)"
+							@blur="syncTimeTexts"
+						/>
+					</div>
+					<div :class="$style.timeLists">
+						<div ref="hourListEl" role="radiogroup" :aria-label="i18n.ts._time.hour" :class="$style.timeList">
+							<div v-for="h in HOURS" :key="h" :class="$style.timeItem">
+								<input
+									:id="`${id}-hour-${h}`"
+									v-model="hourModel"
+									type="radio"
+									:class="$style.timeItemRadio"
+									:name="`${id}-hour`"
+									:value="h"
+									:disabled="isHourDisabled(h)"
+								/>
+								<label
+									class="_button"
+									:class="[$style.timeItemLabel, { [$style.disabled]: isHourDisabled(h) }]"
+									:for="`${id}-hour-${h}`"
+									:data-value="h"
+								>{{ pad2(h) }}</label>
+							</div>
+						</div>
+						<div ref="minuteListEl" role="radiogroup" :aria-label="i18n.ts._time.minute" :class="$style.timeList">
+							<div v-for="m in MINUTES" :key="m" :class="$style.timeItem">
+								<input
+									:id="`${id}-minute-${m}`"
+									v-model="minuteModel"
+									type="radio"
+									:class="$style.timeItemRadio"
+									:name="`${id}-minute`"
+									:value="m"
+									:disabled="isMinuteDisabled(m)"
+								/>
+								<label
+									class="_button"
+									:class="[$style.timeItemLabel, { [$style.disabled]: isMinuteDisabled(m) }]"
+									:for="`${id}-minute-${m}`"
+									:data-value="m"
+								>{{ pad2(m) }}</label>
+							</div>
+						</div>
+					</div>
 				</div>
 			</div>
 			<div v-if="!required" :class="$style.footer">
@@ -94,7 +162,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup generic="T extends MkDateTimeInputType">
-import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { genId } from '@/utility/id.js';
 import MkModal from '@/components/MkModal.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -339,8 +407,16 @@ const minuteValue = ref<number>((() => {
 })());
 // time は hour / minute が常に数値を持つため、未設定状態を別途管理する
 const isTimeSet = ref(props.initialValue != null);
-watch([hourValue, minuteValue], () => {
+function setTime(hour: number, minute: number) {
+	hourValue.value = hour;
+	minuteValue.value = minute;
 	isTimeSet.value = true;
+}
+// datetime で時刻を選ばずに日付だけ選んだ場合は 00:00 とみなし、時刻のリストにもそれを反映する
+watch(dateValue, (to) => {
+	if (props.type === 'datetime' && to !== '' && !isTimeSet.value) {
+		setTime(hourValue.value, minuteValue.value);
+	}
 });
 const valueObject = computed<MkDateTimeInputValue<T> | null>(() => {
 	if (props.type === 'date') {
@@ -372,6 +448,115 @@ const valueObject = computed<MkDateTimeInputValue<T> | null>(() => {
 	}
 
 	return null;
+});
+//#endregion
+
+//#region Time Controls
+const HOURS = Array.from({ length: 24 }, (_, i) => i);
+const MINUTES = Array.from({ length: 60 }, (_, i) => i);
+
+function pad2(n: number): string {
+	return n.toString().padStart(2, '0');
+}
+
+// radio の v-model 用。未設定のときはどの項目も選択状態にしない
+const hourModel = computed<number | null>({
+	get: () => isTimeSet.value ? hourValue.value : null,
+	set: (to) => {
+		if (to != null) setTime(to, minuteValue.value);
+	},
+});
+const minuteModel = computed<number | null>({
+	get: () => isTimeSet.value ? minuteValue.value : null,
+	set: (to) => {
+		if (to != null) setTime(hourValue.value, to);
+	},
+});
+
+// time では min / max をそのまま使う。datetime では min / max と同じ日を選んでいるときだけ時刻を制限する
+function getTimeBoundary(boundary: MkDateTimeInputValue<T> | undefined): MkDateTimeInputTimeObject | null {
+	if (boundary == null) return null;
+	if (props.type === 'time') return boundary as MkDateTimeInputTimeObject;
+	if (props.type === 'datetime') {
+		const b = boundary as MkDateTimeInputDateTimeObject;
+		const boundaryDate = `${b.year.toString().padStart(4, '0')}-${pad2(b.month)}-${pad2(b.date)}`;
+		return dateValue.value === boundaryDate ? b : null;
+	}
+	return null;
+}
+const minTime = computed(() => getTimeBoundary(props.min));
+const maxTime = computed(() => getTimeBoundary(props.max));
+
+function isHourDisabled(hour: number): boolean {
+	if (minTime.value != null && hour < minTime.value.hour) return true;
+	if (maxTime.value != null && hour > maxTime.value.hour) return true;
+	return false;
+}
+
+function isMinuteDisabled(minute: number): boolean {
+	if (hourModel.value == null) return false;
+	if (minTime.value != null && hourModel.value === minTime.value.hour && minute < minTime.value.minute) return true;
+	if (maxTime.value != null && hourModel.value === maxTime.value.hour && minute > maxTime.value.minute) return true;
+	return false;
+}
+
+const hourInputEl = useTemplateRef('hourInputEl');
+const minuteInputEl = useTemplateRef('minuteInputEl');
+const hourListEl = useTemplateRef('hourListEl');
+const minuteListEl = useTemplateRef('minuteListEl');
+const hourText = ref(isTimeSet.value ? pad2(hourValue.value) : '');
+const minuteText = ref(isTimeSet.value ? pad2(minuteValue.value) : '');
+
+function syncTimeTexts() {
+	hourText.value = isTimeSet.value ? pad2(hourValue.value) : '';
+	minuteText.value = isTimeSet.value ? pad2(minuteValue.value) : '';
+}
+
+// リストから選んだときやクリアしたときに入力欄へ反映する。
+// 入力中の欄まで書き換えると「1」→「01」→「014」のようになるため、フォーカス中の欄は blur 時に揃える
+watch([hourValue, minuteValue, isTimeSet], () => {
+	const active = window.document.activeElement;
+	if (active !== hourInputEl.value) hourText.value = isTimeSet.value ? pad2(hourValue.value) : '';
+	if (active !== minuteInputEl.value) minuteText.value = isTimeSet.value ? pad2(minuteValue.value) : '';
+});
+
+function scrollToTimeItem(listEl: HTMLElement | null, value: number, behavior: ScrollBehavior = 'auto') {
+	if (listEl == null) return;
+	const item = listEl.querySelector<HTMLElement>(`[data-value="${value}"]`);
+	if (item == null) return;
+	// scrollIntoView はダイアログ全体までスクロールさせてしまうため、リスト内だけを動かす
+	listEl.scrollTo({ top: item.offsetTop - (listEl.clientHeight - item.offsetHeight) / 2, behavior });
+}
+
+function onTimeTextInput(part: 'hour' | 'minute', ev: Event) {
+	const text = (ev.target as HTMLInputElement).value;
+	if (part === 'hour') {
+		hourText.value = text;
+	} else {
+		minuteText.value = text;
+	}
+
+	// 不正な値や範囲外・選択不可の値は確定させず、blur 時に元の値へ戻す
+	if (!/^\d{1,2}$/.test(text)) return;
+	const value = parseInt(text, 10);
+
+	if (part === 'hour') {
+		if (value > 23 || isHourDisabled(value)) return;
+		setTime(value, minuteValue.value);
+		scrollToTimeItem(hourListEl.value, value, 'smooth');
+	} else {
+		if (value > 59 || isMinuteDisabled(value)) return;
+		setTime(hourValue.value, value);
+		scrollToTimeItem(minuteListEl.value, value, 'smooth');
+	}
+}
+
+onMounted(() => {
+	nextTick(() => {
+		// 未設定のときは現在時刻のあたりを表示しておく
+		scrollToTimeItem(hourListEl.value, isTimeSet.value ? hourValue.value : now.getHours());
+		scrollToTimeItem(minuteListEl.value, isTimeSet.value ? minuteValue.value : now.getMinutes());
+	});
 });
 //#endregion
 
@@ -442,6 +627,77 @@ watch(valueObject, (to) => {
 	justify-self: end;
 }
 
+.timeRoot {
+	display: flex;
+	flex-direction: column;
+}
+
+// .calendarControls と同じ高さ・文字サイズにして、横並びのときに行を揃える
+.timeControls {
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	gap: 4px;
+	min-height: 35px;
+	margin-bottom: var(--MI-margin);
+	font-weight: bold;
+	font-size: 1.1em;
+}
+
+.timeInput {
+	width: 3em;
+}
+
+.timeLists {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 4px;
+	height: 200px;
+}
+
+.timeList {
+	position: relative;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+}
+
+.timeItem {
+	position: relative;
+}
+
+.timeItemLabel {
+	display: block;
+	height: 32px;
+	line-height: 32px;
+	text-align: center;
+	border-radius: 6px;
+	cursor: pointer;
+
+	&:hover {
+		background: var(--MI_THEME-panelHighlight);
+	}
+
+	&.disabled {
+		opacity: 0.3;
+		cursor: not-allowed;
+
+		&:hover {
+			background: transparent;
+		}
+	}
+}
+
+.timeItemRadio:checked + .timeItemLabel {
+	color: var(--MI_THEME-fgOnAccent);
+	background: var(--MI_THEME-accent);
+}
+
+.timeItemRadio:focus-visible + .timeItemLabel {
+	outline: 2px solid var(--MI_THEME-focus);
+	outline-offset: -2px;
+}
+
 .footer {
 	display: flex;
 	justify-content: center;
@@ -468,6 +724,18 @@ watch(valueObject, (to) => {
 @container (min-width: 400px) {
 	.formRoot.datetime {
 		grid-template-columns: 2fr 1fr;
+
+		// 横並びのときは時刻のリストの高さをカレンダーに揃える。
+		// contain: size で時刻側の内容 (24 + 60 項目) が行の高さに影響しないようにし、stretch でカレンダーの高さまで伸ばす
+		.timeRoot {
+			contain: size;
+		}
+
+		.timeLists {
+			flex: 1;
+			min-height: 0;
+			height: auto;
+		}
 	}
 }
 
@@ -494,6 +762,7 @@ watch(valueObject, (to) => {
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
+	min-height: 35px;
 	margin-bottom: var(--MI-margin);
 	font-weight: bold;
 	font-size: 1.1em;
@@ -563,7 +832,8 @@ watch(valueObject, (to) => {
 	margin-bottom: 4px;
 }
 
-.calendarDayRadio {
+.calendarDayRadio,
+.timeItemRadio {
 	position: absolute;
 	width: 1px;
 	height: 1px;
