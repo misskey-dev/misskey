@@ -28,6 +28,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<!-- drawer 表示時は入力欄が背景に隠れるため、現在の値をここに表示する -->
 			<div v-if="modalType === 'drawer'" :class="$style.drawerHeader">
 				<div :class="[$style.drawerHeaderValue, { [$style.empty]: currentValueText == null }]">{{ currentValueText ?? i18n.ts.notSet }}</div>
+				<!-- 値は選択時点で反映済みのため、閉じる操作を確定 (チェック) として見せる -->
+				<MkButton iconOnly primary rounded :class="$style.drawerHeaderClose" :aria-label="i18n.ts.done" @click="close"><i class="ti ti-check"></i></MkButton>
 			</div>
 			<div :class="[$style.formRoot, { [$style.datetime]: type === 'datetime' }]">
 				<div v-if="type === 'date' || type === 'datetime'" :class="$style.dateRoot">
@@ -84,6 +86,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 				</div>
 			</div>
+			<div v-if="!required" :class="$style.footer">
+				<MkButton small rounded :disabled="valueObject == null" @click="clear"><i class="ti ti-eraser"></i> {{ i18n.ts.clear }}</MkButton>
+			</div>
 		</div>
 	</MkModal>
 </template>
@@ -102,6 +107,7 @@ const props = defineProps<{
 	initialValue: MkDateTimeInputValue<T> | null;
 	min?: MkDateTimeInputValue<T>;
 	max?: MkDateTimeInputValue<T>;
+	required?: boolean;
 	width?: number;
 	anchorElement?: HTMLElement | null;
 	returnFocusTo?: HTMLElement | null;
@@ -331,6 +337,11 @@ const minuteValue = ref<number>((() => {
 	}
 	return 0;
 })());
+// time は hour / minute が常に数値を持つため、未設定状態を別途管理する
+const isTimeSet = ref(props.initialValue != null);
+watch([hourValue, minuteValue], () => {
+	isTimeSet.value = true;
+});
 const valueObject = computed<MkDateTimeInputValue<T> | null>(() => {
 	if (props.type === 'date') {
 		if (dateValue.value) {
@@ -342,6 +353,7 @@ const valueObject = computed<MkDateTimeInputValue<T> | null>(() => {
 			} as MkDateTimeInputDateObject as MkDateTimeInputValue<T>;
 		}
 	} else if (props.type === 'time') {
+		if (!isTimeSet.value) return null;
 		return {
 			hour: hourValue.value,
 			minute: minuteValue.value,
@@ -364,6 +376,11 @@ const valueObject = computed<MkDateTimeInputValue<T> | null>(() => {
 //#endregion
 
 const currentValueText = computed(() => formatDateTimeInputValue(props.type, valueObject.value));
+
+function clear() {
+	dateValue.value = '';
+	isTimeSet.value = false;
+}
 
 watch(valueObject, (to) => {
 	emit('chosen', to);
@@ -408,14 +425,31 @@ watch(valueObject, (to) => {
 	position: sticky;
 	top: 0;
 	z-index: 1;
+	display: grid;
+	// 値を中央に置いたまま右端にボタンを置くため、左右に同じ幅の列を確保する
+	grid-template-columns: 1fr auto 1fr;
+	align-items: center;
+	gap: 8px;
 	margin: -24px -24px var(--MI-margin);
-	padding: 16px 24px;
+	padding: 12px 16px;
 	background: var(--MI_THEME-popup);
 	border-bottom: solid 0.5px var(--MI_THEME-divider);
 	text-align: center;
 }
 
+.drawerHeaderClose {
+	grid-column: 3;
+	justify-self: end;
+}
+
+.footer {
+	display: flex;
+	justify-content: center;
+	margin-top: var(--MI-margin);
+}
+
 .drawerHeaderValue {
+	grid-column: 2;
 	font-weight: bold;
 	font-size: 1.1em;
 

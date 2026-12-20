@@ -156,6 +156,7 @@ function show() {
 		type: props.type,
 		min: props.min,
 		max: props.max,
+		required: props.required,
 		width: container.value?.offsetWidth,
 		anchorElement: container.value || null,
 		returnFocusTo: getHTMLElementOrNull(container.value) ?? getHTMLElementOrNull(window.document.activeElement),
