@@ -34,6 +34,7 @@ import { NotificationService } from '@/core/NotificationService.js';
 import { RoleCondFormulaValue } from '@/models/Role.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { QueueService } from '@/core/QueueService.js';
+import { LoggerService } from '@/core/LoggerService.js';
 
 describe('RoleService', () => {
 	let app: TestingModule;
@@ -121,6 +122,7 @@ describe('RoleService', () => {
 				IdService,
 				GlobalEventService,
 				UserEntityService,
+				LoggerService,
 				{
 					provide: NotificationService,
 					useFactory: () => ({
