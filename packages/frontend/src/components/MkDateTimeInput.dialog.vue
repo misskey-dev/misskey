@@ -30,10 +30,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.calendarRoot">
 						<div :class="$style.calendarControls">
 							<MkButton iconOnly @click="prevMonth"><i class="ti ti-chevron-left"></i></MkButton>
-							<div>
-								<input type="number" v-model.number="year" style="width: 4em; text-align: center;" />
-								/
-								<input type="number" v-model.number="month" style="width: 2em; text-align: center;" />
+							<div :class="$style.calendarYearMonth">
+								<input v-model.number="year" v-adaptive-border type="number" inputmode="numeric" min="1" max="9999" :class="[$style.calendarInput, $style.calendarYearInput]"/>
+								<span :class="$style.calendarYearMonthSeparator">/</span>
+								<input v-model.number="month" v-adaptive-border type="number" inputmode="numeric" min="1" max="12" :class="[$style.calendarInput, $style.calendarMonthInput]"/>
 							</div>
 							<MkButton iconOnly @click="nextMonth"><i class="ti ti-chevron-right"></i></MkButton>
 						</div>
@@ -127,22 +127,43 @@ function onModalClosed() {
 }
 
 const now = new Date();
+
+function createDate(year: number, monthIndex: number, date: number): Date {
+	const d = new Date(0);
+	// new Date(y, m, d) は y が 0〜99 のとき 1900 年代として解釈されるので setFullYear を使わないといけない
+	d.setFullYear(year, monthIndex, date);
+	d.setHours(0, 0, 0, 0);
+	return d;
+}
+
 const minDate = shallowRef<Date | null>(null);
 const maxDate = shallowRef<Date | null>(null);
 watch(() => props.min, (to) => {
-	minDate.value = props.type !== 'time' && to != null ? new Date((to as MkDateTimeInputDateObject).year, (to as MkDateTimeInputDateObject).month - 1, (to as MkDateTimeInputDateObject).date) : null;
+	minDate.value = props.type !== 'time' && to != null ? createDate((to as MkDateTimeInputDateObject).year, (to as MkDateTimeInputDateObject).month - 1, (to as MkDateTimeInputDateObject).date) : null;
 }, { immediate: true });
 watch(() => props.max, (to) => {
-	maxDate.value = props.type !== 'time' && to != null ? new Date((to as MkDateTimeInputDateObject).year, (to as MkDateTimeInputDateObject).month - 1, (to as MkDateTimeInputDateObject).date) : null;
+	maxDate.value = props.type !== 'time' && to != null ? createDate((to as MkDateTimeInputDateObject).year, (to as MkDateTimeInputDateObject).month - 1, (to as MkDateTimeInputDateObject).date) : null;
 }, { immediate: true });
 
 //#region Calendar Controls
 const year = ref((props.initialValue as MkDateTimeInputDateObject)?.year ?? now.getFullYear());
 const month = ref((props.initialValue as MkDateTimeInputDateObject)?.month ?? now.getMonth() + 1);
+// v-model.number は入力欄が空のとき '' を代入するため、数値型であることも検証する
+function isValidYear(value: unknown): value is number {
+	return Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 9999;
+}
+function isValidMonth(value: unknown): value is number {
+	return Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 12;
+}
 const isCalInvalid = computed(() => {
-	return month.value < 1 || month.value > 12;
+	return !isValidYear(year.value) || !isValidMonth(month.value);
 });
+function normalizeYearMonth() {
+	if (!isValidYear(year.value)) year.value = now.getFullYear();
+	if (!Number.isInteger(month.value)) month.value = now.getMonth() + 1;
+}
 function prevMonth() {
+	normalizeYearMonth();
 	if (month.value <= 1) {
 		month.value = 12;
 		year.value -= 1;
@@ -151,6 +172,7 @@ function prevMonth() {
 	}
 }
 function nextMonth() {
+	normalizeYearMonth();
 	if (month.value >= 12) {
 		month.value = 1;
 		year.value += 1;
@@ -188,7 +210,7 @@ function isDisabled(date: MkDateTimeInputDateObject): boolean {
 		return false;
 	}
 
-	const dateInstance = new Date(date.year, date.month - 1, date.date);
+	const dateInstance = createDate(date.year, date.month - 1, date.date);
 
 	if (minDate.value != null) {
 		if (dateInstance < minDate.value) {
@@ -208,12 +230,12 @@ function isDisabled(date: MkDateTimeInputDateObject): boolean {
 const calDateArray = computed<CalendarValue[]>(() => {
 	const dateArray: CalendarValue[] = [];
 
-	const firstDay = new Date(year.value, month.value - 1, 1).getDay();
-	const lastDate = new Date(year.value, month.value, 0).getDate();
+	const firstDay = createDate(year.value, month.value - 1, 1).getDay();
+	const lastDate = createDate(year.value, month.value, 0).getDate();
 
 	for (let i = firstDay; i > 0; i--) {
 		// 前月の日付で埋める
-		const dateInstance = new Date(year.value, month.value - 1, 0);
+		const dateInstance = createDate(year.value, month.value - 1, 0);
 		dateInstance.setDate(dateInstance.getDate() - i + 1);
 		const dayYear = dateInstance.getFullYear();
 		const dayMonth = dateInstance.getMonth() + 1;
@@ -232,7 +254,7 @@ const calDateArray = computed<CalendarValue[]>(() => {
 	}
 
 	for (let i = 1; i <= lastDate; i++) {
-		const dateInstance = new Date(year.value, month.value - 1, i);
+		const dateInstance = createDate(year.value, month.value - 1, i);
 		const dateString = `${year.value.toString().padStart(4, '0')}-${month.value.toString().padStart(2, '0')}-${i.toString().padStart(2, '0')}`;
 
 		dateArray.push({
@@ -250,7 +272,7 @@ const calDateArray = computed<CalendarValue[]>(() => {
 
 	for (let i = 1; i <= remainingDays; i++) {
 		// 翌月の日付で埋める
-		const dateInstance = new Date(year.value, month.value, i);
+		const dateInstance = createDate(year.value, month.value, i);
 		const dayYear = dateInstance.getFullYear();
 		const dayMonth = dateInstance.getMonth() + 1;
 		const dayDate = dateInstance.getDate();
@@ -413,6 +435,60 @@ watch(valueObject, (to) => {
 	margin-bottom: var(--MI-margin);
 	font-weight: bold;
 	font-size: 1.1em;
+}
+
+.calendarYearMonth {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.calendarYearMonthSeparator {
+	opacity: 0.7;
+}
+
+.calendarInput {
+	appearance: none;
+	-webkit-appearance: none;
+	-moz-appearance: textfield;
+	display: block;
+	height: 28px;
+	margin: 0;
+	padding: 0 4px;
+	font: inherit;
+	font-weight: normal;
+	font-size: 0.85em;
+	text-align: center;
+	color: var(--MI_THEME-fg);
+	background: var(--MI_THEME-panel);
+	border: solid 1px var(--MI_THEME-panel);
+	border-radius: 5px;
+	outline: none;
+	box-shadow: none;
+	box-sizing: border-box;
+	transition: border-color 0.1s ease-out;
+
+	&::-webkit-inner-spin-button,
+	&::-webkit-outer-spin-button {
+		-webkit-appearance: none;
+		margin: 0;
+	}
+
+	&:hover {
+		border-color: var(--MI_THEME-inputBorderHover) !important;
+	}
+
+	&:focus {
+		border-color: var(--MI_THEME-accent) !important;
+	}
+}
+
+.calendarYearInput {
+	width: 4.5em;
+}
+
+.calendarMonthInput {
+	width: 3em;
 }
 
 .calendarHeader {
