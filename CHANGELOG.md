@@ -10,6 +10,8 @@
 - Fix: デッキUIでカラムを開閉するとウィジェットの状態が変化する場合があるのを修正
 - Fix: 動画再生にブラウザのUIを使用しているとき、全画面表示が乱れる問題を修正  
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1717)
+- Fix: 一部のモバイル端末で画像エフェクトの「ティアリング」「ブロックノイズ」が描画されない問題を修正  
+  (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1716)
 - Fix: ソフトワードミュートに合致したノートの文面が、通知のトースト表示で省略されない問題を修正
 
 ### Server
