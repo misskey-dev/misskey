@@ -5,8 +5,38 @@
 
 import { comment, defaultDescription } from '@/server/web/views/_.js';
 import { Splash } from '@/server/web/views/_splash.js';
-import type { CommonProps } from '@/server/web/views/_.js';
+import type { CommonProps, ViteFiles } from '@/server/web/views/_.js';
 import type { PropsWithChildren, Children } from '@kitajs/html';
+
+/**
+ * フロントエンドのエントリとその静的依存を modulepreload するインラインスクリプトを生成する。
+ *
+ * スクリプトは言語ごとに `/vite/{lang}/` 以下へ出力されるため、サーバー側では URL を確定できない。
+ * そこで boot.js と同じ方法で言語を判定し、クライアント側で link 要素を挿入する。
+ * (判定が boot.js とずれても無駄な取得が発生するだけで、動作には影響しない)
+ *
+ * 先行するスタイルシートの読み込み中はインラインスクリプトの実行がブロックされるため、
+ * CSS の link より前に置くこと。
+ */
+function modulePreloadScript(files: ViteFiles, langs: string[]): string | null {
+	if (files.entryJs == null) return null;
+	const scripts = [files.entryJs, ...files.modulePreloads].filter(f => f.endsWith('.js'));
+	return `(() => {
+	try {
+		const langs = ${JSON.stringify(langs)};
+		let lang = localStorage.getItem('lang');
+		if (lang == null || !langs.includes(lang)) {
+			lang = langs.includes(navigator.language) ? navigator.language : (langs.find(x => x.split('-')[0] === navigator.language) ?? 'en-US');
+		}
+		for (const file of ${JSON.stringify(scripts)}) {
+			const link = document.createElement('link');
+			link.rel = 'modulepreload';
+			link.href = '/vite/' + file.replace('scripts', lang);
+			document.head.appendChild(link);
+		}
+	} catch { /* boot.js 側で処理されるため無視 */ }
+})();`;
+}
 
 export function Layout(props: PropsWithChildren<CommonProps<{
 	title?: string;
@@ -29,6 +59,7 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 	// 変数名をsafeで始めることでエラーをスキップ
 	const safeMetaJson = props.metaJson;
 	const safeClientCtxJson = props.clientCtxJson;
+	const safeModulePreloadScript = props.frontendViteFiles != null ? modulePreloadScript(props.frontendViteFiles, props.langs) : null;
 
 	return (
 		<>
@@ -54,6 +85,8 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 					{props.notFoundImageUrl != null ? <link rel="prefetch" as="image" href={props.notFoundImageUrl} /> : null}
 
 					{props.frontendViteFiles == null ? <script type="module" src="/vite/@vite/client"></script> : null}
+
+					{safeModulePreloadScript != null ? <script>{safeModulePreloadScript}</script> : null}
 
 					{(props.frontendViteFiles?.css ?? []).map((href) => (
 						<link rel="stylesheet" href={`/vite/${href}`} />
