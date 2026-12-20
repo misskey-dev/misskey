@@ -53,6 +53,13 @@ minimumReleaseAgeExclude:
   - slacc-linux-x64-musl
   - slacc-win32-arm64-msvc
   - slacc-win32-x64-msvc
+  - '@vizejs/native'
+  - '@vizejs/native-*'
+  - vize
+  - '@tsrs/*'
+  - tsrs
+  - '@typescript/typescript-*'
+  - typescript
   # そのうち消す
   - tar@8.0.5
 overrides:
