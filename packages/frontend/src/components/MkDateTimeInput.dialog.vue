@@ -30,7 +30,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-if="modalType === 'drawer'" :class="$style.drawerHeader">
 				<MkButton v-if="!required" iconOnly rounded :class="$style.drawerHeaderClear" :disabled="valueObject == null" @click="clear"><i class="ti ti-eraser"></i></MkButton>
 				<div :class="[$style.drawerHeaderValue, { [$style.empty]: currentValueText == null, [$style.outOfRange]: isOutOfRange }]">{{ currentValueText ?? i18n.ts.notSet }}</div>
-				<!-- 値は選択時点で反映済みのため、閉じる操作を確定 (チェック) として見せる -->
 				<MkButton iconOnly primary rounded :class="$style.drawerHeaderClose" @click="close"><i class="ti ti-check"></i></MkButton>
 			</div>
 			<div v-if="modalType === 'drawer' && isOutOfRange" :class="$style.drawerWarning">
@@ -208,7 +207,7 @@ const fixedInitialValue = props.initialValue;
 const BODY_PADDING = 24;
 const CALENDAR_WIDTH = 32 * 7;
 const TIME_MIN_WIDTH = 160;
-// カレンダーと時刻を横に並べられる幅 (CALENDAR_WIDTH + 列間の gap 16px + TIME_MIN_WIDTH)。
+// CALENDAR_WIDTH + 列間の gap 16px + TIME_MIN_WIDTH
 // style の @container (min-width: 400px) と揃えること
 const DATETIME_SIDE_BY_SIDE_WIDTH = 400;
 
@@ -727,7 +726,6 @@ watch(valueObject, (to) => {
 .timeLists {
 	display: grid;
 	grid-template-columns: 1fr 1fr;
-	// 行の高さを中身 (24 / 60 項目) に合わせず、コンテナの高さに収めてリスト内でスクロールさせる
 	grid-template-rows: minmax(0, 1fr);
 	gap: 4px;
 	height: 200px;
@@ -776,7 +774,6 @@ watch(valueObject, (to) => {
 	background: var(--MI_THEME-accent);
 }
 
-// 選択中の値が後から範囲外になった場合 (時刻を選んだ後に min / max と同じ日を選んだ場合など)
 .timeItemRadio:checked:disabled + .timeItemLabel {
 	opacity: 1;
 	color: var(--MI_THEME-fgOnAccent);
