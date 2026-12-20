@@ -248,24 +248,28 @@ function createDate(year: number, monthIndex: number, date: number): Date {
 	return d;
 }
 
-
 //#region Calendar Controls
 const year = ref((props.initialValue as MkDateTimeInputDateObject)?.year ?? now.getFullYear());
 const month = ref((props.initialValue as MkDateTimeInputDateObject)?.month ?? now.getMonth() + 1);
+
 // v-model.number は入力欄が空のとき '' を代入するため、数値型であることも検証する
 function isValidYear(value: unknown): value is number {
 	return Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 9999;
 }
+
 function isValidMonth(value: unknown): value is number {
 	return Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 12;
 }
+
 const isCalInvalid = computed(() => {
 	return !isValidYear(year.value) || !isValidMonth(month.value);
 });
+
 function normalizeYearMonth() {
 	if (!isValidYear(year.value)) year.value = now.getFullYear();
 	if (!Number.isInteger(month.value)) month.value = now.getMonth() + 1;
 }
+
 function prevMonth() {
 	normalizeYearMonth();
 	if (month.value <= 1) {
@@ -275,6 +279,7 @@ function prevMonth() {
 		month.value--;
 	}
 }
+
 function nextMonth() {
 	normalizeYearMonth();
 	if (month.value >= 12) {
@@ -315,6 +320,7 @@ function toDateObject(value: MkDateTimeInputValue<T> | undefined): MkDateTimeInp
 	const v = value as MkDateTimeInputDateObject;
 	return { year: v.year, month: v.month, date: v.date };
 }
+
 const minDateObject = computed(() => props.type !== 'time' ? toDateObject(props.min) : null);
 const maxDateObject = computed(() => props.type !== 'time' ? toDateObject(props.max) : null);
 
@@ -423,17 +429,20 @@ const minuteValue = ref<number>((() => {
 })());
 // time は hour / minute が常に数値を持つため、未設定状態を別途管理する
 const isTimeSet = ref(props.initialValue != null);
+
 function setTime(hour: number, minute: number) {
 	hourValue.value = hour;
 	minuteValue.value = minute;
 	isTimeSet.value = true;
 }
+
 // datetime で時刻を選ばずに日付だけ選んだ場合は 00:00 とみなし、時刻のリストにもそれを反映する
 watch(dateValue, (to) => {
 	if (props.type === 'datetime' && to !== '' && !isTimeSet.value) {
 		setTime(hourValue.value, minuteValue.value);
 	}
 });
+
 const valueObject = computed<MkDateTimeInputValue<T> | null>(() => {
 	if (props.type === 'date') {
 		if (dateValue.value) {

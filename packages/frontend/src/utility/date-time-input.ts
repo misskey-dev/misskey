@@ -100,7 +100,7 @@ export function toDateString(value: MkDateTimeInputDateObject): string {
 }
 
 export function isSameDateTimeInputValue<T extends MkDateTimeInputType>(a: MkDateTimeInputValue<T> | null | undefined, b: MkDateTimeInputValue<T> | null | undefined): boolean {
-	if (a == null || b == null) return a == b;
+	if (a == null || b == null) return a === b;
 	const x = a as Partial<MkDateTimeInputDateTimeObject>;
 	const y = b as Partial<MkDateTimeInputDateTimeObject>;
 	return x.year === y.year
