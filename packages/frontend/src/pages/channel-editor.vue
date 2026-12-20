@@ -83,7 +83,6 @@ import MkSwitch from '@/components/MkSwitch.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkDraggable from '@/components/MkDraggable.vue';
 import { useRouter } from '@/router.js';
-import { safeChannelColor } from '@@/js/channel.js';
 
 const router = useRouter();
 
@@ -124,7 +123,7 @@ async function fetchChannel() {
 	bannerUrl.value = result.bannerUrl;
 	isSensitive.value = result.isSensitive;
 	pinnedNoteIds.value = result.pinnedNoteIds;
-	color.value = safeChannelColor(result.color);
+	color.value = result.color;
 	allowRenoteToExternal.value = result.allowRenoteToExternal;
 
 	channel.value = result;
