@@ -39,6 +39,31 @@ export class PostScheduledNoteProcessorService {
 			return;
 		}
 
+		if (draft.user.isDeleted) {
+			return;
+		}
+
+		// 投稿できない状態のアカウントからは投稿しない
+		// 凍結解除後などに再度予約できるよう、下書き自体は残しておく
+		if (draft.user.isSuspended || draft.user.movedToUri != null) {
+			// 読み込んだ後に予約し直されていた場合は、新しい予約を解除しない
+			const result = await this.noteDraftsRepository.update({
+				id: draft.id,
+				isActuallyScheduled: true,
+				scheduledAt: draft.scheduledAt,
+			}, {
+				isActuallyScheduled: false,
+				scheduledAt: null,
+			});
+
+			if (result.affected) {
+				this.notificationService.createNotification(draft.userId, 'scheduledNotePostFailed', {
+					noteDraftId: draft.id,
+				});
+			}
+			return;
+		}
+
 		try {
 			const note = await this.noteCreateService.fetchAndCreate(draft.user, {
 				createdAt: new Date(),
