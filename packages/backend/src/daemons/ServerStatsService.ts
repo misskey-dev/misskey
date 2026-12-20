@@ -4,7 +4,6 @@
  */
 
 import { cpus } from 'node:os';
-import { setTimeout as delay } from 'node:timers/promises';
 import { Inject, Injectable } from '@nestjs/common';
 import Xev from 'xev';
 import { bindThis } from '@/decorators.js';
@@ -99,7 +98,7 @@ function getCpuTimes() {
 
 async function cpuUsage(): Promise<number> {
 	const start = getCpuTimes();
-	await new Promise((res) => setTimeout(() => { res(); }, 1000));
+	await new Promise((res) => setTimeout(res, 1000));
 	const end = getCpuTimes();
 	const total = end.total - start.total;
 	const idle = end.idle - start.idle;
