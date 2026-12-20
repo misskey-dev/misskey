@@ -12,10 +12,12 @@
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1717)
 - Fix: 一部のモバイル端末で画像エフェクトの「ティアリング」「ブロックノイズ」が描画されない問題を修正  
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1716)
+- Fix: ソフトワードミュートに合致したノートの文面が、通知のトースト表示で省略されない問題を修正
 
 ### Server
 - パフォーマンスの改善
 - メモリ使用量の削減
+- Fix: ハードワードミュートに合致したノートが通知される問題を修正
 
 
 ## 2026.12.0
