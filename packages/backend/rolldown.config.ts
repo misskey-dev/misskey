@@ -10,6 +10,7 @@ import { bullmqEsmPlugin } from './lib/bullmq-esm.ts';
 import { endpointRegistryPlugin } from './lib/endpoint-registry.ts';
 import { esmShimPlugin } from './lib/esm-shim.ts';
 import { thirdPartyNoticesPlugin } from './lib/third-party-notices.ts';
+import { typeormPostgresPlugin } from './lib/typeorm-postgres.ts';
 
 const openApiEntry = './src/server/api/openapi/gen-spec.ts';
 
@@ -113,6 +114,7 @@ export default defineConfig((args) => {
 				(isWatchMode ? backendDevServerPlugin() : undefined),
 				(isWatchMode ? undefined : awsSdkEsmPlugin()),
 				(isWatchMode ? undefined : bullmqEsmPlugin()),
+				(isWatchMode ? undefined : typeormPostgresPlugin()),
 				(isWatchMode ? undefined : thirdPartyNoticesPlugin()),
 			],
 			transform: {
