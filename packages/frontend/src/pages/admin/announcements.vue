@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</template>
 					<template #suffix>
 						<span v-if="announcement.autoArchiveAt" :class="$style.autoArchiveAt">
-							<i class="ti ti-calendar-time"></i> {{ i18n.ts._announcement.autoArchiveAt }}: <MkTime :key="announcement.autoArchiveAt" :time="announcement.autoArchiveAt" mode="absolute"/>
+							<i class="ti ti-calendar-time"></i> {{ i18n.ts._announcement.autoArchiveAt }}: <MkTime :key="dateTimeInputValueToDate(announcement.autoArchiveAt).getTime()" :time="dateTimeInputValueToDate(announcement.autoArchiveAt)" mode="absolute"/>
 						</span>
 					</template>
 					<template #footer>

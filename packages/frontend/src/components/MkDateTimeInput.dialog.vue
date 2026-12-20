@@ -71,13 +71,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</div>
 								<div v-for="date in calDateArray" :key="date.radioValue">
 									<input
+										:id="`${id}-day-${date.radioValue}`"
+										v-model="dateValue"
 										type="radio"
 										:class="$style.calendarDayRadio"
 										:name="id"
-										:id="`${id}-day-${date.radioValue}`"
 										:disabled="date.disabled"
 										:value="date.radioValue"
-										v-model="dateValue"
 									/>
 									<label
 										class="_button"
@@ -105,7 +105,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 								maxlength="2"
 								placeholder="--"
 								:value="hourText"
-								:aria-label="i18n.ts._time.hour"
 								:class="[$style.calendarInput, $style.timeInput]"
 								@input="onTimeTextInput('hour', $event)"
 								@blur="syncTimeTexts"
@@ -119,7 +118,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 								maxlength="2"
 								placeholder="--"
 								:value="minuteText"
-								:aria-label="i18n.ts._time.minute"
 								:class="[$style.calendarInput, $style.timeInput]"
 								@input="onTimeTextInput('minute', $event)"
 								@blur="syncTimeTexts"
