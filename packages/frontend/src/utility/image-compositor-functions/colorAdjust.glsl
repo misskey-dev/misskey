@@ -88,10 +88,16 @@ void main() {
 	color += vec3(u_lightness);
 	color = (color - 0.5) * u_contrast + 0.5;
 
-	vec3 hsl = rgb2hsl(color);
+	// HSL は [0, 1] の色を前提とし、1 を超える色では彩度が負になって無彩色化してしまう
+	// そのためホワイトバランス有効時は、1 を超える色を最大成分で正規化してから色相・彩度を調整し、後で戻す
+	float highlightScale = u_whiteBalanceMatrix != mat3(1.0)
+		? max(max(max(color.r, color.g), color.b), 1.0)
+		: 1.0;
+
+	vec3 hsl = rgb2hsl(color / highlightScale);
 	hsl.x = mod(hsl.x + u_hue, 1.0);
 	hsl.y = clamp(hsl.y * u_saturation, 0.0, 1.0);
 
-	color = hsl2rgb(hsl);
+	color = hsl2rgb(hsl) * highlightScale;
 	out_color = vec4(color, in_color.a);
 }
