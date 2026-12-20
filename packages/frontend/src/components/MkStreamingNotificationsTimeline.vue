@@ -66,6 +66,9 @@ const props = defineProps<{
 
 const rootEl = useTemplateRef('rootEl');
 
+// すべての種別を除外していると、i/notifications(-grouped) は既読化せずに空の結果を返す
+const isAllTypesExcluded = computed(() => notificationTypes.every(type => props.excludeTypes?.includes(type)));
+
 const paginator = prefer.s.useGroupedNotifications ? markRaw(new Paginator('i/notifications-grouped', {
 	limit: 20,
 	computedParams: computed(() => ({
@@ -147,7 +150,7 @@ function isOnScreen() {
  * @param includeAccountUnread この一覧で受け取ったものに限らず、未読の通知があれば既読にする
  */
 function readNotificationsOnScreen(includeAccountUnread: boolean) {
-	const hasUnread = hasUnreadOffscreen || (includeAccountUnread && $i != null && ($i.hasUnreadNotification || $i.unreadNotificationsCount > 0));
+	const hasUnread = hasUnreadOffscreen || (includeAccountUnread && !isAllTypesExcluded.value && $i != null && ($i.hasUnreadNotification || $i.unreadNotificationsCount > 0));
 	if (!hasUnread) return;
 	// リアルタイムモードでない場合はポーリングでの取得時に既読になる
 	if (!sendReadNotification()) return;
@@ -187,10 +190,12 @@ function onNotification(notification: Misskey.entities.Notification) {
 }
 
 async function fetchNotifications(load: () => Promise<void>) {
+	// すべての種別を除外している場合はサーバー側で既読化されないので、ローカルの未読バッジも消さない
+	const willMarkAsRead = !isAllTypesExcluded.value;
 	const markReadLocally = prepareMarkNotificationsReadLocally();
 	await load();
 	// 後続の取得に置き換えられた場合 (fetching のまま) や失敗時は何もしない
-	if (paginator.fetching.value || paginator.error.value) return;
+	if (!willMarkAsRead || paginator.fetching.value || paginator.error.value) return;
 	// i/notifications(-grouped) は結果が空でも取得時にサーバー側で既読化するので、
 	// WebSocket の readAllNotifications を待たずに (リアルタイムモードがオフでも) 未読バッジを消す
 	markReadLocally();
