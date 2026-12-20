@@ -9,6 +9,7 @@ import { MetricsTime, type JobType } from 'bullmq';
 import type { IActivity } from '@/core/activitypub/type.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
 import type { MiAnnouncement } from '@/models/Announcement.js';
+import type { MiRoleAssignment } from '@/models/RoleAssignment.js';
 import type { MiWebhook, WebhookEventTypes } from '@/models/Webhook.js';
 import type { MiSystemWebhook, SystemWebhookEventType } from '@/models/SystemWebhook.js';
 import type { Config } from '@/config.js';
@@ -22,6 +23,7 @@ import { type UserWebhookPayload } from './UserWebhookService.js';
 import type {
 	DbJobData,
 	ArchiveAnnouncementJobData,
+	ExpireRoleAssignmentJobData,
 	DeliverJobData,
 	RelationshipJobData,
 	SystemWebhookDeliverJobData,
@@ -285,6 +287,38 @@ export class QueueService {
 	@bindThis
 	public async clearAnnouncementArchive(announcementId: MiAnnouncement['id'], autoArchiveAt: Date): Promise<void> {
 		await this.systemQueue.remove(this.announcementArchiveJobId(announcementId, autoArchiveAt));
+	}
+
+	private roleAssignmentExpirationJobId(assignmentId: MiRoleAssignment['id']): string {
+		return `expireRoleAssignment-${assignmentId}`;
+	}
+
+	@bindThis
+	public async scheduleRoleAssignmentExpiration(assignmentId: MiRoleAssignment['id'], expiresAt: Date): Promise<void> {
+		const data: ExpireRoleAssignmentJobData = {
+			assignmentId,
+			expiresAt: expiresAt.getTime(),
+		};
+
+		await this.systemQueue.add('expireRoleAssignment', data, {
+			// アサインIDは使い回されないので、ジョブIDの重複は考慮しなくてよい
+			jobId: this.roleAssignmentExpirationJobId(assignmentId),
+			// 期限ちょうどに実行されると、時計のずれによってまだ期限切れでないと判定される可能性があるため、少し遅らせる
+			delay: Math.max(0, expiresAt.getTime() - Date.now()) + 1000,
+			removeOnComplete: {
+				age: 3600 * 24 * 7, // keep up to 7 days
+				count: 30,
+			},
+			removeOnFail: {
+				age: 3600 * 24 * 7, // keep up to 7 days
+				count: 100,
+			},
+		});
+	}
+
+	@bindThis
+	public async clearRoleAssignmentExpiration(assignmentId: MiRoleAssignment['id']): Promise<void> {
+		await this.systemQueue.remove(this.roleAssignmentExpirationJobId(assignmentId));
 	}
 
 	@bindThis

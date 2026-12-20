@@ -30,9 +30,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template #caption>{{ i18n.ts._role.descriptionOfDisplayOrder }}</template>
 	</MkInput>
 
-	<MkSelect v-model="rolePermission" :items="rolePermissionDef" :readonly="readonly">
+	<MkSelect v-model="rolePermission" :items="rolePermissionDef" :readonly="readonly || role.target !== 'manual'">
 		<template #label><i class="ti ti-shield-lock"></i> {{ i18n.ts._role.permission }}</template>
-		<template #caption><div v-html="i18n.ts._role.descriptionOfPermission.replaceAll('\n', '<br>')"></div></template>
+		<template #caption>
+			<div v-html="i18n.ts._role.descriptionOfPermission.replaceAll('\n', '<br>')"></div>
+			<div v-if="role.target !== 'manual'"><i class="ti ti-info-circle"></i> {{ i18n.ts._role.permissionRequiresManualRole }}</div>
+		</template>
 	</MkSelect>
 
 	<MkSelect v-model="role.target" :items="[{ label: i18n.ts._role.manual, value: 'manual' }, { label: i18n.ts._role.conditional, value: 'conditional' }]" :readonly="readonly">
@@ -179,7 +182,8 @@ const rolePermissionDef = [
 ] as const satisfies MkSelectItem[];
 
 const rolePermission = computed<GetMkSelectValueTypesFromDef<typeof rolePermissionDef>>({
-	get: () => role.value.isAdministrator ? 'administrator' : role.value.isModerator ? 'moderator' : 'normal',
+	// 管理者・モデレーター指定はマニュアルロールでのみ有効
+	get: () => role.value.target !== 'manual' ? 'normal' : role.value.isAdministrator ? 'administrator' : role.value.isModerator ? 'moderator' : 'normal',
 	set: (val) => {
 		role.value.isAdministrator = (val === 'administrator');
 		role.value.isModerator = (val === 'moderator');
@@ -197,8 +201,8 @@ const save = throttle(100, () => {
 		displayOrder: role.value.displayOrder,
 		target: role.value.target,
 		condFormula: role.value.condFormula,
-		isAdministrator: role.value.isAdministrator,
-		isModerator: role.value.isModerator,
+		isAdministrator: role.value.target === 'manual' && role.value.isAdministrator,
+		isModerator: role.value.target === 'manual' && role.value.isModerator,
 		isPublic: role.value.isPublic,
 		isExplorable: role.value.isExplorable,
 		asBadge: role.value.asBadge,

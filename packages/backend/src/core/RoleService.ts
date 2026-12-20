@@ -30,7 +30,20 @@ import { ModerationLogService } from '@/core/ModerationLogService.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
 import { NotificationService } from '@/core/NotificationService.js';
+import { QueueService } from '@/core/QueueService.js';
 import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+
+// 管理者・モデレーター権限はマニュアルロールでのみ有効とする。
+// コンディショナルロールで有効にすると誰が権限を持つかを静的に確定できず、権限の変化をイベントで追えなくなるため。
+// (コンディショナルロールの指定は API で拒否し、既存の値はマイグレーションで解除しているが、念のため判定でも無視する)
+
+export function isAdministratorRole(role: Pick<MiRole, 'target' | 'isAdministrator'>): boolean {
+	return role.target === 'manual' && role.isAdministrator;
+}
+
+export function isModeratorRole(role: Pick<MiRole, 'target' | 'isModerator' | 'isAdministrator'>, includeAdmins = true): boolean {
+	return role.target === 'manual' && (role.isModerator || (includeAdmins && role.isAdministrator));
+}
 
 // misskey-js の rolePolicies と同期すべし
 export type RolePolicies = {
@@ -162,6 +175,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		private idService: IdService,
 		private moderationLogService: ModerationLogService,
 		private fanoutTimelineService: FanoutTimelineService,
+		private queueService: QueueService,
 	) {
 		this.rolesCache = new MemorySingleCache<MiRole[]>(1000 * 60 * 60); // 1h
 		this.roleAssignmentByUserIdCache = new MemoryKVCache<MiRoleAssignment[]>(1000 * 60 * 5); // 5m
@@ -458,13 +472,13 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	@bindThis
 	public async isModerator(user: { id: MiUser['id'] } | null): Promise<boolean> {
 		if (user == null) return false;
-		return (this.meta.rootUserId === user.id) || (await this.getUserRoles(user.id)).some(r => r.isModerator || r.isAdministrator);
+		return (this.meta.rootUserId === user.id) || (await this.getUserRoles(user.id)).some(r => isModeratorRole(r));
 	}
 
 	@bindThis
 	public async isAdministrator(user: { id: MiUser['id'] } | null): Promise<boolean> {
 		if (user == null) return false;
-		return (this.meta.rootUserId === user.id) || (await this.getUserRoles(user.id)).some(r => r.isAdministrator);
+		return (this.meta.rootUserId === user.id) || (await this.getUserRoles(user.id)).some(r => isAdministratorRole(r));
 	}
 
 	@bindThis
@@ -493,9 +507,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		const excludeExpire = opts?.excludeExpire ?? false;
 
 		const roles = await this.rolesCache.fetch(() => this.rolesRepository.findBy({}));
-		const moderatorRoles = includeAdmins
-			? roles.filter(r => r.isModerator || r.isAdministrator)
-			: roles.filter(r => r.isModerator);
+		const moderatorRoles = roles.filter(r => isModeratorRole(r, includeAdmins));
 
 		const assigns = moderatorRoles.length > 0
 			? await this.roleAssignmentsRepository.findBy({ roleId: In(moderatorRoles.map(r => r.id)) })
@@ -537,7 +549,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	@bindThis
 	public async getAdministratorIds(): Promise<MiUser['id'][]> {
 		const roles = await this.rolesCache.fetch(() => this.rolesRepository.findBy({}));
-		const administratorRoles = roles.filter(r => r.isAdministrator);
+		const administratorRoles = roles.filter(r => isAdministratorRole(r));
 		const assigns = administratorRoles.length > 0 ? await this.roleAssignmentsRepository.findBy({
 			roleId: In(administratorRoles.map(r => r.id)),
 		}) : [];
@@ -572,6 +584,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 					roleId: roleId,
 					userId: userId,
 				});
+				this.globalEventService.publishInternalEvent('userRoleUnassigned', existing);
 			} else {
 				throw new RoleService.AlreadyAssignedError();
 			}
@@ -589,6 +602,10 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		});
 
 		this.globalEventService.publishInternalEvent('userRoleAssigned', created);
+
+		if (expiresAt != null) {
+			await this.queueService.scheduleRoleAssignmentExpiration(created.id, expiresAt);
+		}
 
 		const user = await this.usersRepository.findOneByOrFail({ id: userId });
 
@@ -622,6 +639,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 				roleId: roleId,
 				userId: userId,
 			});
+			this.globalEventService.publishInternalEvent('userRoleUnassigned', existing);
 			throw new RoleService.NotAssignedError();
 		}
 
@@ -632,6 +650,10 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		});
 
 		this.globalEventService.publishInternalEvent('userRoleUnassigned', existing);
+
+		if (existing.expiresAt != null) {
+			await this.queueService.clearRoleAssignmentExpiration(existing.id);
+		}
 
 		if (moderator) {
 			const [user, role] = await Promise.all([
@@ -645,6 +667,48 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 				userUsername: user.username,
 				userHost: user.host,
 			});
+		}
+	}
+
+	/**
+	 * 期限付きアサインを期限到来時に削除し、アサイン解除イベントを発行する.
+	 * 期限切れのアサインは読み出し時にも除外されるが、権限の変化をイベントで追えるようにするために行う.
+	 *
+	 * @returns 削除した場合 true. 既に解除済みであるなど、予約時のアサインと一致しない場合は false
+	 */
+	@bindThis
+	public async expireAssignment(assignmentId: MiRoleAssignment['id'], expiresAt: Date): Promise<boolean> {
+		const assignment = await this.roleAssignmentsRepository.findOneBy({ id: assignmentId });
+		if (assignment?.expiresAt == null) return false;
+		if (assignment.expiresAt.getTime() !== expiresAt.getTime()) return false;
+		if (assignment.expiresAt.getTime() > Date.now()) return false;
+
+		await this.roleAssignmentsRepository.delete(assignment.id);
+
+		this.globalEventService.publishInternalEvent('userRoleUnassigned', assignment);
+
+		return true;
+	}
+
+	/**
+	 * 期限切れのアサインをまとめて削除し、アサイン解除イベントを発行する.
+	 * 期限到来時のジョブが実行されなかった場合のフォールバック.
+	 */
+	@bindThis
+	public async deleteExpiredAssignments(): Promise<void> {
+		const expiredAssignments = await this.roleAssignmentsRepository.createQueryBuilder('assign')
+			.where('assign.expiresAt IS NOT NULL')
+			.andWhere('assign.expiresAt < :now', { now: new Date() })
+			.getMany();
+
+		if (expiredAssignments.length === 0) return;
+
+		await this.roleAssignmentsRepository.delete({
+			id: In(expiredAssignments.map(x => x.id)),
+		});
+
+		for (const assignment of expiredAssignments) {
+			this.globalEventService.publishInternalEvent('userRoleUnassigned', assignment);
 		}
 	}
 

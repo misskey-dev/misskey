@@ -23,6 +23,12 @@ export const meta = {
 			code: 'NO_SUCH_ROLE',
 			id: 'cd23ef55-09ad-428a-ac61-95a45e124b32',
 		},
+
+		privilegedRoleMustBeManual: {
+			message: 'Administrator or moderator role must be a manual role.',
+			code: 'PRIVILEGED_ROLE_MUST_BE_MANUAL',
+			id: '10e5e267-c86d-4441-aa46-2c5105d740e1',
+		},
 	},
 } as const;
 
@@ -67,6 +73,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.noSuchRole);
 			}
 
+			// 管理者・モデレーター指定はマニュアルロールでのみ有効
+			const target = ps.target ?? role.target;
+			if (target !== 'manual' && (ps.isAdministrator || ps.isModerator)) {
+				throw new ApiError(meta.errors.privilegedRoleMustBeManual);
+			}
+			// 指定を省略してコンディショナルロールに変更する場合は、指定を解除する
+			const clearPrivileges = target !== 'manual';
+
 			await this.roleService.update(role, {
 				name: ps.name,
 				description: ps.description,
@@ -75,8 +89,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				target: ps.target,
 				condFormula: ps.condFormula,
 				isPublic: ps.isPublic,
-				isModerator: ps.isModerator,
-				isAdministrator: ps.isAdministrator,
+				isModerator: ps.isModerator ?? (clearPrivileges ? false : undefined),
+				isAdministrator: ps.isAdministrator ?? (clearPrivileges ? false : undefined),
 				isExplorable: ps.isExplorable,
 				asBadge: ps.asBadge,
 				preserveAssignmentOnMoveAccount: ps.preserveAssignmentOnMoveAccount,
