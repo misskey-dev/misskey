@@ -25,6 +25,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				'--width': width != null ? `${width}px` : 'auto',
 				maxHeight: maxHeight ? `${maxHeight}px` : 'auto',
 			}">
+			<!-- drawer 表示時は入力欄が背景に隠れるため、現在の値をここに表示する -->
+			<div v-if="modalType === 'drawer'" :class="$style.drawerHeader">
+				<div :class="[$style.drawerHeaderValue, { [$style.empty]: currentValueText == null }]">{{ currentValueText ?? i18n.ts.notSet }}</div>
+			</div>
 			<div :class="[$style.formRoot, { [$style.datetime]: type === 'datetime' }]">
 				<div v-if="type === 'date' || type === 'datetime'" :class="$style.dateRoot">
 					<div :class="$style.calendarRoot">
@@ -84,26 +88,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</MkModal>
 </template>
 
-<script lang="ts" setup generic="F extends FormType">
+<script lang="ts" setup generic="T extends MkDateTimeInputType">
 import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { genId } from '@/utility/id.js';
 import MkModal from '@/components/MkModal.vue';
 import MkButton from '@/components/MkButton.vue';
-import type { FormType, MkDateTimeInputDateObject, MkDateTimeInputTimeObject, MkDateTimeInputValue } from './MkDateTimeInput.vue';
+import { formatDateTimeInputValue } from '@/utility/date-time-input.js';
+import type { MkDateTimeInputType, MkDateTimeInputDateObject, MkDateTimeInputTimeObject, MkDateTimeInputDateTimeObject, MkDateTimeInputValue } from '@/utility/date-time-input.js';
 import { i18n } from '@/i18n';
 
 const props = defineProps<{
-	type: F;
-	initialValue: MkDateTimeInputValue<F> | null;
-	min?: MkDateTimeInputValue<F>;
-	max?: MkDateTimeInputValue<F>;
+	type: T;
+	initialValue: MkDateTimeInputValue<T> | null;
+	min?: MkDateTimeInputValue<T>;
+	max?: MkDateTimeInputValue<T>;
 	width?: number;
 	anchorElement?: HTMLElement | null;
 	returnFocusTo?: HTMLElement | null;
 }>();
 
 const emit = defineEmits<{
-	(ev: 'chosen', value: MkDateTimeInputValue<F> | null): void;
+	(ev: 'chosen', value: MkDateTimeInputValue<T> | null): void;
 	(ev: 'closing'): void;
 	(ev: 'closed'): void;
 }>();
@@ -326,7 +331,7 @@ const minuteValue = ref<number>((() => {
 	}
 	return 0;
 })());
-const valueObject = computed<MkDateTimeInputValue<F> | null>(() => {
+const valueObject = computed<MkDateTimeInputValue<T> | null>(() => {
 	if (props.type === 'date') {
 		if (dateValue.value) {
 			const [yearStr, monthStr, dateStr] = dateValue.value.split('-');
@@ -334,13 +339,13 @@ const valueObject = computed<MkDateTimeInputValue<F> | null>(() => {
 				year: parseInt(yearStr, 10),
 				month: parseInt(monthStr, 10),
 				date: parseInt(dateStr, 10),
-			} as MkDateTimeInputDateObject as MkDateTimeInputValue<F>;
+			} as MkDateTimeInputDateObject as MkDateTimeInputValue<T>;
 		}
 	} else if (props.type === 'time') {
 		return {
 			hour: hourValue.value,
 			minute: minuteValue.value,
-		} as MkDateTimeInputTimeObject as MkDateTimeInputValue<F>;
+		} as MkDateTimeInputTimeObject as MkDateTimeInputValue<T>;
 	} else if (props.type === 'datetime') {
 		if (dateValue.value) {
 			const [yearStr, monthStr, dateStr] = dateValue.value.split('-');
@@ -350,13 +355,15 @@ const valueObject = computed<MkDateTimeInputValue<F> | null>(() => {
 				date: parseInt(dateStr, 10),
 				hour: hourValue.value,
 				minute: minuteValue.value,
-			} as MkDateTimeInputDateObject & MkDateTimeInputTimeObject as MkDateTimeInputValue<F>;
+			} as MkDateTimeInputDateTimeObject as MkDateTimeInputValue<T>;
 		}
 	}
 
 	return null;
 });
 //#endregion
+
+const currentValueText = computed(() => formatDateTimeInputValue(props.type, valueObject.value));
 
 watch(valueObject, (to) => {
 	emit('chosen', to);
@@ -394,6 +401,27 @@ watch(valueObject, (to) => {
 		border-radius: 24px;
 		border-bottom-right-radius: 0;
 		border-bottom-left-radius: 0;
+	}
+}
+
+.drawerHeader {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	margin: -24px -24px var(--MI-margin);
+	padding: 16px 24px;
+	background: var(--MI_THEME-popup);
+	border-bottom: solid 0.5px var(--MI_THEME-divider);
+	text-align: center;
+}
+
+.drawerHeaderValue {
+	font-weight: bold;
+	font-size: 1.1em;
+
+	&.empty {
+		font-weight: normal;
+		opacity: 0.7;
 	}
 }
 

@@ -185,7 +185,7 @@ import MkInfo from '@/components/MkInfo.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import { genId } from '@/utility/id.js';
 import MkDateTimeInput from '@/components/MkDateTimeInput.vue';
-import type { MkDateTimeInputDateObject } from '@/components/MkDateTimeInput.vue';
+import type { MkDateTimeInputDateObject } from '@/utility/date-time-input.js';
 import { replaceCurrentAccountData, updateCurrentAccount } from '@/accounts.js';
 
 const $i = ensureSignin();

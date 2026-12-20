@@ -41,45 +41,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 </div>
 </template>
 
-<script lang="ts">
-export interface MkDateTimeInputDateObject {
-	year: number;
-	month: number;
-	date: number;
-}
-
-export interface MkDateTimeInputTimeObject {
-	hour: number;
-	minute: number;
-}
-
-export interface DateTimeObject extends MkDateTimeInputDateObject, MkDateTimeInputTimeObject {}
-
-export type FormType = 'date' | 'time' | 'datetime';
-
-export type MkDateTimeInputValue<F extends FormType> =
-	F extends 'date'
-		? MkDateTimeInputDateObject
-	: F extends 'time'
-		? MkDateTimeInputTimeObject
-	: F extends 'datetime'
-		? DateTimeObject
-	: never;
-</script>
-
-<script lang="ts" setup generic="FORM extends FormType">
+<script lang="ts" setup generic="T extends MkDateTimeInputType">
 import { onMounted, nextTick, ref, computed, toRefs, useTemplateRef, watch, shallowRef, defineAsyncComponent } from 'vue';
 import { i18n } from '@/i18n.js';
 import { useInterval } from '@@/js/use-interval.js';
-import { dateTimeFormat } from '@@/js/intl-const.js';
 import { getHTMLElementOrNull } from '@/utility/get-dom-node-or-null.js';
 import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
+import { formatDateTimeInputValue } from '@/utility/date-time-input.js';
+import type { MkDateTimeInputDateTimeObject, MkDateTimeInputType, MkDateTimeInputDateObject, MkDateTimeInputTimeObject, MkDateTimeInputValue } from '@/utility/date-time-input.js';
 
 const props = defineProps<{
-	type: FORM;
-	min?: MkDateTimeInputValue<FORM>;
-	max?: MkDateTimeInputValue<FORM>;
+	type: T;
+	min?: MkDateTimeInputValue<T>;
+	max?: MkDateTimeInputValue<T>;
 	required?: boolean;
 	readonly?: boolean;
 	disabled?: boolean;
@@ -91,7 +66,7 @@ const props = defineProps<{
 	manualSave?: boolean;
 }>();
 
-const model = defineModel<MkDateTimeInputValue<FORM> | null>({ required: true });
+const model = defineModel<MkDateTimeInputValue<T> | null>({ required: true });
 const value = ref(model.value);
 const changed = computed(() => {
 	if (model.value == null && value.value == null) {
@@ -110,8 +85,8 @@ const changed = computed(() => {
 			const vv = value.value as MkDateTimeInputTimeObject;
 			return mv.hour !== vv.hour || mv.minute !== vv.minute;
 		} else if (props.type === 'datetime') {
-			const mv = model.value as DateTimeObject;
-			const vv = value.value as DateTimeObject;
+			const mv = model.value as MkDateTimeInputDateTimeObject;
+			const vv = value.value as MkDateTimeInputDateTimeObject;
 			return mv.year !== vv.year || mv.month !== vv.month || mv.date !== vv.date || mv.hour !== vv.hour || mv.minute !== vv.minute;
 		}
 		return false;
@@ -134,36 +109,10 @@ function update() {
 	model.value = value.value;
 }
 
-function assertDateObject<F extends FormType | FORM>(obj: unknown, type: F): obj is MkDateTimeInputValue<F> {
-	return props.type === type;
-}
-
 const { autofocus } = toRefs(props);
 const focused = ref(false);
 const opening = ref(false);
-const currentValueText = computed<string | null>(() => {
-	if (value.value == null) {
-		return null;
-	}
-
-	if (assertDateObject(value.value, 'date')) {
-		return `${value.value.year.toString().padStart(4, '0')}/${value.value.month.toString().padStart(2, '0')}/${value.value.date.toString().padStart(2, '0')}`;
-	} else if (assertDateObject(value.value, 'time')) {
-		return `${value.value.hour.toString().padStart(2, '0')}:${value.value.minute.toString().padStart(2, '0')}`;
-	} else if (assertDateObject(value.value, 'datetime')) {
-		const v = value.value as DateTimeObject;
-		const date = new Date(
-			v.year,
-			v.month - 1,
-			v.date,
-			v.hour,
-			v.minute,
-		);
-		return dateTimeFormat.format(date);
-	}
-
-	return null;
-});
+const currentValueText = computed<string | null>(() => formatDateTimeInputValue(props.type, value.value as MkDateTimeInputValue<T> | null));
 
 const inputEl = useTemplateRef('inputEl');
 const prefixEl = useTemplateRef('prefixEl');
