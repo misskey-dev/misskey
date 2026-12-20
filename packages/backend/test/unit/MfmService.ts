@@ -11,6 +11,7 @@ import { Test } from '@nestjs/testing';
 import { CoreModule } from '@/core/CoreModule.js';
 import { MfmService } from '@/core/MfmService.js';
 import { GlobalModule } from '@/GlobalModule.js';
+import {factory} from "typescript";
 
 describe('MfmService', () => {
 	let mfmService: MfmService;
@@ -127,12 +128,31 @@ describe('MfmService', () => {
 			assert.deepStrictEqual(mfmService.fromHtml('<p>a <ruby><strong>Misskey</strong><rp>(</rp><rt>ミスキー</rt><rp>)</rp> b</ruby> c</p>'), 'a **Misskey**(ミスキー) b c');
 		});
 
+		test('ruby with tags in rt', () => {
+			assert.deepStrictEqual(mfmService.fromHtml('<p>a <ruby>Misskey<rp>(</rp><rt><b>ミスキー</b></rt><rp>)</rp></ruby> b</p>'), 'a Misskey(**ミスキー**) b');
+			assert.deepStrictEqual(mfmService.fromHtml('<p>a <ruby>Miss<rt><ruby>key<rt>キー</rt></ruby></rt></ruby> b</p>'), 'a Miss$[ruby key キー] b');
+			assert.deepStrictEqual(mfmService.fromHtml('<ruby>作者<rp>(</rp><rt><a href="/users/alice">@alice</a></rt><rp>)</rp></ruby>'), '作者(@alice)');
+		});
+
 		test('mention', () => {
 			assert.deepStrictEqual(mfmService.fromHtml('<p>a <a href="https://example.com/@user" class="u-url mention">@user</a> d</p>'), 'a @user@example.com d');
 		});
 
 		test('hashtag', () => {
-			assert.deepStrictEqual(mfmService.fromHtml('<p>a <a href="https://example.com/tags/a">#a</a> d</p>', ['#a']), 'a #a d');
+			assert.deepStrictEqual(mfmService.fromHtml('<p>a <a href="https://example.com/tags/a">#a</a> d</p>', { hashtagNames: ['#a'] }), 'a #a d');
+		});
+
+		test('quote-like but misskey does not recognize', () => {
+			assert.deepStrictEqual(mfmService.fromHtml('<p class="quote-inline">RE: <a href="https://example.com/notes/id">https://example.com/notes/id</a></p><p>Note Content</p>', { hasQuote: false }), 'RE: https://example.com/notes/id\n\nNote Content');
+		});
+
+		test('quote that misskey recognizes', () => {
+			assert.deepStrictEqual(mfmService.fromHtml('<p class="quote-inline">RE: <a href="https://example.com/notes/id">https://example.com/notes/id</a></p><p>Note Content</p>', { hasQuote: true }), 'Note Content');
+		});
+
+		test('quote (real mastodon toot)', () => {
+			// mastodon quotes their toot https://mstdn.virtecam.net/@YTJVDCM/117512986116956890
+			assert.deepStrictEqual(mfmService.fromHtml('<p class="quote-inline">RE: <a href="https://mstdn.virtecam.net/@YTJVDCM/117512985585506708" target="_blank" rel="nofollow noopener" translate="no"><span class="invisible">https://</span><span class="ellipsis">mstdn.virtecam.net/@YTJVDCM/11</span><span class="invisible">7512985585506708</span></a></p><p>ここに引用先を挿入</p>', { hasQuote: true }), 'ここに引用先を挿入');
 		});
 	});
 });
