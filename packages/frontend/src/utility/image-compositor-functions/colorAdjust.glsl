@@ -34,7 +34,9 @@ vec3 rgb2hsl(vec3 c) {
 	float h = 0.0;
 	if (maxc != minc) {
 		float d = maxc - minc;
-		s = l > 0.5 ? d / (2.0 - maxc - minc) : d / (maxc + minc);
+		// 範囲外の入力 (輝度やホワイトバランスで 1 を超えた成分など) では分母が 0 になり得るため保護する
+		float sDenom = l > 0.5 ? 2.0 - maxc - minc : maxc + minc;
+		s = abs(sDenom) > 1e-6 ? d / sDenom : 0.0;
 		if (maxc == c.r) {
 			h = (c.g - c.b) / d + (c.g < c.b ? 6.0 : 0.0);
 		} else if (maxc == c.g) {
@@ -86,8 +88,7 @@ void main() {
 	color += vec3(u_lightness);
 	color = (color - 0.5) * u_contrast + 0.5;
 
-	// rgb2hsl は [0, 1] の入力を前提とする (範囲外だと除算がゼロ除算になり得る)
-	vec3 hsl = rgb2hsl(clamp(color, 0.0, 1.0));
+	vec3 hsl = rgb2hsl(color);
 	hsl.x = mod(hsl.x + u_hue, 1.0);
 	hsl.y = clamp(hsl.y * u_saturation, 0.0, 1.0);
 
