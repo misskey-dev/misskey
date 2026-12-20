@@ -5,11 +5,11 @@
 
 import dns from 'node:dns/promises';
 import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
-import type * as htmlParser from 'node-html-parser';
 import httpLinkHeader from 'http-link-header';
 import ipaddr from 'ipaddr.js';
 import fastifyCors from '@fastify/cors';
 import { verifyChallenge } from 'pkce-challenge';
+import { findAll, findOne, textContent } from 'domutils';
 import { permissions as kinds } from 'misskey-js';
 import {
 	AccessDeniedError,
@@ -33,10 +33,11 @@ import { MemoryKVCache } from '@/misc/cache.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import Logger from '@/logger.js';
 import { StatusError } from '@/misc/status-error.js';
-import { parseUntrustedHtml, UNTRUSTED_HTML_MAX_LENGTH } from '@/misc/parse-untrusted-html.js';
+import { hasClass, parseUntrustedHtml, UNTRUSTED_HTML_MAX_LENGTH } from '@/misc/parse-untrusted-html.js';
 import { HtmlTemplateService } from '@/server/web/HtmlTemplateService.js';
 import { OAuthPage } from '@/server/web/views/oauth.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { Document } from 'domhandler';
 
 // TODO: Consider migrating to @node-oauth/oauth2-server once
 // https://github.com/node-oauth/node-oauth2-server/issues/180 is figured out.
@@ -142,24 +143,24 @@ interface AuthorizationCodeGrant {
 	used?: boolean;
 }
 
-function parseMicroformats(doc: htmlParser.HTMLElement, baseUrl: string, id: string): { name: string | null; logo: string | null; } {
+function parseMicroformats(doc: Document, baseUrl: string, id: string): { name: string | null; logo: string | null; } {
 	let name: string | null = null;
 	let logo: string | null = null;
 
-	const hApp = doc.querySelector('.h-app');
+	const hApp = findOne(el => hasClass(el, 'h-app'), doc);
 	if (hApp == null) return { name, logo };
 
-	const nameEl = hApp.querySelector('.p-name');
+	const nameEl = findOne(el => hasClass(el, 'p-name'), hApp.children);
 	if (nameEl != null) {
-		const href = nameEl.attributes.href || nameEl.attributes.src;
+		const href = nameEl.attribs.href || nameEl.attribs.src;
 		if (href != null && new URL(href, baseUrl).toString() === new URL(id).toString()) {
-			name = nameEl.textContent.trim();
+			name = textContent(nameEl).trim();
 		}
 	}
 
-	const logoEl = hApp.querySelector('.u-logo');
+	const logoEl = findOne(el => hasClass(el, 'u-logo'), hApp.children);
 	if (logoEl != null) {
-		const href = logoEl.attributes.href || logoEl.attributes.src;
+		const href = logoEl.attribs.href || logoEl.attribs.src;
 		if (href != null) {
 			logo = new URL(href, baseUrl).toString();
 		}
@@ -238,9 +239,9 @@ async function discoverClientInformation(logger: Logger, httpRequestService: Htt
 			// and if there is an [h-app] with a url property matching the client_id URL,
 			// then it should use the name and icon and display them on the authorization prompt."
 			const text = await res.text();
-			const doc = parseUntrustedHtml(`<div>${text}</div>`);
+			const doc = parseUntrustedHtml(text);
 
-			redirectUris.push(...[...doc.querySelectorAll('link[rel=redirect_uri][href]')].map(el => el.attributes.href));
+			redirectUris.push(...findAll(el => el.name === 'link' && el.attribs.rel === 'redirect_uri' && el.attribs.href != null, doc).map(el => el.attribs.href));
 
 			if (text) {
 				const microformats = parseMicroformats(doc, res.url, id);
