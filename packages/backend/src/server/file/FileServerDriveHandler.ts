@@ -4,7 +4,7 @@
  */
 
 import * as fs from 'node:fs';
-import rename from 'rename';
+import { join, parse } from 'node:path';
 import type { Config } from '@/config.js';
 import type { IImageStreamable } from '@/core/ImageProcessingService.js';
 import { contentDisposition } from '@/misc/content-disposition.js';
@@ -96,10 +96,9 @@ export class FileServerDriveHandler {
 			}
 
 			if (file.fileRole !== 'original') {
-				const filename = rename(file.filename, {
-					suffix: file.fileRole === 'thumbnail' ? '-thumb' : '-web',
-					extname: file.ext ? `.${file.ext}` : '.unknown',
-				}).toString();
+				const { dir, name } = parse(file.filename);
+				const suffix = file.fileRole === 'thumbnail' ? 'thumb' : 'web';
+				const filename = join(dir, `${name}-${suffix}.${file.ext || 'unknown'}`);
 
 				setFileResponseHeaders(reply, { mime: file.mime, filename });
 				const size = (await fs.promises.stat(file.path)).size;

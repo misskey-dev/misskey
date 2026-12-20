@@ -78,3 +78,34 @@ An actual domain will be assigned so you can test the federation.
 > - To distribute responsibility
 > - To check direct commits to develop
 > - To celebrate the release together 🎉
+
+### Node.js を更新して最新安定版の Docker イメージを再ビルドする
+
+`misskey-dev/misskey` の GitHub Actions でデフォルトブランチを選び、**Publish Docker image** を実行します。
+`stable_tag`（例 `2026.12.0`）と `node_version`（例 `26.15.1`）の両方を指定してください。
+実行前に、対象のリリースが指定した Node.js のバージョンに対応していることを確認してください。特にメジャーバージョンを上げる場合は注意が必要です。
+両方を空欄にすると、選択した ref に対して通常の公開処理が実行されます。
+
+ワークフローは GitHub Releases で最新の安定版を確認し、そのリリースが指す Git コミットをビルドします。
+その際、Dockerfile でディストリビューションを指定する接尾辞はそのまま使い、Linux の amd64 と arm64 の両方で起動をテストします。
+Git タグの変更や GitHub Releases での新しいリリースの公開は行いません。
+Misskey 本体を変更する場合は、通常のリリース手順に従ってください。
+
+| Docker Hub のタグの例 | タグが指すイメージ |
+| --- | --- |
+| `2026.12.0` | このリリースの推奨イメージ |
+| `2026.12.0--node` | このリリースで Node.js を更新した最新のビルド（メジャーバージョンの更新を含む） |
+| `2026.12.0--node-26` | このリリースで Node.js 26 を使った最新のビルド |
+| `2026.12.0--node-26.15.1` | 特定のマルチプラットフォームイメージに固定 |
+| `2026.12`, `2026`, `latest` | それぞれの範囲で最新の安定版の推奨イメージ |
+
+初回の再ビルド時には、更新前のイメージにも固定タグ（例 `2026.12.0--node-26.13.1`）が付きます。
+
+関係者間で調整した復旧作業を除き、手動での push は避けてください。また、これらのチェックを導入する前のワークフローの再実行も避けてください。
+
+参照先が更新されるタグを使っている場合は、`docker compose pull`、`docker compose up -d` の順に実行すると更新できます。
+
+#### 再ビルドが中断した場合
+
+前回と同じ `stable_tag` と `node_version` を指定して、**Publish Docker image** を新規に実行してください。
+指定したバージョンの固定タグがすでにある場合は、そのイメージを再テストし、未更新のタグだけを更新します。

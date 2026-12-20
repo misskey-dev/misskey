@@ -9,6 +9,7 @@ import type { DriveFilesRepository, ChannelsRepository } from '@/models/_.js';
 import { ChannelEntityService } from '@/core/entities/ChannelEntityService.js';
 import { DI } from '@/di-symbols.js';
 import { RoleService } from '@/core/RoleService.js';
+import { MAX_CHANNEL_PINNED_NOTES } from '@/const.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -55,11 +56,13 @@ export const paramDef = {
 		isArchived: { type: 'boolean', nullable: true },
 		pinnedNoteIds: {
 			type: 'array',
+			maxItems: MAX_CHANNEL_PINNED_NOTES,
+			uniqueItems: true,
 			items: {
 				type: 'string', format: 'misskey:id',
 			},
 		},
-		color: { type: 'string', minLength: 1, maxLength: 16 },
+		color: { type: 'string', minLength: 1, maxLength: 16, pattern: '^#(?:[0-9a-fA-F]{3}){1,2}$' },
 		isSensitive: { type: 'boolean', nullable: true },
 		allowRenoteToExternal: { type: 'boolean', nullable: true },
 	},

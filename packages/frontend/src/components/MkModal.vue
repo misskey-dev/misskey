@@ -331,9 +331,12 @@ onMounted(() => {
 			if (wasVisible) focusParent(props.returnFocusTo ?? props.anchorElement, true, false);
 			return;
 		}
-		if (modalRootEl.value == null) return;
+		if (modalRootEl.value == null || zIndex.value == null) return;
 
-		const { release } = focusTrap(modalRootEl.value, props.hasInteractionWithOtherFocusTrappedEls);
+		const { release } = focusTrap(modalRootEl.value, {
+			zIndex: zIndex.value,
+			hasInteractionWithOtherFocusTrappedEls: props.hasInteractionWithOtherFocusTrappedEls,
+		});
 		modalRootEl.value.focus();
 		window.document.addEventListener('keydown', onKeydown, { passive: false });
 		onCleanup(() => {

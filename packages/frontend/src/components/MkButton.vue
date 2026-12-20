@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:is="component"
 	ref="el"
 	class="_button"
-	:class="[$style.root, { [$style.inline]: inline, [$style.primary]: primary, [$style.gradate]: gradate, [$style.danger]: danger, [$style.rounded]: rounded, [$style.full]: full, [$style.small]: small, [$style.large]: large, [$style.transparent]: transparent, [$style.asLike]: asLike, [$style.iconOnly]: iconOnly, [$style.wait]: wait, [$style.active]: active }]"
+	:class="[$style.root, { [$style.inline]: inline, [$style.primary]: primary, [$style.gradate]: gradate, [$style.danger]: danger, [$style.rounded]: rounded, [$style.full]: full, [$style.small]: small, [$style.large]: large, [$style.transparent]: transparent, [$style.asLike]: asLike, [$style.iconOnly]: iconOnly, [$style.wait]: wait, [$style.active]: active, [$style.animation]: prefer.s.animation, }]"
 	v-bind="cProps"
 	@click="emit('click', $event)"
 	@mousedown="onMousedown"
@@ -22,8 +22,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { nextTick, computed, onMounted, useTemplateRef } from 'vue';
-import MkA from '@/components/global/MkA.vue';
 import type { MkABehavior } from '@/components/global/MkA.vue';
+import MkA from '@/components/global/MkA.vue';
+import { prefer } from '@/preferences.js';
 
 const props = defineProps<{
 	type?: 'button' | 'submit' | 'reset' | 'a' | 'routerLink';
@@ -83,7 +84,8 @@ const cProps = computed(() => {
 onMounted(() => {
 	if (props.autofocus) {
 		nextTick(() => {
-			el.value!.focus();
+			const target = el.value instanceof HTMLElement ? el.value : (el.value != null && '$el' in el.value ? el.value.$el : null);
+			if (target instanceof HTMLElement) target.focus();
 		});
 	}
 });
@@ -102,6 +104,8 @@ function calcCircleScale(boxW: number, boxH: number, circleCenterX: number, circ
 }
 
 function onMousedown(evt: MouseEvent): void {
+	if (!prefer.s.animation) return;
+
 	const target = evt.target! as HTMLElement;
 	const rect = target.getBoundingClientRect();
 
@@ -154,7 +158,22 @@ function onMousedown(evt: MouseEvent): void {
 	border-radius: 5px;
 	overflow: clip;
 	box-sizing: border-box;
-	transition: background 0.1s ease;
+
+	&.animation {
+		transition: background 0.1s ease;
+	}
+
+	&:not(.animation):active::before {
+		content: '';
+		display: block;
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: 100%;
+		height: 100%;
+		background: rgba(0, 0, 0, 0.15);
+		pointer-events: none;
+	}
 
 	&:hover {
 		text-decoration: none;

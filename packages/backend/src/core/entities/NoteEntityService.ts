@@ -576,12 +576,18 @@ export class NoteEntityService implements OnModuleInit {
 		// TODO: 本当は renote とか reply がないのに renoteId とか replyId があったらここで解決しておく
 		const fileIds = notes.map(n => [n.fileIds, n.renote?.fileIds, n.reply?.fileIds]).flat(2).filter(x => x != null);
 		const packedFiles = fileIds.length > 0 ? await this.driveFileEntityService.packManyByIdsMap(fileIds) : new Map();
-		const users = [
+		const users = new Map<MiUser['id'], MiUser['id'] | MiUser>();
+		for (const user of [
 			...notes.map(({ user, userId }) => user ?? userId),
 			...notes.map(({ replyUserId }) => replyUserId).filter(x => x != null),
 			...notes.map(({ renoteUserId }) => renoteUserId).filter(x => x != null),
-		];
-		const packedUsers = await this.userEntityService.packMany(users, me)
+		]) {
+			const userId = typeof user === 'string' ? user : user.id;
+			if (typeof user !== 'string' || !users.has(userId)) {
+				users.set(userId, user);
+			}
+		}
+		const packedUsers = await this.userEntityService.packMany([...users.values()], me)
 			.then(users => new Map(users.map(u => [u.id, u])));
 
 		return await Promise.all(notes.map(n => this.pack(n, me, {
@@ -597,23 +603,34 @@ export class NoteEntityService implements OnModuleInit {
 
 	@bindThis
 	public aggregateNoteEmojis(notes: MiNote[]) {
-		let emojis: { name: string | null; host: string | null; }[] = [];
+		const emojis: { name: string | null; host: string | null; }[] = [];
+		const pushEmojis = (names: string[], host: string | null) => {
+			for (const name of names) {
+				emojis.push(this.customEmojiService.parseEmojiStr(name, host));
+			}
+		};
+
+		const processedUserIds = new Set<MiUser['id']>();
+		const pushUserEmojis = (user: MiUser, host: string | null) => {
+			if (processedUserIds.has(user.id)) return;
+			processedUserIds.add(user.id);
+			pushEmojis(user.emojis, host);
+		};
+
 		for (const note of notes) {
-			emojis = emojis.concat(note.emojis
-				.map(e => this.customEmojiService.parseEmojiStr(e, note.userHost)));
+			pushEmojis(note.emojis, note.userHost);
 			if (note.renote) {
-				emojis = emojis.concat(note.renote.emojis
-					.map(e => this.customEmojiService.parseEmojiStr(e, note.renote!.userHost)));
+				pushEmojis(note.renote.emojis, note.renote.userHost);
 				if (note.renote.user) {
-					emojis = emojis.concat(note.renote.user.emojis
-						.map(e => this.customEmojiService.parseEmojiStr(e, note.renote!.userHost)));
+					pushUserEmojis(note.renote.user, note.renote.userHost);
 				}
 			}
-			const customReactions = Object.keys(note.reactions).map(x => this.reactionService.decodeReaction(x)).filter(x => x.name != null) as typeof emojis;
-			emojis = emojis.concat(customReactions);
+			for (const reaction of Object.keys(note.reactions)) {
+				const decoded = this.reactionService.decodeReaction(reaction);
+				if (decoded.name != null) emojis.push({ name: decoded.name, host: decoded.host ?? null });
+			}
 			if (note.user) {
-				emojis = emojis.concat(note.user.emojis
-					.map(e => this.customEmojiService.parseEmojiStr(e, note.userHost)));
+				pushUserEmojis(note.user, note.userHost);
 			}
 		}
 		return emojis.filter(x => x.name != null && x.host != null) as { name: string; host: string; }[];
