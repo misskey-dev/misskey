@@ -15,7 +15,7 @@ import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import PerUserReactionsChart from '@/core/chart/charts/per-user-reactions.js';
-import { emojiRegex } from '@/misc/emoji-regex.js';
+import { canonicalizeUnicodeEmoji, normalizeUnicodeEmoji } from '@/misc/normalize-unicode-emoji.js';
 import { ApDeliverManagerService } from '@/core/activitypub/ApDeliverManagerService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
@@ -321,7 +321,7 @@ export class ReactionService {
 		}
 
 		this.globalEventService.publishNoteStream(note, 'unreacted', {
-			reaction: this.decodeReaction(exist.reaction).reaction,
+			reaction: canonicalizeUnicodeEmoji(this.decodeReaction(exist.reaction).reaction),
 			userId: user.id,
 		});
 
@@ -342,12 +342,13 @@ export class ReactionService {
 	/**
 	 * - 文字列タイプのレガシーな形式のリアクションを現在の形式に変換する
 	 * - ローカルのリアクションのホストを `@.` にする（`decodeReaction()`の効果）
+	 * - 過去の別名で保存された Unicode 絵文字を正規形にする
 	 */
 	@bindThis
 	public convertLegacyReaction(reaction: string): string {
 		reaction = this.decodeReaction(reaction).reaction;
 		if (Object.keys(legacies).includes(reaction)) return legacies[reaction];
-		return reaction;
+		return canonicalizeUnicodeEmoji(reaction);
 	}
 
 	// TODO: 廃止
@@ -389,16 +390,7 @@ export class ReactionService {
 		if (Object.keys(legacies).includes(reaction)) return legacies[reaction];
 
 		// Unicode絵文字
-		const match = emojiRegex.exec(reaction);
-		if (match) {
-			// 合字を含む1つの絵文字
-			const unicode = match[0];
-
-			// 異体字セレクタ除去
-			return unicode.match('\u200d') ? unicode : unicode.replace(/\ufe0f/g, '');
-		}
-
-		return FALLBACK;
+		return normalizeUnicodeEmoji(reaction) ?? FALLBACK;
 	}
 
 	@bindThis

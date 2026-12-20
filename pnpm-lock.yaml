@@ -383,11 +383,11 @@ importers:
         specifier: 4.2.13
         version: 4.2.13
       '@misskey-dev/emoji-assets':
-        specifier: 17.0.3
-        version: 17.0.3
+        specifier: 17.1.0
+        version: 17.1.0
       '@misskey-dev/emoji-data':
-        specifier: 17.0.3
-        version: 17.0.3
+        specifier: 17.1.0
+        version: 17.1.0
       '@misskey-dev/sharp-read-bmp':
         specifier: 2.0.0
         version: 2.0.0(sharp@0.35.6(@types/node@26.6.11))
@@ -500,8 +500,8 @@ importers:
         specifier: 0.63.0
         version: 0.63.0
       mfm-js:
-        specifier: 0.28.0
-        version: 0.28.0
+        specifier: 0.29.0
+        version: 0.29.0
       mime-types:
         specifier: 3.0.2
         version: 3.0.2
@@ -784,8 +784,8 @@ importers:
         specifier: 2024.1.0
         version: 2024.1.0
       '@misskey-dev/emoji-data':
-        specifier: 17.0.3
-        version: 17.0.3
+        specifier: 17.1.0
+        version: 17.1.0
       '@misskey-dev/tagcanvas-es':
         specifier: 0.1.3
         version: 0.1.3
@@ -880,8 +880,8 @@ importers:
         specifier: 1.66.5
         version: 1.66.5
       mfm-js:
-        specifier: 0.28.0
-        version: 0.28.0
+        specifier: 0.29.0
+        version: 0.29.0
       misskey-bubble-game:
         specifier: workspace:*
         version: link:../misskey-bubble-game
@@ -926,8 +926,8 @@ importers:
         version: 5.3.1
     devDependencies:
       '@misskey-dev/emoji-assets':
-        specifier: 17.0.3
-        version: 17.0.3
+        specifier: 17.1.0
+        version: 17.1.0
       '@misskey-dev/summaly':
         specifier: 5.6.0
         version: 5.6.0
@@ -1194,8 +1194,8 @@ importers:
         specifier: 2.2.3
         version: 2.2.3
       mfm-js:
-        specifier: 0.28.0
-        version: 0.28.0
+        specifier: 0.29.0
+        version: 0.29.0
       misskey-js:
         specifier: workspace:*
         version: link:../misskey-js
@@ -1216,8 +1216,8 @@ importers:
         version: 3.5.47(typescript@6.0.3)
     devDependencies:
       '@misskey-dev/emoji-assets':
-        specifier: 17.0.3
-        version: 17.0.3
+        specifier: 17.1.0
+        version: 17.1.0
       '@misskey-dev/summaly':
         specifier: 5.6.0
         version: 5.6.0
@@ -1297,8 +1297,8 @@ importers:
   packages/frontend-shared:
     dependencies:
       '@misskey-dev/emoji-data':
-        specifier: 17.0.3
-        version: 17.0.3
+        specifier: 17.1.0
+        version: 17.1.0
       i18n:
         specifier: workspace:*
         version: link:../i18n
@@ -1306,8 +1306,8 @@ importers:
         specifier: 2.2.3
         version: 2.2.3
       mfm-js:
-        specifier: 0.28.0
-        version: 0.28.0
+        specifier: 0.29.0
+        version: 0.29.0
       misskey-js:
         specifier: workspace:*
         version: link:../misskey-js
@@ -2373,11 +2373,11 @@ packages:
   '@misskey-dev/browser-image-resizer@2024.1.0':
     resolution: {integrity: sha512-4EnO0zLW5NDtng3Gaz5MuT761uiuoOuplwX18wBqgj8w56LTU5BjLn/vbHwDIIe0j2gwqDYhMb7bDjmr1/Fomg==}
 
-  '@misskey-dev/emoji-assets@17.0.3':
-    resolution: {integrity: sha512-Uiy+R4rghBML5k2nZFLr2w4RUwqDrDnTWZ6lXGYtnEr0DRcW41pQyS2RUUm/pFjYr/DjNntcoysdhqinpa9P/Q==}
+  '@misskey-dev/emoji-assets@17.1.0':
+    resolution: {integrity: sha512-OjcNxCm8x7tKCCxQhzKF+LJwjqEHRhlEPlsTY8nQSUHdzwFJDrzPRQP12TxgzpmYRsfyEOO7nBd31XNbnefm+Q==}
 
-  '@misskey-dev/emoji-data@17.0.3':
-    resolution: {integrity: sha512-RmW0C2A1Zxn7DTYVCOhMDyCyyXYJLBc5GIEuhcufaqF0Gxw9+gIwaitCI3OUWnR928XnDwvvaizhJSjvIEF+2Q==}
+  '@misskey-dev/emoji-data@17.1.0':
+    resolution: {integrity: sha512-RgWCrO8ajpY3mdi1DzF2lLIgcjzCrJ8py6BEA4260be6vhf/OFWBwZhMaZGtJoZ+yKUOtby61JAYRFAqtPYsbw==}
 
   '@misskey-dev/eslint-plugin@2.1.0':
     resolution: {integrity: sha512-f++Vv1r3BQyGqEE0SB5algUZwRoTMZIYfVtpcuQ2fLuYUm0cQ5BBTs/gwAHPajVB2YD8F33gzPIReTKtuJyCwQ==}
@@ -6291,8 +6291,8 @@ packages:
     resolution: {integrity: sha512-8q7VEgMJW4J8tcfVPy8g09NcQwZdbwFEqhe/WZkoIzjn/3TGDwtOCYtXGxA3O8tPzpczCCDgv+P2P5y00ZJOOg==}
     engines: {node: '>= 8'}
 
-  mfm-js@0.28.0:
-    resolution: {integrity: sha512-Ym54M3C1F5rqsqawi8BYEc/uCcbAlewSLiwLmJgB0Eow6QPJxm8I+pGjtRqJXf+BqoFyDFchr+dtFwesS22NHw==}
+  mfm-js@0.29.0:
+    resolution: {integrity: sha512-6m2iqS1KPIjQmOM3SwoLMnvGA1C1jFLfv42jJacUXz+b6GIgmsQZBhuNogQOtj64/rx6PW1vM2WXl1EGViF7Vg==}
 
   micromark-core-commonmark@2.0.4:
     resolution: {integrity: sha512-wxEeE8v8XVvOrxn1TZj74qYhAtTQsSqufHVS3uNVyT1MupXxhyaHk8/9xDNPh9BmL77QNDgWTkZ3RsYHB2ry7w==}
@@ -9384,9 +9384,9 @@ snapshots:
 
   '@misskey-dev/browser-image-resizer@2024.1.0': {}
 
-  '@misskey-dev/emoji-assets@17.0.3': {}
+  '@misskey-dev/emoji-assets@17.1.0': {}
 
-  '@misskey-dev/emoji-data@17.0.3': {}
+  '@misskey-dev/emoji-data@17.1.0': {}
 
   '@misskey-dev/eslint-plugin@2.1.0(@eslint/compat@2.1.1(eslint@9.39.5(supports-color@10.2.2)))(@stylistic/eslint-plugin@5.10.0(eslint@9.39.5(supports-color@10.2.2)))(@typescript-eslint/eslint-plugin@8.75.0(@typescript-eslint/parser@8.75.0(@typescript/typescript6@6.0.2)(eslint@9.39.5(supports-color@10.2.2))(supports-color@10.2.2)(typescript@7.0.2))(@typescript/typescript6@6.0.2)(eslint@9.39.5(supports-color@10.2.2))(supports-color@10.2.2)(typescript@7.0.2))(@typescript-eslint/parser@8.75.0(@typescript/typescript6@6.0.2)(eslint@9.39.5(supports-color@10.2.2))(supports-color@10.2.2)(typescript@7.0.2))(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.75.0(@typescript/typescript6@6.0.2)(eslint@9.39.5(supports-color@10.2.2))(supports-color@10.2.2)(typescript@7.0.2))(eslint@9.39.5(supports-color@10.2.2))(supports-color@10.2.2))(eslint@9.39.5(supports-color@10.2.2))(globals@17.15.0)':
     dependencies:
@@ -13973,9 +13973,9 @@ snapshots:
 
   merge2@1.4.1: {}
 
-  mfm-js@0.28.0:
+  mfm-js@0.29.0:
     dependencies:
-      '@misskey-dev/emoji-data': 17.0.3
+      '@misskey-dev/emoji-data': 17.1.0
 
   micromark-core-commonmark@2.0.4:
     dependencies:
