@@ -12,6 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:transparentBg="true"
 		:returnFocusTo="returnFocusTo"
 		@click="close"
+		@esc="close"
 		@close="onModalClose"
 		@closed="onModalClosed"
 	>
@@ -25,7 +26,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				'--width': width != null ? `${width}px` : 'auto',
 				'--minWidth': `${minWidth}px`,
 				maxHeight: maxHeight ? `${maxHeight}px` : 'auto',
-			}">
+			}"
+			@keydown.esc.stop.prevent="close"
+		>
 			<!-- drawer 表示時は入力欄が背景に隠れるため、現在の値をここに表示する -->
 			<div v-if="modalType === 'drawer'" :class="$style.drawerHeader">
 				<MkButton v-if="!required" iconOnly rounded :class="$style.drawerHeaderClear" :disabled="valueObject == null" @click="clear"><i class="ti ti-eraser"></i></MkButton>

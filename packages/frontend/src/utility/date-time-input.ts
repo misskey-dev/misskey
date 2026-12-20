@@ -42,15 +42,8 @@ export function formatDateTimeInputValue<T extends MkDateTimeInputType>(type: T,
 		const v = value as MkDateTimeInputTimeObject;
 		return `${v.hour.toString().padStart(2, '0')}:${v.minute.toString().padStart(2, '0')}`;
 	} else if (type === 'datetime') {
-		const v = value as MkDateTimeInputDateTimeObject;
-		const date = new Date(
-			v.year,
-			v.month - 1,
-			v.date,
-			v.hour,
-			v.minute,
-		);
-		return dateTimeFormat.format(date);
+		// new Date(y, ...) は y が 0〜99 のとき 1900 年代として解釈されるため dateTimeInputValueToDate を使う
+		return dateTimeFormat.format(dateTimeInputValueToDate(value as MkDateTimeInputDateTimeObject));
 	}
 
 	return null;

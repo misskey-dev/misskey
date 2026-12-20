@@ -114,8 +114,7 @@ import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 import MkDateTimeInput from '@/components/MkDateTimeInput.vue';
-import { formatDateTimeString } from '@/utility/format-time-string.js';
-import { dateTimeInputValueToDate, dateToDateTimeInputValue } from '@/utility/date-time-input.js';
+import { dateToDateTimeInputValue, toDateString } from '@/utility/date-time-input.js';
 import type { MkDateTimeInputDateTimeObject } from '@/utility/date-time-input.js';
 
 type Ad = Misskey.entities.Ad & {
@@ -131,7 +130,8 @@ function toInputValue(value: string): MkDateTimeInputDateTimeObject {
 
 function fromInputValue(value: MkDateTimeInputDateTimeObject | null, current: string): string {
 	if (value == null) return current;
-	return formatDateTimeString(dateTimeInputValueToDate(value), 'yyyy-MM-ddTHH:mm');
+	// formatDateTimeString の yyyy は 4 桁にゼロ埋めしないため、999 年などが new Date() で解釈できなくなる
+	return `${toDateString(value)}T${value.hour.toString().padStart(2, '0')}:${value.minute.toString().padStart(2, '0')}`;
 }
 
 // ISO形式はTZがUTCになってしまうので、TZ分ずらして時間を初期化
