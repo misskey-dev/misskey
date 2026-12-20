@@ -211,7 +211,7 @@ function show() {
 		anchorElement: container.value || null,
 		returnFocusTo: getHTMLElementOrNull(container.value) ?? getHTMLElementOrNull(window.document.activeElement),
 	}, {
-		chosen: (newValue: MkDateTimeInputValue<FORM> | null) => {
+		chosen: (newValue) => {
 			value.value = newValue;
 		},
 		closing: () => {
