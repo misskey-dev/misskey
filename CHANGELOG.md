@@ -1,7 +1,7 @@
 ## 2026.12.1
 
 ### Note
-
+- ファイルアップロードAPI（`drive/files/create`）で認証トークンをフォームで送る場合は、`i` を `file` より前に送信してください。`Authorization` ヘッダーを使った Bearer 認証に変更はありません。
 - ストリーミングAPIのadmin、queueStats、serverStatsチャンネルはモデレーター・管理者のみ接続可能になりました
 	- 併せて、Misskey Webのサーバーメトリクスとジョブキューのウィジェットはモデレーター・管理者のみ設置可能になりました
 

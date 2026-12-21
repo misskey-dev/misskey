@@ -2140,7 +2140,7 @@ declare module '../api.js' {
     ): Promise<SwitchCaseResponseType<E, P>>;
 
     /**
-     * Upload a new drive file.
+     * Upload a new drive file. Send a Bearer token in the Authorization header or place the `i` field before the `file` part.
      * 
      * **Credential required**: *Yes* / **Permission**: *write:drive*
      */

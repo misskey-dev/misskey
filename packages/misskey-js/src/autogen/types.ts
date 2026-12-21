@@ -1755,7 +1755,7 @@ export type paths = {
     '/drive/files/create': {
         /**
          * drive/files/create
-         * @description Upload a new drive file.
+         * @description Upload a new drive file. Send a Bearer token in the Authorization header or place the `i` field before the `file` part.
          *
          *     **Credential required**: *Yes* / **Permission**: *write:drive*
          */
