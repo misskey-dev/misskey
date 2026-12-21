@@ -107,7 +107,6 @@
 		"nested-property": "4.0.0",
 		"node-fetch": "3.3.2",
 		"nodemailer": "10.6.4",
-		"os-utils": "0.0.14",
 		"otpauth": "9.6.0",
 		"pg": "8.23.1",
 		"pkce-challenge": "6.0.1",
