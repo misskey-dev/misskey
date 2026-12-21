@@ -33,6 +33,8 @@ import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { RoleCondFormulaValue } from '@/models/Role.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
+import { QueueService } from '@/core/QueueService.js';
+import { LoggerService } from '@/core/LoggerService.js';
 
 describe('RoleService', () => {
 	let app: TestingModule;
@@ -42,6 +44,8 @@ describe('RoleService', () => {
 	let roleAssignmentsRepository: RoleAssignmentsRepository;
 	let meta: Mocked<MiMeta>;
 	let notificationService: Mocked<NotificationService>;
+	let queueService: Mocked<QueueService>;
+	let globalEventService: GlobalEventService;
 	let clock: lolex.Clock;
 
 	async function createUser(data: Partial<MiUser> = {}) {
@@ -118,6 +122,7 @@ describe('RoleService', () => {
 				IdService,
 				GlobalEventService,
 				UserEntityService,
+				LoggerService,
 				{
 					provide: NotificationService,
 					useFactory: () => ({
@@ -127,6 +132,13 @@ describe('RoleService', () => {
 				{
 					provide: NotificationService.name,
 					useExisting: NotificationService,
+				},
+				{
+					provide: QueueService,
+					useFactory: () => ({
+						scheduleRoleAssignmentExpiration: vi.fn(),
+						clearRoleAssignmentExpiration: vi.fn(),
+					}),
 				},
 			],
 		})
@@ -149,6 +161,8 @@ describe('RoleService', () => {
 
 		meta = app.get<MiMeta>(DI.meta) as Mocked<MiMeta>;
 		notificationService = app.get<NotificationService>(NotificationService) as Mocked<NotificationService>;
+		queueService = app.get<QueueService>(QueueService) as Mocked<QueueService>;
+		globalEventService = app.get<GlobalEventService>(GlobalEventService);
 
 		await roleService.onModuleInit();
 	});
@@ -1191,6 +1205,157 @@ describe('RoleService', () => {
 			expect(assignments).toHaveLength(1);
 
 			expect(notificationService.createNotification).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('管理者・モデレーター指定はマニュアルロールでのみ有効', () => {
+		test('マニュアルロールの指定は有効', async () => {
+			const admin = await createUser();
+			const moderator = await createUser();
+			const adminRole = await createRole({ name: 'admin', isAdministrator: true });
+			const moderatorRole = await createRole({ name: 'moderator', isModerator: true });
+			await roleService.assign(admin.id, adminRole.id);
+			await roleService.assign(moderator.id, moderatorRole.id);
+
+			expect(await roleService.isAdministrator(admin)).toBe(true);
+			expect(await roleService.isModerator(admin)).toBe(true);
+			expect(await roleService.isAdministrator(moderator)).toBe(false);
+			expect(await roleService.isModerator(moderator)).toBe(true);
+		});
+
+		test('コンディショナルロールの指定は条件に合致しても無効', async () => {
+			const user = await createUser({ isBot: true });
+			await createConditionalRole({ id: aidx(), type: 'isBot' }, { isAdministrator: true });
+			await createConditionalRole({ id: aidx(), type: 'isBot' }, { isModerator: true });
+
+			expect(await roleService.isAdministrator(user)).toBe(false);
+			expect(await roleService.isModerator(user)).toBe(false);
+		});
+
+		test('コンディショナルロールの指定はアサインされていても無効', async () => {
+			const user = await createUser();
+			const role = await createConditionalRole({ id: aidx(), type: 'isBot' }, { isAdministrator: true, isModerator: true });
+			await assignRole({ userId: user.id, roleId: role.id, expiresAt: null });
+
+			expect(await roleService.isAdministrator(user)).toBe(false);
+			expect(await roleService.isModerator(user)).toBe(false);
+			expect(await roleService.getAdministratorIds()).not.toContain(user.id);
+			expect(await roleService.getModeratorIds()).not.toContain(user.id);
+		});
+	});
+
+	describe('期限付きアサインの失効', () => {
+		test('期限付きでアサインすると失効ジョブが予約される', async () => {
+			const user = await createUser();
+			const role = await createRole({ name: 'a' });
+			const expiresAt = new Date(Date.now() + 1000 * 60 * 60);
+
+			await roleService.assign(user.id, role.id, expiresAt);
+
+			const assignment = await roleAssignmentsRepository.findOneByOrFail({ userId: user.id, roleId: role.id });
+			expect(queueService.scheduleRoleAssignmentExpiration).toHaveBeenCalledWith(assignment.id, expiresAt);
+		});
+
+		test('無期限でアサインすると失効ジョブは予約されない', async () => {
+			const user = await createUser();
+			const role = await createRole({ name: 'a' });
+
+			await roleService.assign(user.id, role.id);
+
+			expect(queueService.scheduleRoleAssignmentExpiration).not.toHaveBeenCalled();
+		});
+
+		test('期限付きアサインを解除すると失効ジョブが取り消される', async () => {
+			const user = await createUser();
+			const role = await createRole({ name: 'a' });
+			await roleService.assign(user.id, role.id, new Date(Date.now() + 1000 * 60 * 60));
+			const assignment = await roleAssignmentsRepository.findOneByOrFail({ userId: user.id, roleId: role.id });
+
+			await roleService.unassign(user.id, role.id);
+
+			expect(queueService.clearRoleAssignmentExpiration).toHaveBeenCalledWith(assignment.id);
+		});
+
+		test('期限が到来したアサインは削除される', async () => {
+			const user = await createUser();
+			const role = await createRole({ name: 'a' });
+			const expiresAt = new Date(Date.now() - 1000);
+			const assignment = await assignRole({ userId: user.id, roleId: role.id, expiresAt });
+
+			expect(await roleService.expireAssignment(assignment.id, expiresAt)).toBe('expired');
+			expect(await roleAssignmentsRepository.findOneBy({ id: assignment.id })).toBeNull();
+		});
+
+		test('期限が到来していないアサインは削除されない', async () => {
+			const user = await createUser();
+			const role = await createRole({ name: 'a' });
+			const expiresAt = new Date(Date.now() + 1000 * 60 * 60);
+			const assignment = await assignRole({ userId: user.id, roleId: role.id, expiresAt });
+
+			expect(await roleService.expireAssignment(assignment.id, expiresAt)).toBe('notYet');
+			expect(await roleAssignmentsRepository.findOneBy({ id: assignment.id })).not.toBeNull();
+		});
+
+		test('予約時と期限が異なるアサインは削除されない', async () => {
+			const user = await createUser();
+			const role = await createRole({ name: 'a' });
+			const expiresAt = new Date(Date.now() - 1000);
+			const assignment = await assignRole({ userId: user.id, roleId: role.id, expiresAt });
+
+			expect(await roleService.expireAssignment(assignment.id, new Date(expiresAt.getTime() - 1000))).toBe('mismatch');
+			expect(await roleAssignmentsRepository.findOneBy({ id: assignment.id })).not.toBeNull();
+		});
+
+		test('期限切れのアサインをまとめて削除できる', async () => {
+			const user = await createUser();
+			const expiredRole = await createRole({ name: 'expired' });
+			const activeRole = await createRole({ name: 'active' });
+			const expired = await assignRole({ userId: user.id, roleId: expiredRole.id, expiresAt: new Date(Date.now() - 1000) });
+			const active = await assignRole({ userId: user.id, roleId: activeRole.id, expiresAt: new Date(Date.now() + 1000 * 60 * 60) });
+
+			const publish = vi.spyOn(globalEventService, 'publishInternalEvent');
+
+			await roleService.deleteExpiredAssignments();
+
+			expect(await roleAssignmentsRepository.findOneBy({ id: expired.id })).toBeNull();
+			expect(await roleAssignmentsRepository.findOneBy({ id: active.id })).not.toBeNull();
+			expect(publish).toHaveBeenCalledTimes(1);
+			expect(publish).toHaveBeenCalledWith('userRoleUnassigned', expect.objectContaining({ id: expired.id, userId: user.id, roleId: expiredRole.id }));
+		});
+
+		test('既に削除されたアサインの解除は通知しない', async () => {
+			const user = await createUser();
+			const role = await createRole({ name: 'a' });
+			const expiresAt = new Date(Date.now() - 1000);
+			const assignment = await assignRole({ userId: user.id, roleId: role.id, expiresAt });
+
+			await roleService.deleteExpiredAssignments();
+			const publish = vi.spyOn(globalEventService, 'publishInternalEvent');
+
+			expect(await roleService.expireAssignment(assignment.id, expiresAt)).toBe('mismatch');
+			await roleService.deleteExpiredAssignments();
+			expect(publish).not.toHaveBeenCalledWith('userRoleUnassigned', expect.anything());
+		});
+
+		test('失効ジョブの予約に失敗してもアサインは成功する', async () => {
+			const user = await createUser();
+			const role = await createRole({ name: 'a' });
+			queueService.scheduleRoleAssignmentExpiration.mockRejectedValueOnce(new Error('redis down'));
+
+			await roleService.assign(user.id, role.id, new Date(Date.now() + 1000 * 60 * 60));
+
+			expect(await roleAssignmentsRepository.findOneBy({ userId: user.id, roleId: role.id })).not.toBeNull();
+		});
+
+		test('失効ジョブの取消に失敗してもアサイン解除は成功する', async () => {
+			const user = await createUser();
+			const role = await createRole({ name: 'a' });
+			await roleService.assign(user.id, role.id, new Date(Date.now() + 1000 * 60 * 60));
+			queueService.clearRoleAssignmentExpiration.mockRejectedValueOnce(new Error('redis down'));
+
+			await roleService.unassign(user.id, role.id);
+
+			expect(await roleAssignmentsRepository.findOneBy({ userId: user.id, roleId: role.id })).toBeNull();
 		});
 	});
 });

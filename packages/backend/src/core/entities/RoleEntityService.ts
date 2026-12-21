@@ -12,6 +12,7 @@ import type { MiUser } from '@/models/User.js';
 import type { MiRole } from '@/models/Role.js';
 import { bindThis } from '@/decorators.js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
+import { isAdministratorRole, isModeratorRole } from '@/misc/role-privilege.js';
 import { IdService } from '@/core/IdService.js';
 import { Packed } from '@/misc/json-schema.js';
 
@@ -64,8 +65,9 @@ export class RoleEntityService {
 			target: role.target,
 			condFormula: role.condFormula,
 			isPublic: role.isPublic,
-			isAdministrator: role.isAdministrator,
-			isModerator: role.isModerator,
+			// 管理者・モデレーター指定はマニュアルロールでのみ有効なので、実効値を返す
+			isAdministrator: isAdministratorRole(role),
+			isModerator: isModeratorRole(role, false),
 			isExplorable: role.isExplorable,
 			asBadge: role.asBadge,
 			preserveAssignmentOnMoveAccount: role.preserveAssignmentOnMoveAccount,

@@ -140,6 +140,8 @@ export async function createModerator(host: Host): Promise<LoginUser> {
 	const user = await createAccount(host);
 	const role = await createRole(host, {
 		name: 'Moderator',
+		// 管理者・モデレーター指定はマニュアルロールでのみ行える
+		target: 'manual',
 		isModerator: true,
 	});
 	const admin = await fetchAdmin(host);

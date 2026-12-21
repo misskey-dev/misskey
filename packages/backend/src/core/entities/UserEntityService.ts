@@ -41,6 +41,7 @@ import type {
 } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
 import { RoleService } from '@/core/RoleService.js';
+import { isAdministratorRole, isModeratorRole } from '@/misc/role-privilege.js';
 import { ApPersonService } from '@/core/activitypub/models/ApPersonService.js';
 import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
 import { IdService } from '@/core/IdService.js';
@@ -566,8 +567,8 @@ export class UserEntityService implements OnModuleInit {
 					color: role.color,
 					iconUrl: role.iconUrl,
 					description: role.description,
-					isModerator: role.isModerator,
-					isAdministrator: role.isAdministrator,
+					isModerator: isModeratorRole(role, false),
+					isAdministrator: isAdministratorRole(role),
 					displayOrder: role.displayOrder,
 				}))),
 				memo: memo,
