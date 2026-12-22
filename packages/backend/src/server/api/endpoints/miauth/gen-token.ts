@@ -10,6 +10,10 @@ import { IdService } from '@/core/IdService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { DI } from '@/di-symbols.js';
+// #region shrimpia
+import { includesMcpScope } from '@/misc/mcp-scopes.js';
+import { ApiError } from '@/server/api/error.js';
+// #endregion
 
 export const meta = {
 	tags: ['auth'],
@@ -17,6 +21,16 @@ export const meta = {
 	requireCredential: true,
 
 	secure: true,
+
+	// #region shrimpia
+	errors: {
+		mcpScopeNotAllowed: {
+			message: 'MCP scopes cannot be requested through this endpoint.',
+			code: 'MCP_SCOPE_NOT_ALLOWED',
+			id: 'f44cc6bb-2c59-4cdf-aa23-d970f7663b93',
+		},
+	},
+	// #endregion
 
 	res: {
 		type: 'object',
@@ -54,6 +68,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private notificationService: NotificationService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
+			// #region shrimpia MCP用トークンはMCP用の許可画面からのみ発行する
+			if (includesMcpScope(ps.permission)) {
+				throw new ApiError(meta.errors.mcpScopeNotAllowed);
+			}
+			// #endregion
+
 			// Generate access token
 			const accessToken = secureRndstr(32);
 

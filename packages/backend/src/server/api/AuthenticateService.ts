@@ -113,7 +113,7 @@ export class AuthenticateService implements OnApplicationShutdown {
 
 		const accessToken = await this.accessTokensRepository.findOneBy({ token });
 
-		// appに紐づくトークンは、MCP用の許可画面を経ずに発行できてしまうため受け付けない
+		// MCP用トークンはappに紐づけて発行しないため、appに紐づくトークンは受け付けない
 		if (accessToken == null || accessToken.appId != null || !isMcpScopesOnly(accessToken.permission)) {
 			throw new AuthenticationError('invalid MCP token');
 		}
