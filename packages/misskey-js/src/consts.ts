@@ -206,6 +206,9 @@ export const rolePolicies = [
 	'canSearchNotes',
 	'canSearchUsers',
 	'canUseTranslator',
+	// #region shrimpia
+	'canUseMcp',
+	// #endregion
 	'canHideAds',
 	'canCreateChannel',
 	'driveCapacityMb',

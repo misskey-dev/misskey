@@ -220,6 +220,12 @@ export const packedRolePoliciesSchema = {
 			type: 'boolean',
 			optional: false, nullable: false,
 		},
+		// #region shrimpia
+		canUseMcp: {
+			type: 'boolean',
+			optional: false, nullable: false,
+		},
+		// #endregion
 		canHideAds: {
 			type: 'boolean',
 			optional: false, nullable: false,
