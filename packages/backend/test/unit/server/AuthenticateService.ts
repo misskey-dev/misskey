@@ -9,6 +9,8 @@ import { mcpScopes } from '@/misc/mcp-scopes.js';
 import { AuthenticateService, AuthenticationError } from '@/server/api/AuthenticateService.js';
 
 const user = { id: 'user1' };
+// 実装側の定義漏れを検出できるよう、独立して列挙する
+const expectedMcpScopes = ['mcp:profile:read', 'mcp:notes:read', 'mcp:flash:read', 'mcp:pages:read'];
 const nativeToken = 'a'.repeat(16);
 const accessTokenValue = 'b'.repeat(32);
 
@@ -50,6 +52,11 @@ describe('AuthenticateService', () => {
 		expect(permissions.filter(p => p.startsWith('mcp:'))).toEqual([]);
 	});
 
+	test('MCPスコープの定義', () => {
+		setup([]);
+		expect([...mcpScopes].sort()).toEqual([...expectedMcpScopes].sort());
+	});
+
 	describe('authenticate', () => {
 		test.each([
 			['MCPスコープのみ', ['mcp:notes:read'], undefined],
@@ -84,8 +91,8 @@ describe('AuthenticateService', () => {
 
 	describe('authenticateMcp', () => {
 		test.each([
-			['1つ', ['mcp:notes:read']],
-			['全部', [...mcpScopes]],
+			...expectedMcpScopes.map((scope): [string, string[]] => [scope, [scope]]),
+			['全部', expectedMcpScopes],
 		])('MCPスコープだけのトークンを認証する: %s', async (_, permission) => {
 			setup(permission);
 			const [resUser, resToken] = await service.authenticateMcp(accessTokenValue);
