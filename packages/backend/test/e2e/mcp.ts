@@ -282,7 +282,9 @@ describe('/mcp', () => {
 			assert.strictEqual((await legacyRequest(aliceToken, 'tools/list', {}, { Origin: 'http://misskey.local' })).status, 200);
 		});
 
-		test.each(['GET', 'DELETE'])('%s は405', async (method) => {
+		test.each(['GET', 'HEAD', 'DELETE', 'OPTIONS', 'PATCH', 'PUT'])('%s は認証後に405', async (method) => {
+			assert.strictEqual((await relativeFetch('mcp', { method })).status, 401);
+			assert.strictEqual((await relativeFetch('mcp/', { method })).status, 401);
 			const res = await relativeFetch('mcp', { method, headers: { Authorization: `Bearer ${aliceToken}` } });
 			assert.strictEqual(res.status, 405);
 			assert.strictEqual(res.headers.get('allow'), 'POST');

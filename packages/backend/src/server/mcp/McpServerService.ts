@@ -74,14 +74,21 @@ export class McpServerService {
 			}
 
 			// 未認証のリクエストボディを読み込まないよう、パースより前に認証する
-			return await this.authorize(request, reply);
+			await this.authorize(request, reply);
+			if (reply.sent) return reply;
+
+			if (request.method !== 'POST') {
+				reply.header('Allow', 'POST');
+				return this.sendError(reply, 405, JSON_RPC_REJECTED, 'Method not allowed.');
+			}
 		});
 
 		// ボディのパース失敗なども、JSON-RPCのエラーとして返す
 		fastify.setErrorHandler<Error & { statusCode?: number }>((err, request, reply) => {
 			const statusCode = err.statusCode ?? 500;
 			if (statusCode >= 500) {
-				this.logger.error('Failed to handle an MCP request', { err });
+				// DBのエラーはトークンを含むクエリのパラメーターを持つため、必ず構造化ログで渡して除去する
+				this.logger.error({ message: 'Failed to handle an MCP request', error: err });
 				return this.sendError(reply, 500, JSON_RPC_INTERNAL_ERROR, 'Internal server error.');
 			}
 			return this.sendError(reply, statusCode, statusCode === 400 ? JSON_RPC_PARSE_ERROR : JSON_RPC_REJECTED, err.message);
@@ -95,13 +102,12 @@ export class McpServerService {
 			return await this.handle(request, reply);
 		});
 
-		// 登録しないとClientServerServiceがHTMLを返してしまう
+		// POST以外はonRequestで405を返すが、ルートを登録しないとonRequestが呼ばれず、GETではClientServerServiceがHTMLを返してしまう
 		fastify.route({
-			method: ['GET', 'DELETE'],
+			method: ['GET', 'DELETE', 'OPTIONS', 'PATCH', 'PUT'],
 			url: '/',
-			handler: (request, reply) => {
-				reply.header('Allow', 'POST');
-				return this.sendError(reply, 405, JSON_RPC_REJECTED, 'Method not allowed.');
+			handler: () => {
+				throw new Error('unreachable');
 			},
 		});
 
@@ -211,7 +217,7 @@ export class McpServerService {
 			if (err instanceof ApiError) {
 				return { content: [{ type: 'text', text: `${err.code}: ${err.message}` }], isError: true };
 			}
-			this.logger.error(`Internal error occurred in MCP tool ${tool.name}`, { err });
+			this.logger.error({ message: `Internal error occurred in MCP tool ${tool.name}`, error: err });
 			return { content: [{ type: 'text', text: 'INTERNAL_ERROR: Internal error occurred.' }], isError: true };
 		}
 	}

@@ -4,8 +4,13 @@
  */
 
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { inspect } from 'node:util';
 import Fastify from 'fastify';
+import { QueryFailedError } from 'typeorm';
 import Logger from '@/logger.js';
+import { envOption } from '@/env.js';
+import { logManager } from '@/logging/logging-runtime.js';
+import { PrettyConsoleBackend } from '@/logging/PrettyConsoleBackend.js';
 import { ApiError } from '@/server/api/error.js';
 import { defineMcpTool } from '@/server/mcp/define-tool.js';
 import { McpServerService } from '@/server/mcp/McpServerService.js';
@@ -16,12 +21,12 @@ describe('McpServerService', () => {
 	const exec = vi.fn();
 
 	/** 認証済みの状態で `get_my_profile` を呼び、結果のテキストを返します。 */
-	async function callGetMyProfile() {
+	async function callGetMyProfile(authenticateMcp: () => Promise<unknown> = async () => [user, { id: 'token', permission: ['mcp:profile:read'] }]) {
 		const service = new McpServerService(
 			{ url: 'http://misskey.local', version: '0.0.0' } as never,
 			{ name: null } as never,
 			{ get: () => ({ exec }) } as never,
-			{ authenticateMcp: async () => [user, { id: 'token', permission: ['mcp:profile:read'] }] } as never,
+			{ authenticateMcp } as never,
 			{ call, logIp: vi.fn() } as never,
 			{ getUserPolicies: async () => ({ canUseMcp: true }) } as never,
 			{ getLogger: () => new Logger('mcp') } as never,
@@ -38,7 +43,6 @@ describe('McpServerService', () => {
 			payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_my_profile', arguments: {} } },
 		});
 		await fastify.close();
-		expect(res.statusCode).toBe(200);
 		return res.body;
 	}
 
@@ -71,6 +75,27 @@ describe('McpServerService', () => {
 		const unknownError = await callGetMyProfile();
 		expect(unknownError).toContain('INTERNAL_ERROR');
 		expect(unknownError).not.toContain('secret detail');
+	});
+
+	test('DBのエラーに含まれるトークンをログにも応答にも出さない', async () => {
+		const output = vi.fn();
+		const previousQuiet = envOption.quiet;
+		envOption.quiet = false;
+		logManager.setBackend(new PrettyConsoleBackend({ output }));
+		try {
+			const error = new QueryFailedError('SELECT $1', ['secret-token'], new Error('db is down'));
+			const authError = await callGetMyProfile(async () => { throw error; });
+			call.mockRejectedValue(error);
+			const toolError = await callGetMyProfile();
+
+			expect(output).toHaveBeenCalledTimes(2);
+			const logs = inspect(output.mock.calls, { depth: null });
+			expect(logs).toContain('db is down');
+			expect(logs + authError + toolError).not.toContain('secret-token');
+		} finally {
+			envOption.quiet = previousQuiet;
+			logManager.setBackend(new PrettyConsoleBackend({ output: () => undefined }));
+		}
 	});
 });
 
