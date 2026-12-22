@@ -62,6 +62,7 @@
 		"@misskey-dev/emoji-data": "17.0.3",
 		"@misskey-dev/sharp-read-bmp": "2.0.0",
 		"@misskey-dev/summaly": "5.6.0",
+		"@modelcontextprotocol/server": "2.5.0",
 		"@nestjs/common": "12.6.3",
 		"@nestjs/core": "12.6.3",
 		"@oxc-project/runtime": "0.160.0",

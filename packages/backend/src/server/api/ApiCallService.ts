@@ -369,8 +369,10 @@ export class ApiCallService implements OnApplicationShutdown {
 		}
 	}
 
+	// #region shrimpia McpServerServiceから使うためpublicに
 	@bindThis
-	private logIp(request: FastifyRequest, user: MiLocalUser) {
+	public logIp(request: FastifyRequest, user: MiLocalUser) {
+	// #endregion
 		if (!this.meta.enableIpLogging) return;
 		const ip = request.ip;
 		let ips = this.userIpHistories.get(user.id);
@@ -401,8 +403,9 @@ export class ApiCallService implements OnApplicationShutdown {
 		}
 	}
 
+	// #region shrimpia McpServerServiceから使うためpublicに
 	@bindThis
-	private async call(
+	public async call(
 		ep: IEndpoint & { exec: any },
 		user: MiLocalUser | null | undefined,
 		token: MiAccessToken | null | undefined,
@@ -413,6 +416,7 @@ export class ApiCallService implements OnApplicationShutdown {
 		} | null,
 		request: FastifyRequest<{ Body: Record<string, unknown> | undefined, Querystring: Record<string, unknown> }>,
 	) {
+	// #endregion
 		const isSecure = user != null && token == null;
 
 		if (ep.meta.secure && !isSecure) {
