@@ -38,6 +38,9 @@ const JSON_RPC_INTERNAL_ERROR = -32603;
 /** JSON-RPCとして処理する前にHTTPの段階で拒否したことを表す、実装定義のエラーコード */
 const JSON_RPC_REJECTED = -32000;
 
+/** 読み取り系のツールしかなく、大きなリクエストは必要ないため、APIより小さくする */
+const BODY_LIMIT = 64 * 1024;
+
 /** ユーザーが自分のコンテンツをAIエージェントに渡すための、セッションを持たないMCPサーバー (Streamable HTTP) */
 @Injectable()
 export class McpServerService {
@@ -84,7 +87,7 @@ export class McpServerService {
 			return this.sendError(reply, statusCode, statusCode === 400 ? JSON_RPC_PARSE_ERROR : JSON_RPC_REJECTED, err.message);
 		});
 
-		fastify.post('/', { bodyLimit: 1024 * 1024 }, async (request, reply) => {
+		fastify.post('/', { bodyLimit: BODY_LIMIT }, async (request, reply) => {
 			// 1リクエストで大量のAPIを呼べてしまうため、仕様からも削除されたバッチは受け付けない
 			if (Array.isArray(request.body)) {
 				return this.sendError(reply, 400, JSON_RPC_INVALID_REQUEST, 'JSON-RPC batching is not supported.');
@@ -164,6 +167,8 @@ export class McpServerService {
 			signal: abortController.signal,
 		}), { parsedBody: request.body });
 
+		// Fastifyは応答のヘッダーを優先するため、onRequestで設定した値がSDKに上書きされないようにする
+		response.headers.set('Cache-Control', 'no-store');
 		return reply.send(response);
 	}
 
@@ -195,6 +200,9 @@ export class McpServerService {
 
 	@bindThis
 	private async callTool(tool: McpTool, params: unknown, caller: McpCaller, request: ApiCallRequest): Promise<CallToolResult> {
+		// 通常はscopeChallengeで拒否されるので、ここには到達しない
+		if (!caller.token.permission.includes(tool.scope)) throw new Error(`missing scope: ${tool.scope}`);
+
 		try {
 			const result = await tool.handler(params, this.createToolContext(tool, caller, request));
 			return { content: [{ type: 'text', text: JSON.stringify(result) }] };

@@ -90,7 +90,8 @@ describe('/mcp', () => {
 		const text = await res.text();
 		if (!res.headers.get('content-type')?.startsWith('text/event-stream')) return JSON.parse(text);
 		const data = text.split('\n').filter(line => line.startsWith('data: ')).map(line => line.slice(6)).filter(line => line !== '');
-		return JSON.parse(data[data.length - 1]);
+		assert.strictEqual(data.length, 1);
+		return JSON.parse(data[0]);
 	}
 
 	const eras = [
@@ -127,7 +128,8 @@ describe('/mcp', () => {
 		// 他人のコンテンツを含むノートをピン留めしておく
 		const bobNote = await post(bob, { text: 'secret of bob' });
 		const quote = await post(alice, { text: 'quote', renoteId: bobNote.id });
-		await api('i/pin', { noteId: quote.id }, alice);
+		const pinned = await api('i/pin', { noteId: quote.id }, alice);
+		assert.deepStrictEqual(pinned.body.pinnedNoteIds, [quote.id]);
 
 		aliceToken = await insertToken(alice, ['mcp:profile:read']);
 	}, 1000 * 60 * 2);
@@ -140,6 +142,7 @@ describe('/mcp', () => {
 		test('自分のプロフィールを、列挙したフィールドだけ取得できる', async () => {
 			const res = await request(aliceToken, 'tools/call', { name: 'get_my_profile', arguments: {} });
 			assert.strictEqual(res.status, 200);
+			assert.strictEqual(res.headers.get('cache-control'), 'no-store');
 			const { result } = await readResult(res);
 			assert.ok(!result.isError);
 			assert.strictEqual(result.content.length, 1);
@@ -184,6 +187,7 @@ describe('/mcp', () => {
 			const res = await request(aliceToken, 'tools/call', { name: 'get_my_profile', arguments: { userId: bob.id } });
 			const { result } = await readResult(res);
 			assert.strictEqual(result.isError, true);
+			assert.match(result.content[0].text, /Input validation error/);
 		});
 	});
 
@@ -203,7 +207,7 @@ describe('/mcp', () => {
 
 	test('接続を占有する購読を受け付けない', async () => {
 		const res = await modernRequest(aliceToken, 'subscriptions/listen', { notifications: { toolsListChanged: true } });
-		assert.ok((await readResult(res)).error);
+		assert.strictEqual((await readResult(res)).error.message, 'Subscription limit reached');
 	});
 
 	describe('認証', () => {
@@ -284,8 +288,8 @@ describe('/mcp', () => {
 			assert.strictEqual(res.headers.get('allow'), 'POST');
 		});
 
-		test('1MiBを超えるボディを拒否する', async () => {
-			const res = await legacyRequest(aliceToken, 'tools/list', { padding: 'x'.repeat(1024 * 1024) });
+		test('64KiBを超えるボディを拒否する', async () => {
+			const res = await legacyRequest(aliceToken, 'tools/list', { padding: 'x'.repeat(64 * 1024) });
 			assert.strictEqual(res.status, 413);
 		});
 
