@@ -461,8 +461,8 @@ importers:
         specifier: 6.0.1
         version: 6.0.1
       domutils:
-        specifier: 4.0.2
-        version: 4.0.2
+        specifier: 4.1.0
+        version: 4.1.0
       fastify:
         specifier: 5.12.8
         version: 5.12.8
@@ -1119,7 +1119,7 @@ importers:
         version: 10.6.10(@types/react@19.3.0)(bufferutil@4.2.0)(prettier@3.10.2)(react@19.3.1)(utf-8-validate@6.1.0)
       storybook-addon-misskey-theme:
         specifier: github:misskey-dev/storybook-addon-misskey-theme
-        version: https://codeload.github.com/misskey-dev/storybook-addon-misskey-theme/tar.gz/cf583db098365b2ccc81a82f63ca9c93bc32b640(069ef71b7a1c41d8296d5bfb2e02e20a)
+        version: https://codeload.github.com/misskey-dev/storybook-addon-misskey-theme/tar.gz/cf583db098365b2ccc81a82f63ca9c93bc32b640(09a6c8082b340ac0293ef389edfc7d76)
       tsx:
         specifier: 4.23.15
         version: 4.23.15
@@ -5061,8 +5061,8 @@ packages:
     resolution: {integrity: sha512-gYzvtM72ZtxQO0T048kd6HWSbbGCNOUwcnfQ01cqIJ4X2IYKFFHZ5mKvrQETcFXxsRObZulDaKmy//R7TPtsBg==}
     engines: {node: '>=20.19.0'}
 
-  domutils@4.0.2:
-    resolution: {integrity: sha512-qI4JLRKnSzqFqr7hAlS5xQDusBCjKSEG4t4+7aNrIQMHBcsC2TGEhuyABJdYkgSewL57PNLYEiibY2iPKhKpaA==}
+  domutils@4.1.0:
+    resolution: {integrity: sha512-2j2Mg7u7z5tx9Ib2er82239ScSssxVTk5xcRpjXUoohgWuroi7azJ7w7DmBaFlEUmKRX1OGHFei2aym+EO5l6g==}
     engines: {node: '>=20.19.0'}
 
   dunder-proto@1.0.1:
@@ -7579,13 +7579,6 @@ packages:
       '@storybook/preview-api': ^7.0.0-rc.4
       '@storybook/theming': ^7.0.0-rc.4
       '@storybook/types': ^7.0.0-rc.4
-      react: ^16.8.0 || ^17.0.0 || ^18.0.0
-      react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0
-    peerDependenciesMeta:
-      react:
-        optional: true
-      react-dom:
-        optional: true
 
   storybook@10.6.10:
     resolution: {integrity: sha512-WYwBuVXbSwCc4sGlF9UBQK5PUjhhMj6Ifp0LtgKpPwvVE5R/G/F0Z0KvnuH5pxKaeds52NeW6TuO2Qu4RYIdpQ==}
@@ -12259,7 +12252,7 @@ snapshots:
     dependencies:
       domelementtype: 3.0.0
 
-  domutils@4.0.2:
+  domutils@4.1.0:
     dependencies:
       dom-serializer: 3.1.1
       domelementtype: 3.0.0
@@ -13180,7 +13173,7 @@ snapshots:
     dependencies:
       domelementtype: 3.0.0
       domhandler: 6.0.1
-      domutils: 4.0.2
+      domutils: 4.1.0
       entities: 8.1.0
 
   http-cache-semantics@4.3.0: {}
@@ -15470,7 +15463,7 @@ snapshots:
       es-errors: 1.3.0
       internal-slot: 1.1.0
 
-  storybook-addon-misskey-theme@https://codeload.github.com/misskey-dev/storybook-addon-misskey-theme/tar.gz/cf583db098365b2ccc81a82f63ca9c93bc32b640(069ef71b7a1c41d8296d5bfb2e02e20a):
+  storybook-addon-misskey-theme@https://codeload.github.com/misskey-dev/storybook-addon-misskey-theme/tar.gz/cf583db098365b2ccc81a82f63ca9c93bc32b640(09a6c8082b340ac0293ef389edfc7d76):
     dependencies:
       '@storybook/blocks': 8.6.19(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(storybook@10.6.10(@types/react@19.3.0)(bufferutil@4.2.0)(prettier@3.10.2)(react@19.3.1)(utf-8-validate@6.1.0))
       '@storybook/components': 8.6.19(storybook@10.6.10(@types/react@19.3.0)(bufferutil@4.2.0)(prettier@3.10.2)(react@19.3.1)(utf-8-validate@6.1.0))
