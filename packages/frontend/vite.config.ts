@@ -225,6 +225,10 @@ export function getConfig(): UserConfig {
 							name: 'i18n',
 							includeDependenciesRecursively: false,
 							test: /i18n\.ts|locale\.ts/,
+						}, {
+							// 起動時に必ず読み込む静的な依存をまとめる。翻訳用のグループを優先するため末尾に置く
+							name: 'startup',
+							test: /[\\/]src[\\/]_boot_\.ts$/,
 						}],
 					},
 					entryFileNames: `scripts/${localesHash}-[hash:8].js`,
