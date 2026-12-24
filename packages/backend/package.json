@@ -25,6 +25,8 @@
 		"eslint": "eslint --quiet \"{src,test-federation}/**/*.ts\"",
 		"lint": "pnpm typecheck && pnpm eslint",
 		"test": "pnpm build:unit && vitest --config vitest.config.unit.ts",
+		"test:unit": "vitest --config vitest.config.unit.ts --project unit",
+		"test:integration": "pnpm build:unit && vitest --config vitest.config.unit.ts --project integration",
 		"test:e2e": "pnpm build:e2e && vitest --config vitest.config.e2e.ts",
 		"test:fed": "vitest --config vitest.config.fed.ts",
 		"test-and-coverage": "pnpm build:unit && vitest --coverage --config vitest.config.unit.ts",

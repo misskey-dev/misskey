@@ -65,14 +65,16 @@
 
 - 全体ビルド: `pnpm build`
 - 全体 lint / typecheck (任意): `pnpm lint`
-- Backend unit test: `pnpm --filter backend test`
+- Backend unit + integration test: `pnpm --filter backend test`
+- Backend unit test のみ (DB / Redis 不要): `pnpm --filter backend test:unit`
+- Backend integration test のみ (DB / Redis 必要): `pnpm --filter backend test:integration`
 - Backend e2e test: `pnpm --filter backend test:e2e`
 - Backend federation test: `pnpm --filter backend test:fed`
 - Frontend test: `pnpm --filter frontend test`
 - Migration 差分検査: `pnpm --filter backend check-migrations`
 - `misskey-js` 再生成 (API 変更後必須): `pnpm build-misskey-js-with-types`
 
-**注意:** backend テスト (`test` / `test:e2e` / `test:fed`) 実行前に `.config/test.yml` が必要。未作成の場合は `ncp .github/misskey/test.yml .config/test.yml` (または `cp .github/misskey/test.yml .config/test.yml`) を実行してから走らせる。
+**注意:** backend テスト (`test` / `test:integration` / `test:e2e` / `test:fed`) 実行前に `.config/test.yml` が必要 (`test:unit` だけは不要)。未作成の場合は `ncp .github/misskey/test.yml .config/test.yml` (または `cp .github/misskey/test.yml .config/test.yml`) を実行してから走らせる。
 
 変更範囲に応じて最も近いコマンドから優先して検証し、必要なら全体コマンドに広げること。
 

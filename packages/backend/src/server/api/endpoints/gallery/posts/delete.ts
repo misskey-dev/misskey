@@ -3,12 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import type { GalleryPostsRepository, UsersRepository } from '@/models/_.js';
-import { DI } from '@/di-symbols.js';
-import { ModerationLogService } from '@/core/ModerationLogService.js';
-import { RoleService } from '@/core/RoleService.js';
+import { GalleryService } from '@/core/gallery/GalleryService.js';
 import { ApiError } from '../../../error.js';
 
 export const meta = {
@@ -44,36 +41,15 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		@Inject(DI.galleryPostsRepository)
-		private galleryPostsRepository: GalleryPostsRepository,
-
-		@Inject(DI.usersRepository)
-		private usersRepository: UsersRepository,
-
-		private moderationLogService: ModerationLogService,
-		private roleService: RoleService,
+		private galleryService: GalleryService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const post = await this.galleryPostsRepository.findOneBy({ id: ps.postId });
-
-			if (post == null) {
-				throw new ApiError(meta.errors.noSuchPost);
-			}
-
-			if (!await this.roleService.isModerator(me) && post.userId !== me.id) {
-				throw new ApiError(meta.errors.accessDenied);
-			}
-
-			await this.galleryPostsRepository.delete(post.id);
-
-			if (post.userId !== me.id) {
-				const user = await this.usersRepository.findOneByOrFail({ id: post.userId });
-				this.moderationLogService.log(me, 'deleteGalleryPost', {
-					postId: post.id,
-					postUserId: post.userId,
-					postUserUsername: user.username,
-					post,
-				});
+			try {
+				await this.galleryService.delete(me, ps.postId);
+			} catch (err) {
+				if (err instanceof GalleryService.NoSuchPostError) throw new ApiError(meta.errors.noSuchPost);
+				if (err instanceof GalleryService.AccessDeniedError) throw new ApiError(meta.errors.accessDenied);
+				throw err;
 			}
 		});
 	}

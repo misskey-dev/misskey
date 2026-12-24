@@ -14,7 +14,8 @@ Misskey backend のテスト構成、`.config/test.yml` の前提、e2e テス�
 
 ## 前提: `.config/test.yml`
 
-backend のテストスクリプト (`test` / `test:e2e` / `test:fed`) はすべて `.config/test.yml` を読み込む。**未作成だとテスト自体が起動しない。**
+backend のテストスクリプトのうち `test` / `test:integration` / `test:e2e` / `test:fed` は `.config/test.yml` を読み込む。**未作成だとテスト自体が起動しない。**
+`test:unit` だけは外部サービスにも `.config/test.yml` にも依存しない。
 
 未作成なら以下を 1 回だけ手動コピーする (どちらでも可):
 
@@ -33,11 +34,16 @@ cp .github/misskey/test.yml .config/test.yml
 
 | 種別 | 設定ファイル | 実行コマンド |
 | --- | --- | --- |
-| Unit | `packages/backend/vitest.config.unit.ts` | `pnpm --filter backend test` |
+| Unit + Integration | `packages/backend/vitest.config.unit.ts` | `pnpm --filter backend test` |
+| Unit のみ (外部サービス不要) | 同上 (`--project unit`) | `pnpm --filter backend test:unit` |
+| Integration のみ (DB / Redis 必要) | 同上 (`--project integration`) | `pnpm --filter backend test:integration` |
 | E2E (HTTP / DB) | `packages/backend/vitest.config.e2e.ts` | `pnpm --filter backend test:e2e` |
 | Federation | `packages/backend/vitest.config.fed.ts` | `pnpm --filter backend test:fed` |
 
 - 配置: `packages/backend/test/` 配下
+  - `test/unit/` (および `src/**/*.test.ts`): PostgreSQL / Redis などの外部サービスに接続しないテスト。`GlobalModule` や `test/utils.ts` を import しない。依存はモックに差し替え、可能なら Nest を使わず `new XxxService(...)` で組み立てる
+  - `test/integration/`: 実際の PostgreSQL / Redis に接続するテスト (`GlobalModule` を import するもの、`initTestDb()` を使うもの等)
+  - unit 側では設定ファイルの読み込みが失敗するようにしてあるため、`GlobalModule` 等を読み込むテストを `test/unit/` に置くと即座に落ちる
 - カバレッジ: `pnpm --filter backend test-and-coverage`
 
 ## e2e テストの配置

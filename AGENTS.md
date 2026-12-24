@@ -79,7 +79,9 @@
 | 用途 | コマンド |
 | --- | --- |
 | 全体 lint (任意) | `pnpm lint` |
-| Backend unit test | `pnpm --filter backend test` |
+| Backend unit + integration test | `pnpm --filter backend test` |
+| Backend unit test のみ (DB / Redis 不要) | `pnpm --filter backend test:unit` |
+| Backend integration test のみ (DB / Redis 必要) | `pnpm --filter backend test:integration` |
 | Backend e2e test | `pnpm --filter backend test:e2e` |
 | Backend federation test | `pnpm --filter backend test:fed` |
 | Frontend unit test | `pnpm --filter frontend test` |
@@ -88,4 +90,5 @@
 | 全体ビルド | `pnpm build` |
 | 開発サーバー (backend + frontend watch) | `pnpm dev` |
 
-**注意:** backend テスト (`test` / `test:e2e` / `test:fed`) 実行前に `.config/test.yml` が必要 (`ncp .github/misskey/test.yml .config/test.yml` または `cp .github/misskey/test.yml .config/test.yml` で作成)。
+**注意:** backend テスト (`test` / `test:integration` / `test:e2e` / `test:fed`) 実行前に `.config/test.yml` が必要 (`ncp .github/misskey/test.yml .config/test.yml` または `cp .github/misskey/test.yml .config/test.yml` で作成)。
+`test:unit` だけは外部サービスにも `.config/test.yml` にも依存しない。

@@ -3,12 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import type { GalleryPostsRepository, GalleryLikesRepository } from '@/models/_.js';
-import { FeaturedService, GALLERY_POSTS_RANKING_WINDOW } from '@/core/FeaturedService.js';
-import { IdService } from '@/core/IdService.js';
-import { DI } from '@/di-symbols.js';
+import { GalleryService } from '@/core/gallery/GalleryService.js';
 import { ApiError } from '../../../error.js';
 
 export const meta = {
@@ -46,39 +43,16 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		@Inject(DI.galleryPostsRepository)
-		private galleryPostsRepository: GalleryPostsRepository,
-
-		@Inject(DI.galleryLikesRepository)
-		private galleryLikesRepository: GalleryLikesRepository,
-
-		private featuredService: FeaturedService,
-		private idService: IdService,
+		private galleryService: GalleryService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const post = await this.galleryPostsRepository.findOneBy({ id: ps.postId });
-			if (post == null) {
-				throw new ApiError(meta.errors.noSuchPost);
+			try {
+				await this.galleryService.unlike(me, ps.postId);
+			} catch (err) {
+				if (err instanceof GalleryService.NoSuchPostError) throw new ApiError(meta.errors.noSuchPost);
+				if (err instanceof GalleryService.NotLikedError) throw new ApiError(meta.errors.notLiked);
+				throw err;
 			}
-
-			const exist = await this.galleryLikesRepository.findOneBy({
-				postId: post.id,
-				userId: me.id,
-			});
-
-			if (exist == null) {
-				throw new ApiError(meta.errors.notLiked);
-			}
-
-			// Delete like
-			await this.galleryLikesRepository.delete(exist.id);
-
-			// ランキング更新
-			if (Date.now() - this.idService.parse(post.id).date.getTime() < GALLERY_POSTS_RANKING_WINDOW) {
-				await this.featuredService.updateGalleryPostsRanking(post.id, -1);
-			}
-
-			this.galleryPostsRepository.decrement({ id: post.id }, 'likedCount', 1);
 		});
 	}
 }
