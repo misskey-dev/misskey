@@ -656,7 +656,9 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 
 		for (const role of roles) {
 			this.fanoutTimelineService.push(`roleTimeline:${role.id}`, note.id, 1000, redisPipeline);
-			this.globalEventService.publishRoleTimelineStream(role.id, 'note', note);
+			if (role.isPublic && role.isExplorable) {
+				this.globalEventService.publishRoleTimelineStream(role.id, 'note', note);
+			}
 		}
 
 		redisPipeline.exec();
