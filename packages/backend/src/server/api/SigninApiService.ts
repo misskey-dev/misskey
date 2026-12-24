@@ -126,7 +126,7 @@ export class SigninApiService {
 			host: IsNull(),
 		}) as MiLocalUser;
 
-		if (user == null) {
+		if (user == null || user.isDeleted) {
 			return error(404, {
 				id: '6cc579cc-885d-43d8-95c2-b8c7fc963280',
 			});

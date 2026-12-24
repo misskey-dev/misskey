@@ -10,14 +10,15 @@ import type { Plugin } from 'rolldown';
 export function awsSdkEsmPlugin(): Plugin {
 	return {
 		name: 'aws-sdk-esm',
-		async resolveId(source, importer, options) {
-			if (!source.startsWith('@aws-sdk/') && !source.startsWith('@smithy/')) return null;
+		resolveId: {
+			filter: { id: /^@(?:aws-sdk|smithy)\// },
+			async handler(source, importer, options) {
+				const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
+				if (!resolved || resolved.external) return null;
 
-			const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
-			if (!resolved || resolved.external) return null;
-
-			const esm = resolved.id.replace(/([\\/])dist-cjs([\\/])/, '$1dist-es$2');
-			return esm !== resolved.id && existsSync(esm) ? esm : null;
+				const esm = resolved.id.replace(/([\\/])dist-cjs([\\/])/, '$1dist-es$2');
+				return esm !== resolved.id && existsSync(esm) ? esm : null;
+			},
 		},
 	};
 }

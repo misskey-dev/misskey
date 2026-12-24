@@ -15,16 +15,37 @@ import { DI } from '@/di-symbols.js';
 import * as Acct from '@/misc/acct.js';
 import type { Packed } from '@/misc/json-schema.js';
 import type { AntennasRepository, UserListMembershipsRepository } from '@/models/_.js';
+import { ANTENNA_KEYWORD_GROUPS_MAX, ANTENNA_KEYWORD_LENGTH_MAX, ANTENNA_KEYWORDS_PER_GROUP_MAX, ANTENNA_USERS_MAX } from '@/models/Antenna.js';
 import type { MiAntenna } from '@/models/Antenna.js';
 import type { MiNote } from '@/models/Note.js';
 import type { MiUser } from '@/models/User.js';
 import { CacheService } from './CacheService.js';
 import type { OnApplicationShutdown } from '@nestjs/common';
 
+/**
+ * 文字列を先頭から maxLength 文字 (コードポイント単位、API の maxLength と同じ数え方) までに切り詰める。
+ * サロゲートペアの途中で切らないよう、コードユニット単位の slice は使わない
+ */
+function truncateByCodePoints(str: string, maxLength: number): string {
+	// コードポイント数はコードユニット数以下なので、それで収まるなら切り詰める必要はない
+	if (str.length <= maxLength) return str;
+
+	let index = 0;
+	for (let count = 0; count < maxLength && index < str.length; count++) {
+		index += str.codePointAt(index)! > 0xffff ? 2 : 1;
+	}
+	return str.slice(0, index);
+}
+
 @Injectable()
 export class AntennaService implements OnApplicationShutdown {
 	private antennasFetched: boolean;
 	private antennas: MiAntenna[];
+	// ノートごとに users をパースし直さないよう、アンテナ (のオブジェクト) ごとに正規化済みの acct を保持する
+	// アンテナが更新されるとオブジェクトごと差し替えられるので、WeakMap で古いものは自然に破棄される
+	private antennaUserAcctsCache = new WeakMap<MiAntenna, Set<string>>();
+	// 同様に、ノートごとにキーワードを正規化し直さないよう、アンテナごとに正規化済みのキーワードを保持する
+	private antennaKeywordsCache = new WeakMap<MiAntenna, { keywords: string[][]; excludeKeywords: string[][] }>();
 
 	constructor(
 		@Inject(DI.redisForTimelines)
@@ -147,57 +168,28 @@ export class AntennaService implements OnApplicationShutdown {
 			});
 			if (!exists) return false;
 		} else if (antenna.src === 'users') {
-			const accts = antenna.users.map(x => {
-				const { username, host } = Acct.parse(x);
-				return this.utilityService.getFullApAccount(username, host).toLowerCase();
-			});
-			if (!accts.includes(this.utilityService.getFullApAccount(noteUser.username, noteUser.host).toLowerCase())) return false;
+			if (!this.getAntennaUserAccts(antenna).has(this.utilityService.getFullApAccount(noteUser.username, noteUser.host).toLowerCase())) return false;
 		} else if (antenna.src === 'users_blacklist') {
-			const accts = antenna.users.map(x => {
-				const { username, host } = Acct.parse(x);
-				return this.utilityService.getFullApAccount(username, host).toLowerCase();
-			});
-			if (accts.includes(this.utilityService.getFullApAccount(noteUser.username, noteUser.host).toLowerCase())) return false;
+			if (this.getAntennaUserAccts(antenna).has(this.utilityService.getFullApAccount(noteUser.username, noteUser.host).toLowerCase())) return false;
 		}
 
-		const keywords = antenna.keywords
-			// Clean up
-			.map(xs => xs.filter(x => x !== ''))
-			.filter(xs => xs.length > 0);
+		const { keywords, excludeKeywords } = this.getAntennaKeywords(antenna);
 
-		if (keywords.length > 0) {
+		if (keywords.length > 0 || excludeKeywords.length > 0) {
 			if (note.text == null && note.cw == null) return false;
 
-			const _text = (note.text ?? '') + '\n' + (note.cw ?? '');
+			const rawText = (note.text ?? '') + '\n' + (note.cw ?? '');
+			const _text = antenna.caseSensitive ? rawText : rawText.toLowerCase();
 
-			const matched = keywords.some(and =>
-				and.every(keyword =>
-					antenna.caseSensitive
-						? _text.includes(keyword)
-						: _text.toLowerCase().includes(keyword.toLowerCase()),
-				));
+			if (keywords.length > 0) {
+				const matched = keywords.some(and => and.every(keyword => _text.includes(keyword)));
+				if (!matched) return false;
+			}
 
-			if (!matched) return false;
-		}
-
-		const excludeKeywords = antenna.excludeKeywords
-			// Clean up
-			.map(xs => xs.filter(x => x !== ''))
-			.filter(xs => xs.length > 0);
-
-		if (excludeKeywords.length > 0) {
-			if (note.text == null && note.cw == null) return false;
-
-			const _text = (note.text ?? '') + '\n' + (note.cw ?? '');
-
-			const matched = excludeKeywords.some(and =>
-				and.every(keyword =>
-					antenna.caseSensitive
-						? _text.includes(keyword)
-						: _text.toLowerCase().includes(keyword.toLowerCase()),
-				));
-
-			if (matched) return false;
+			if (excludeKeywords.length > 0) {
+				const matched = excludeKeywords.some(and => and.every(keyword => _text.includes(keyword)));
+				if (matched) return false;
+			}
 		}
 
 		if (antenna.withFile) {
@@ -207,6 +199,58 @@ export class AntennaService implements OnApplicationShutdown {
 		// TODO: eval expression
 
 		return true;
+	}
+
+	@bindThis
+	private getAntennaKeywords(antenna: MiAntenna): { keywords: string[][]; excludeKeywords: string[][] } {
+		let cached = this.antennaKeywordsCache.get(antenna);
+		if (cached == null) {
+			cached = {
+				keywords: this.normalizeKeywords(antenna.keywords, antenna.caseSensitive),
+				excludeKeywords: this.normalizeKeywords(antenna.excludeKeywords, antenna.caseSensitive),
+			};
+			this.antennaKeywordsCache.set(antenna, cached);
+		}
+		return cached;
+	}
+
+	// 上限の導入前に保存されたものなど、上限を超える指定があっても評価する数・長さは上限までに抑える
+	@bindThis
+	private normalizeKeywords(keywords: string[][], caseSensitive: boolean): string[][] {
+		const result: string[][] = [];
+
+		for (const group of keywords) {
+			const normalized: string[] = [];
+
+			for (const keyword of group) {
+				// Clean up
+				if (keyword === '') continue;
+
+				const word = truncateByCodePoints(keyword, ANTENNA_KEYWORD_LENGTH_MAX);
+				normalized.push(caseSensitive ? word : word.toLowerCase());
+
+				if (normalized.length >= ANTENNA_KEYWORDS_PER_GROUP_MAX) break;
+			}
+
+			if (normalized.length > 0) result.push(normalized);
+
+			if (result.length >= ANTENNA_KEYWORD_GROUPS_MAX) break;
+		}
+
+		return result;
+	}
+
+	@bindThis
+	private getAntennaUserAccts(antenna: MiAntenna): Set<string> {
+		let accts = this.antennaUserAcctsCache.get(antenna);
+		if (accts == null) {
+			accts = new Set(antenna.users.slice(0, ANTENNA_USERS_MAX).map(x => {
+				const { username, host } = Acct.parse(x);
+				return this.utilityService.getFullApAccount(username, host).toLowerCase();
+			}));
+			this.antennaUserAcctsCache.set(antenna, accts);
+		}
+		return accts;
 	}
 
 	@bindThis
@@ -227,28 +271,38 @@ export class AntennaService implements OnApplicationShutdown {
 
 		// Get MiAntenna[] from cache and filter to select antennas with the src user is in the users list
 		const srcUserAcct = this.utilityService.getFullApAccount(src.username, src.host).toLowerCase();
-		const antennasToMigrate = (await this.getAntennas()).filter(antenna => {
-			return antenna.users.some(user => {
+		const antennasToMigrate: { id: MiAntenna['id']; srcEntry: string }[] = [];
+		for (const antenna of await this.getAntennas()) {
+			const srcEntry = antenna.users.find(user => {
 				const { username, host } = Acct.parse(user);
 				return this.utilityService.getFullApAccount(username, host).toLowerCase() === srcUserAcct;
 			});
-		});
+			if (srcEntry != null) antennasToMigrate.push({ id: antenna.id, srcEntry });
+		}
 
 		if (antennasToMigrate.length === 0) return;
 
 		const antennaIds = antennasToMigrate.map(x => x.id);
 
-		// Update the antennas by appending dst users acct to the users list
 		const dstUserAcct = '@' + Acct.toString({ username: dst.username, host: dst.host });
 
-		await this.antennasRepository.createQueryBuilder('antenna')
-			.update()
-			.set({
-				users: () => 'array_append(antenna.users, :dstUserAcct)',
-			})
-			.where('antenna.id IN (:...antennaIds)', { antennaIds })
-			.setParameters({ dstUserAcct })
-			.execute();
+		for (const { id, srcEntry } of antennasToMigrate) {
+			// 移行先を users の末尾に追加する。
+			// ただし既に上限に達している場合は、追加しても評価の対象外になる (編集時も上限超過で保存できなくなる) ため、
+			// 移行元のエントリを移行先で置き換える
+			await this.antennasRepository.createQueryBuilder('antenna')
+				.update()
+				.set({
+					users: () => `CASE
+						WHEN :dstUserAcct = ANY(antenna.users) THEN antenna.users
+						WHEN cardinality(antenna.users) < :usersMax THEN array_append(antenna.users, :dstUserAcct)
+						ELSE array_replace(antenna.users, :srcEntry, :dstUserAcct)
+					END`,
+				})
+				.where('antenna.id = :id', { id })
+				.setParameters({ dstUserAcct, srcEntry, usersMax: ANTENNA_USERS_MAX })
+				.execute();
+		}
 
 		// announce update to event
 		for (const newAntenna of await this.antennasRepository.findBy({ id: In(antennaIds) })) {

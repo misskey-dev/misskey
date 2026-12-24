@@ -35,6 +35,14 @@ const accessDenied = {
 	id: '56f35758-7dd5-468b-8439-5d6fb8ec9b8e',
 };
 
+// i エンドポイントの userIsDeleted と同じ id (フロントエンドがアカウント削除済みとして識別する)
+const userIsDeleted = {
+	message: 'User is deleted.',
+	code: 'USER_IS_DELETED',
+	id: 'e5b3b9f0-2b8f-4b9f-9c1f-8c5c1b2e1b1a',
+	kind: 'permission',
+} as const;
+
 @Injectable()
 export class ApiCallService implements OnApplicationShutdown {
 	private logger: Logger;
@@ -325,6 +333,10 @@ export class ApiCallService implements OnApplicationShutdown {
 		ctx: ApiContext,
 	): Promise<void> {
 		const isSecure = user != null && token == null;
+
+		if (user?.isDeleted) {
+			throw new ApiError(userIsDeleted);
+		}
 
 		if (ep.meta.secure && !isSecure) {
 			throw new ApiError(accessDenied);

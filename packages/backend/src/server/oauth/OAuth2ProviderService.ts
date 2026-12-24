@@ -27,9 +27,10 @@ import { HttpRequestService } from '@/core/HttpRequestService.js';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
-import type { AccessTokensRepository, UsersRepository } from '@/models/_.js';
+import type { AccessTokensRepository, MiAccessToken, UsersRepository } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
 import { CacheService } from '@/core/CacheService.js';
+import { GlobalEventService } from '@/core/GlobalEventService.js';
 import type { MiLocalUser } from '@/models/User.js';
 import { MemoryKVCache } from '@/misc/cache.js';
 import { LoggerService } from '@/core/LoggerService.js';
@@ -402,6 +403,7 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 		private idService: IdService,
 		private httpRequestService: HttpRequestService,
 		private cacheService: CacheService,
+		private globalEventService: GlobalEventService,
 		private htmlTemplateService: HtmlTemplateService,
 		loggerService: LoggerService,
 	) {
@@ -491,11 +493,21 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 	async #findUserByLoginToken(loginToken: string): Promise<MiLocalUser> {
 		const user = await this.cacheService.localUserByNativeTokenCache.fetch(loginToken,
 			() => this.usersRepository.findOneBy({ token: loginToken }) as Promise<MiLocalUser | null>);
-		if (!user) {
+		if (!user || user.isDeleted) {
 			throw new InvalidRequestError('No such user');
 		}
 
+		if (user.isSuspended) {
+			throw createForbiddenAccessDenied('User is suspended');
+		}
+
 		return user;
+	}
+
+	async #isUserAvailable(userId: MiLocalUser['id']): Promise<boolean> {
+		const user = await this.cacheService.localUserByIdCache.fetch(userId,
+			() => this.usersRepository.findOneBy({ id: userId }) as Promise<MiLocalUser>);
+		return user != null && !user.isDeleted && !user.isSuspended;
 	}
 
 	async #revokeGrantCode(granted: AuthorizationCodeGrant, code: string): Promise<void> {
@@ -503,7 +515,14 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 		this.#grantCodeCache.delete(code);
 		granted.revoked = true;
 		if (granted.grantedToken) {
-			await this.accessTokensRepository.delete({ token: granted.grantedToken });
+			const result = await this.accessTokensRepository.createQueryBuilder()
+				.delete()
+				.where('token = :token', { token: granted.grantedToken })
+				.returning(['id', 'userId'])
+				.execute();
+			for (const token of result.raw as Pick<MiAccessToken, 'id' | 'userId'>[]) {
+				this.globalEventService.publishInternalEvent('accessTokenRevoked', { id: token.id, userId: token.userId });
+			}
 		}
 	}
 
@@ -688,6 +707,10 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 
 				const challengeResult = await verifyChallenge(codeVerifier, granted.codeChallenge);
 				if (!challengeResult) {
+					throw new InvalidGrantError('grant request is invalid');
+				}
+
+				if (!(await this.#isUserAvailable(granted.userId))) {
 					throw new InvalidGrantError('grant request is invalid');
 				}
 
