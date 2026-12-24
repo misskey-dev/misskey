@@ -118,6 +118,59 @@ describe('GlobalEventSubscriber', () => {
 		expect(stream).toHaveBeenCalledExactlyOnceWith(note);
 	});
 
+	test('parses a stream event once for all interested listeners and skips other channels', async () => {
+		redis.publish = async (channel, payload) => {
+			redis.emit('message', channel, payload);
+			return 1;
+		};
+		const publisher = new GlobalEventService(config, redis);
+		const ignored = vi.fn();
+		const first = vi.fn();
+		const second = vi.fn();
+		await subscriber.subscribe(ignored, channel => channel === 'mainStream:bob');
+		await subscriber.subscribe(first, channel => channel === 'mainStream:alice');
+		await subscriber.subscribe(second, channel => channel === 'mainStream:alice');
+
+		const parse = vi.spyOn(JSON, 'parse');
+		publisher.publishMainStream('carol', 'readAllNotifications');
+		publisher.publishBroadcastStream('emojiUpdated', { emojis: [] });
+		expect(parse).not.toHaveBeenCalled();
+
+		publisher.publishMainStream('alice', 'readAllNotifications');
+		expect(parse).toHaveBeenCalledTimes(1);
+		expect(ignored).not.toHaveBeenCalled();
+		expect(first).toHaveBeenCalledOnce();
+		expect(second).toHaveBeenCalledOnce();
+		expect(first.mock.calls[0][0]).toBe(second.mock.calls[0][0]);
+	});
+
+	test('skips internal events without listeners but never applies the stream filter to them', async () => {
+		const parse = vi.spyOn(JSON, 'parse');
+		redis.emit('message', channels.internal, data);
+		expect(parse).not.toHaveBeenCalled();
+
+		const stream = vi.fn();
+		const filter = vi.fn(() => false);
+		await subscriber.subscribe(stream, filter);
+		redis.emit('message', channels.internal, data);
+		expect(parse).toHaveBeenCalledTimes(1);
+		expect(filter).not.toHaveBeenCalled();
+		expect(stream).toHaveBeenCalledExactlyOnceWith({ channel: 'internal', message });
+	});
+
+	test('filters on the decoded channel when the name is escaped or the JSON layout differs', async () => {
+		const stream = vi.fn();
+		const channel = 'mainStream:a"b';
+		const event = { channel, message: { type: 'readAllNotifications', body: null } };
+		await subscriber.subscribe(stream, name => name === channel);
+
+		redis.emit('message', channels.streaming, JSON.stringify(event));
+		redis.emit('message', channels.streaming, JSON.stringify({ message: event.message, channel }, null, 2));
+		redis.emit('message', channels.streaming, JSON.stringify({ message: event.message, channel: 'mainStream:bob' }));
+		expect(stream).toHaveBeenCalledTimes(2);
+		expect(stream).toHaveBeenCalledWith(event);
+	});
+
 	test('isolates synchronous and asynchronous failures without delaying delivery', async () => {
 		const log = vi.spyOn(logManager, 'write').mockImplementation(() => {});
 		const internal = vi.fn();
@@ -146,6 +199,8 @@ describe('GlobalEventSubscriber', () => {
 		}
 		redis.emit('message', config.host, data);
 		redis.emit('message', channels.streaming, data);
+		redis.emit('message', channels.streaming, '{"channel":"notesStream","message":');
+		redis.emit('message', channels.streaming, '{"channel":"notesStream","message":{},"channel":"internal"}');
 		redis.emit('message', channels.internal, JSON.stringify({ channel: 'notesStream', message: { id: 'note' } }));
 		redis.emit('message', channels.internal, data);
 		expect(internal).toHaveBeenCalledExactlyOnceWith(message);

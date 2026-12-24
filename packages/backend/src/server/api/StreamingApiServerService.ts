@@ -110,7 +110,7 @@ export class StreamingApiServerService {
 				this.onInternalEvent(message);
 			}
 			fanout.dispatch(channel, message);
-		});
+		}, channel => fanout.getSubscriberCount(channel) > 0);
 
 		this.#wss.on('connection', async (connection: WebSocket.WebSocket, request: http.IncomingMessage, ctx: {
 			stream: MainStreamConnection,

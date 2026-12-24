@@ -372,6 +372,7 @@ export class GlobalEventService {
 			{ type: type, body: value };
 
 		const channels = this.config.redisEventChannels;
+		// 受信側が本文の解析前に購読者の有無を判定できるよう、channel を先頭に置く
 		this.redisForPub.publish(channel === 'internal' ? channels.internal : channels.streaming, JSON.stringify({
 			channel: channel,
 			message: message,

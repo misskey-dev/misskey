@@ -148,6 +148,29 @@ describe('StreamingApiServerService', () => {
 		await detached;
 	});
 
+	test('parses only channels currently subscribed to by a connection', async () => {
+		const onNote = vi.fn();
+		moduleRef.create.mockResolvedValueOnce({
+			init: async () => {},
+			listen: async (ev: EventEmitter) => {
+				ev.once('noteStream:one', onNote);
+			},
+			dispose: () => {},
+		});
+		await connect(null);
+
+		const emit = (id: string) => redisForSub.emit('message', config.redisEventChannels.streaming, JSON.stringify({
+			channel: `noteStream:${id}`, message: { type: 'updated', body: { id } },
+		}));
+		const parse = vi.spyOn(JSON, 'parse');
+		emit('two');
+		expect(parse).not.toHaveBeenCalled();
+		emit('one');
+		expect(onNote).toHaveBeenCalledExactlyOnceWith({ type: 'updated', body: { id: 'one' } });
+		emit('one');
+		expect(parse).toHaveBeenCalledTimes(1);
+	});
+
 	test('closes all connections of a user when the user is suspended', async () => {
 		const alice = createUser('alice', 'aliceToken');
 		const bob = createUser('bob', 'bobToken');
