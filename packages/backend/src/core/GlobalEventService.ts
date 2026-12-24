@@ -371,7 +371,8 @@ export class GlobalEventService {
 			{ type: type, body: null } :
 			{ type: type, body: value };
 
-		this.redisForPub.publish(this.config.host, JSON.stringify({
+		const channels = this.config.redisEventChannels;
+		this.redisForPub.publish(channel === 'internal' ? channels.internal : channels.streaming, JSON.stringify({
 			channel: channel,
 			message: message,
 		}));

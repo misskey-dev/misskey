@@ -4,6 +4,7 @@
  */
 
 import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
+import type { Config } from '@/config.js';
 import { bindThis } from '@/decorators.js';
 import { DI } from '@/di-symbols.js';
 import Logger from '@/logger.js';
@@ -28,11 +29,15 @@ const logger = new Logger('global-event');
 @Injectable()
 export class GlobalEventSubscriber implements OnApplicationShutdown {
 	private readonly internalListeners = new Set<Listener<InternalEvent>>();
-	private readonly listeners = new Set<Listener<GlobalEvent>>();
+	private readonly streamListeners = new Set<Listener<GlobalEvent>>();
+	private streamingSubscription: Promise<unknown> | null = null;
 
 	constructor(
 		@Inject(DI.redisForSub)
 		private redisForSub: Redis,
+
+		@Inject(DI.config)
+		private config: Config,
 	) {
 		this.redisForSub.on('message', this.onMessage);
 	}
@@ -42,14 +47,33 @@ export class GlobalEventSubscriber implements OnApplicationShutdown {
 		return () => this.internalListeners.delete(listener);
 	}
 
-	/** ストリーミング用。接続の切断に必要な internal も含めて配信する。 */
-	public subscribe(listener: Listener<GlobalEvent>): () => void {
-		this.listeners.add(listener);
-		return () => this.listeners.delete(listener);
+	/** ストリーミング API の起動時だけ追加購読する。接続の切断に必要な internal も配信する。 */
+	public async subscribe(listener: Listener<GlobalEvent>): Promise<() => void> {
+		const channel = this.config.redisEventChannels.streaming;
+		this.streamListeners.add(listener);
+		try {
+			this.streamingSubscription ??= this.redisForSub.subscribe(channel);
+			await this.streamingSubscription;
+		} catch (err) {
+			this.streamingSubscription = null;
+			this.streamListeners.delete(listener);
+			throw err;
+		}
+
+		return () => {
+			if (this.streamListeners.delete(listener) && this.streamListeners.size === 0) {
+				this.streamingSubscription = null;
+				this.redisForSub.unsubscribe(channel).catch(this.onError);
+			}
+		};
 	}
 
 	@bindThis
-	private onMessage(_: string, data: string): void {
+	private onMessage(channel: string, data: string): void {
+		const channels = this.config.redisEventChannels;
+		const isInternal = channel === channels.internal;
+		if (!isInternal && (channel !== channels.streaming || this.streamListeners.size === 0)) return;
+
 		let event: GlobalEvent;
 		try {
 			event = JSON.parse(data);
@@ -60,11 +84,12 @@ export class GlobalEventSubscriber implements OnApplicationShutdown {
 		}
 
 		if (typeof event?.channel !== 'string' || !('message' in event)) return;
+		if (isInternal !== (event.channel === 'internal')) return;
 		if (event.channel === 'internal') {
 			if (typeof event.message?.type !== 'string') return;
 			this.dispatch(this.internalListeners, event.message);
 		}
-		this.dispatch(this.listeners, event);
+		this.dispatch(this.streamListeners, event);
 	}
 
 	private dispatch<T>(listeners: Set<Listener<T>>, event: T): void {
@@ -86,6 +111,6 @@ export class GlobalEventSubscriber implements OnApplicationShutdown {
 	public onApplicationShutdown(): void {
 		this.redisForSub.off('message', this.onMessage);
 		this.internalListeners.clear();
-		this.listeners.clear();
+		this.streamListeners.clear();
 	}
 }

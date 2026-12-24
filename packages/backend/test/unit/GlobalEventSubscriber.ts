@@ -5,19 +5,25 @@
 
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from 'vitest';
+import { loadConfig } from '@/config.js';
+import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { GlobalEventSubscriber } from '@/core/GlobalEventSubscriber.js';
 import { logManager } from '@/logging/logging-runtime.js';
 import type { Redis } from 'ioredis';
 
 describe('GlobalEventSubscriber', () => {
-	let redis: EventEmitter;
+	const config = loadConfig();
+	const channels = config.redisEventChannels;
+	let redis: Redis;
 	let subscriber: GlobalEventSubscriber;
 	const message = { type: 'localUserUpdated', body: { id: 'alice' } };
 	const data = JSON.stringify({ channel: 'internal', message });
 
 	beforeEach(() => {
-		redis = new EventEmitter();
-		subscriber = new GlobalEventSubscriber(redis as Redis);
+		redis = new EventEmitter() as Redis;
+		redis.subscribe = vi.fn().mockResolvedValue(2);
+		redis.unsubscribe = vi.fn().mockResolvedValue(1);
+		subscriber = new GlobalEventSubscriber(redis, config);
 	});
 
 	afterEach(() => {
@@ -36,17 +42,63 @@ describe('GlobalEventSubscriber', () => {
 		expectTypeOf<Note['fileIds']>().toEqualTypeOf<readonly string[] | undefined>();
 	});
 
-	test('parses an internal event once and shares it with all subscribers', () => {
+	test('publishes each event once on its host-specific Redis channel', () => {
+		redis.publish = vi.fn().mockResolvedValue(1);
+		const publisher = new GlobalEventService(config, redis);
+		publisher.publishInternalEvent('localUserUpdated', message.body);
+		publisher.publishMainStream('alice', 'readAllNotifications');
+		publisher.publishBroadcastStream('emojiUpdated', { emojis: [] });
+
+		expect(redis.publish).toHaveBeenCalledTimes(3);
+		expect(redis.publish).toHaveBeenNthCalledWith(1, `${config.host}:internal`, data);
+		expect(redis.publish).toHaveBeenNthCalledWith(2, `${config.host}:streaming`, JSON.stringify({
+			channel: 'mainStream:alice', message: { type: 'readAllNotifications', body: null },
+		}));
+		expect(redis.publish).toHaveBeenNthCalledWith(3, channels.streaming, JSON.stringify({
+			channel: 'broadcast', message: { type: 'emojiUpdated', body: { emojis: [] } },
+		}));
+	});
+
+	test('only subscribes to the streaming channel while stream listeners exist', async () => {
+		subscriber.subscribeInternal(vi.fn());
+		expect(redis.subscribe).not.toHaveBeenCalled();
+
+		const [first, second] = await Promise.all([subscriber.subscribe(vi.fn()), subscriber.subscribe(vi.fn())]);
+		expect(redis.subscribe).toHaveBeenCalledExactlyOnceWith(channels.streaming);
+		first();
+		expect(redis.unsubscribe).not.toHaveBeenCalled();
+		second();
+		second();
+		expect(redis.unsubscribe).toHaveBeenCalledExactlyOnceWith(channels.streaming);
+
+		// UNSUBSCRIBE の応答を待つ間に届いたイベントは解析しない。
+		const parse = vi.spyOn(JSON, 'parse');
+		redis.emit('message', channels.streaming, JSON.stringify({ channel: 'notesStream', message: { id: 'note' } }));
+		expect(parse).not.toHaveBeenCalled();
+	});
+
+	test('does not retain listeners after a failed Redis subscription and can retry', async () => {
+		const failed = vi.fn();
+		const retried = vi.fn();
+		vi.mocked(redis.subscribe).mockRejectedValueOnce(new Error('failed'));
+		await expect(subscriber.subscribe(failed)).rejects.toThrow('failed');
+		await subscriber.subscribe(retried);
+		redis.emit('message', channels.internal, data);
+		expect(failed).not.toHaveBeenCalled();
+		expect(retried).toHaveBeenCalledExactlyOnceWith({ channel: 'internal', message });
+	});
+
+	test('parses an internal event once and shares it with all subscribers', async () => {
 		const first = vi.fn();
 		const second = vi.fn();
 		const stream = vi.fn();
 		subscriber.subscribeInternal(first);
 		subscriber.subscribeInternal(second);
-		subscriber.subscribe(stream);
+		await subscriber.subscribe(stream);
 
 		expect(redis.listenerCount('message')).toBe(1);
 		const parse = vi.spyOn(JSON, 'parse');
-		redis.emit('message', 'misskey', data);
+		redis.emit('message', channels.internal, data);
 		expect(parse).toHaveBeenCalledTimes(1);
 		expect(first).toHaveBeenCalledExactlyOnceWith(message);
 		expect(second).toHaveBeenCalledExactlyOnceWith(message);
@@ -55,13 +107,13 @@ describe('GlobalEventSubscriber', () => {
 		expect(first.mock.calls[0][0]).toBe(stream.mock.calls[0][0].message);
 	});
 
-	test('sends stream events only to stream subscribers', () => {
+	test('sends stream events only to stream subscribers', async () => {
 		const internal = vi.fn();
 		const stream = vi.fn();
 		subscriber.subscribeInternal(internal);
-		subscriber.subscribe(stream);
+		await subscriber.subscribe(stream);
 		const note = { channel: 'notesStream', message: { id: 'note' } };
-		redis.emit('message', 'misskey', JSON.stringify(note));
+		redis.emit('message', channels.streaming, JSON.stringify(note));
 		expect(internal).not.toHaveBeenCalled();
 		expect(stream).toHaveBeenCalledExactlyOnceWith(note);
 	});
@@ -73,42 +125,45 @@ describe('GlobalEventSubscriber', () => {
 		subscriber.subscribeInternal(() => { throw new Error('sync'); });
 		subscriber.subscribeInternal(async () => { throw new Error('async'); });
 		subscriber.subscribeInternal(internal);
-		subscriber.subscribe(stream);
+		await subscriber.subscribe(stream);
 
-		redis.emit('message', 'misskey', data);
+		redis.emit('message', channels.internal, data);
 		expect(internal).toHaveBeenCalledExactlyOnceWith(message);
 		expect(stream).toHaveBeenCalledTimes(1);
 		await Promise.resolve();
 		expect(log).toHaveBeenCalledTimes(2);
 	});
 
-	test('ignores malformed messages and continues receiving events', () => {
+	test('ignores malformed or misrouted messages and continues receiving events', async () => {
 		vi.spyOn(logManager, 'write').mockImplementation(() => {});
 		const internal = vi.fn();
 		const stream = vi.fn();
 		subscriber.subscribeInternal(internal);
-		subscriber.subscribe(stream);
+		await subscriber.subscribe(stream);
 
 		for (const invalid of ['{', 'null', '{}', '{"channel":"internal","message":null}']) {
-			redis.emit('message', 'misskey', invalid);
+			redis.emit('message', channels.internal, invalid);
 		}
-		redis.emit('message', 'misskey', data);
+		redis.emit('message', config.host, data);
+		redis.emit('message', channels.streaming, data);
+		redis.emit('message', channels.internal, JSON.stringify({ channel: 'notesStream', message: { id: 'note' } }));
+		redis.emit('message', channels.internal, data);
 		expect(internal).toHaveBeenCalledExactlyOnceWith(message);
 		expect(stream).toHaveBeenCalledTimes(1);
 	});
 
-	test('removes subscriptions independently and detaches from Redis on shutdown', () => {
+	test('removes subscriptions independently and detaches from Redis on shutdown', async () => {
 		const internal = vi.fn();
 		const stream = vi.fn();
 		const unsubscribe = subscriber.subscribeInternal(internal);
-		const unsubscribeStream = subscriber.subscribe(stream);
+		const unsubscribeStream = await subscriber.subscribe(stream);
 
 		unsubscribe();
-		redis.emit('message', 'misskey', data);
+		redis.emit('message', channels.internal, data);
 		expect(internal).not.toHaveBeenCalled();
 		expect(stream).toHaveBeenCalledTimes(1);
 		unsubscribeStream();
-		redis.emit('message', 'misskey', data);
+		redis.emit('message', channels.internal, data);
 		expect(stream).toHaveBeenCalledTimes(1);
 		subscriber.onApplicationShutdown();
 		expect(redis.listenerCount('message')).toBe(0);

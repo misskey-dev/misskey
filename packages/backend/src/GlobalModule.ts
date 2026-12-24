@@ -73,9 +73,15 @@ const $redisForPub: Provider = {
 
 const $redisForSub: Provider = {
 	provide: DI.redisForSub,
-	useFactory: (config: Config) => {
+	useFactory: async (config: Config) => {
 		const redis = new Redis.Redis(config.redisForPubsub);
-		redis.subscribe(config.host);
+		// サーバーとキューワーカーに共通の内部イベントだけを購読する
+		try {
+			await redis.subscribe(config.redisEventChannels.internal);
+		} catch (err) {
+			redis.disconnect();
+			throw err;
+		}
 		return redis;
 	},
 	inject: [DI.config],

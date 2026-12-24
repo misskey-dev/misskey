@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, test, expect, vi } from 'vitest';
 import { Test } from '@nestjs/testing';
 import { GlobalModule } from '@/GlobalModule.js';
 import { DI } from '@/di-symbols.js';
+import type { Config } from '@/config.js';
 import { MetaService } from '@/core/MetaService.js';
 import { CoreModule } from '@/core/CoreModule.js';
 import type { MiMeta } from '@/models/Meta.js';
@@ -66,7 +67,7 @@ describe('MetaService', () => {
 		const after = { ...meta, name: 'Updated' };
 
 		expect(redis.listenerCount('message')).toBe(1);
-		redis.emit('message', 'misskey', JSON.stringify({
+		redis.emit('message', app.get<Config>(DI.config).redisEventChannels.internal, JSON.stringify({
 			channel: 'internal',
 			message: { type: 'metaUpdated', body: { after } },
 		}));

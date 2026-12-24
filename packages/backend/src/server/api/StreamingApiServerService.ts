@@ -35,7 +35,7 @@ export class StreamingApiServerService {
 	}
 
 	@bindThis
-	public attach(server: http.Server): void {
+	public async attach(server: http.Server): Promise<void> {
 		this.#wss = new WebSocket.WebSocketServer({
 			noServer: true,
 			maxPayload: 1024 * 1024, // 1MiB
@@ -105,7 +105,7 @@ export class StreamingApiServerService {
 
 		const fanout = new StreamingChannelFanout();
 
-		this.#unsubscribe = this.globalEventSubscriber.subscribe(({ channel, message }) => {
+		this.#unsubscribe = await this.globalEventSubscriber.subscribe(({ channel, message }) => {
 			if (channel === 'internal') {
 				this.onInternalEvent(message);
 			}
