@@ -25,6 +25,12 @@ import type { ReactionService } from '../ReactionService.js';
 import type { UserEntityService } from './UserEntityService.js';
 import type { DriveFileEntityService } from './DriveFileEntityService.js';
 
+/**
+ * renote 先を detail: true で pack する深さの上限
+ * (リノート → そのリノート先の引用 → 引用先 までを表示に必要な範囲とする)
+ */
+const MAX_RENOTE_DETAIL_DEPTH = 2;
+
 // is-renote.tsとよしなにリンク
 function isPureRenote(note: MiNote): note is MiNote & { renoteId: MiNote['id']; renote: MiNote } {
 	return (
@@ -381,6 +387,7 @@ export class NoteEntityService implements OnModuleInit {
 			detail?: boolean;
 			skipHide?: boolean;
 			withReactionAndUserPairCache?: boolean;
+			_depth_?: number;
 			_hint_?: {
 				bufferedReactions: Map<MiNote['id'], { deltas: Record<string, number>; pairs: ([MiUser['id'], string])[] }> | null;
 				myReactions: Map<MiNote['id'], string | null>;
@@ -396,6 +403,7 @@ export class NoteEntityService implements OnModuleInit {
 		}, options);
 
 		const meId = me ? me.id : null;
+		const depth = opts._depth_ ?? 0;
 		const note = typeof src === 'object' ? src : await this.noteLoader.load(src);
 		const host = note.userHost;
 
@@ -476,9 +484,11 @@ export class NoteEntityService implements OnModuleInit {
 
 				// そもそもJOINしていない場合はundefined、JOINしたけど存在していなかった場合はnullで区別される
 				renote: (note.renoteId && note.renote === null) ? null : note.renoteId ? nullIfEntityNotFound(this.pack(note.renote ?? note.renoteId, me, {
-					detail: true,
+					// renote 先を詳細に含めるのは一定の深さまでとする
+					detail: depth < MAX_RENOTE_DETAIL_DEPTH,
 					skipHide: opts.skipHide,
 					withReactionAndUserPairCache: opts.withReactionAndUserPairCache,
+					_depth_: depth + 1,
 					_hint_: options?._hint_,
 				})) : undefined,
 

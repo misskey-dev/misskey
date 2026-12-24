@@ -12,17 +12,27 @@ import { DI } from '@/di-symbols.js';
 import type { UsersRepository } from '@/models/_.js';
 import type { MiUser } from '@/models/User.js';
 import type { MiNotification } from '@/models/Notification.js';
+import type { MiNote } from '@/models/Note.js';
 import { bindThis } from '@/decorators.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { PushNotificationService } from '@/core/PushNotificationService.js';
 import { NotificationEntityService } from '@/core/entities/NotificationEntityService.js';
+import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { IdService } from '@/core/IdService.js';
 import { CacheService } from '@/core/CacheService.js';
 import type { Config } from '@/config.js';
 import { UserListService } from '@/core/UserListService.js';
 import { FilterUnionByProperty, groupedNotificationTypes, obsoleteNotificationTypes } from '@/types.js';
 import { trackPromise } from '@/misc/promise-tracker.js';
+import { checkWordMute } from '@/misc/check-word-mute.js';
+import { isQuote, isRenote } from '@/misc/is-renote.js';
+import { shouldHideNoteByTime } from '@/misc/should-hide-note-by-time.js';
 // import { escapeHtml } from '@/misc/escape-html.js';
+
+/**
+ * ハードワードミュートの判定対象とする通知の種類 (他人のノートの内容を通知するもの)
+ */
+const hardWordMuteTargetNotificationTypes = new Set<MiNotification['type']>(['reply', 'mention', 'quote', 'note', 'pollEnded']);
 
 @Injectable()
 export class NotificationService implements OnApplicationShutdown {
@@ -39,6 +49,7 @@ export class NotificationService implements OnApplicationShutdown {
 		private usersRepository: UsersRepository,
 
 		private notificationEntityService: NotificationEntityService,
+		private noteEntityService: NoteEntityService,
 		private idService: IdService,
 		private globalEventService: GlobalEventService,
 		private pushNotificationService: PushNotificationService,
@@ -82,9 +93,10 @@ export class NotificationService implements OnApplicationShutdown {
 		type: T,
 		data: Omit<FilterUnionByProperty<MiNotification, 'type', T>, 'type' | 'id' | 'createdAt' | 'notifierId'>,
 		notifierId?: MiUser['id'] | null,
+		note?: MiNote | null,
 	) {
 		trackPromise(
-			this.#createNotificationInternal(notifieeId, type, data, notifierId),
+			this.#createNotificationInternal(notifieeId, type, data, notifierId, note),
 		);
 	}
 
@@ -93,6 +105,7 @@ export class NotificationService implements OnApplicationShutdown {
 		type: T,
 		data: Omit<FilterUnionByProperty<MiNotification, 'type', T>, 'type' | 'id' | 'createdAt' | 'notifierId'>,
 		notifierId?: MiUser['id'] | null,
+		note?: MiNote | null,
 	): Promise<MiNotification | null> {
 		const profile = await this.cacheService.userProfileCache.fetch(notifieeId);
 
@@ -144,6 +157,14 @@ export class NotificationService implements OnApplicationShutdown {
 				if (!isMember) {
 					return null;
 				}
+			}
+		}
+
+		// ハードワードミュートに該当するノートに関する通知は作成しない
+		// NOTE: 判定対象の種類の通知を作成する箇所では note を渡すこと
+		if (note != null && hardWordMuteTargetNotificationTypes.has(type) && profile.hardMutedWords.length > 0) {
+			if (await this.isNoteHardMuted(note, notifieeId, profile.hardMutedWords)) {
+				return null;
 			}
 		}
 
@@ -200,6 +221,47 @@ export class NotificationService implements OnApplicationShutdown {
 		}, () => { /* aborted, ignore it */ });
 
 		return notification;
+	}
+
+	@bindThis
+	private async isNoteHardMuted(
+		note: MiNote,
+		notifieeId: MiUser['id'],
+		hardMutedWords: (string[] | string)[],
+	): Promise<boolean> {
+		const appearNote = isRenote(note) && !isQuote(note) && note.renote != null ? note.renote : note;
+
+		// 自分のノートに関する通知 (自分の投票の終了など) はミュートしない
+		if (appearNote.userId === notifieeId) return false;
+
+		const notesToCheck = [appearNote, appearNote.reply, appearNote.renote].filter((x): x is MiNote => x != null);
+		for (const n of notesToCheck) {
+			if (!await checkWordMute(n, { id: notifieeId }, hardMutedWords)) continue;
+
+			// 受信者が閲覧できないノートの内容で通知の有無が変わらないようにする
+			if (await this.isNoteContentVisibleFor(n, notifieeId)) return true;
+		}
+
+		return false;
+	}
+
+	/**
+	 * ノートの本文を閲覧できるか (NoteEntityService.pack での時間経過による非表示・フォロワー限定化も考慮する)
+	 */
+	@bindThis
+	private async isNoteContentVisibleFor(note: MiNote, userId: MiUser['id']): Promise<boolean> {
+		if (note.userId === userId) return true;
+
+		const author = await this.cacheService.findUserById(note.userId);
+		const createdAt = this.idService.parse(note.id).date;
+
+		if (shouldHideNoteByTime(author.makeNotesHiddenBefore, createdAt)) return false;
+
+		const visibility = (note.visibility === 'public' || note.visibility === 'home') && shouldHideNoteByTime(author.makeNotesFollowersOnlyBefore, createdAt)
+			? 'followers'
+			: note.visibility;
+
+		return await this.noteEntityService.isVisibleForMe({ ...note, visibility }, userId);
 	}
 
 	// TODO

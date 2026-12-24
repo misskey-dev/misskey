@@ -18,6 +18,7 @@ import type { MiMeta } from '@/models/_.js';
 import { CacheService } from '@/core/CacheService.js';
 import { bindThis } from '@/decorators.js';
 import { NotificationService } from '@/core/NotificationService.js';
+import { RoleService } from '@/core/RoleService.js';
 import type { MiAccessToken } from '@/models/AccessToken.js';
 import type { MiUser } from '@/models/User.js';
 import { MainChannel } from '@/server/api/stream/channels/main.js';
@@ -74,6 +75,7 @@ export default class Connection {
 	constructor(
 		private moduleRef: ModuleRef,
 		private notificationService: NotificationService,
+		private roleService: RoleService,
 		private cacheService: CacheService,
 		private channelFollowingService: ChannelFollowingService,
 		private channelMutingService: ChannelMutingService,
@@ -319,6 +321,10 @@ export default class Connection {
 
 		if (this.token && ((channelConstructor.kind && !this.token.permission.some(p => p === channelConstructor.kind))
 			|| (!channelConstructor.kind && channelConstructor.requireCredential))) {
+			return;
+		}
+
+		if (channelConstructor.requireModerator && !await this.roleService.isModerator(this.user ?? null)) {
 			return;
 		}
 

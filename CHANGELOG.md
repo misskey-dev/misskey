@@ -1,5 +1,10 @@
 ## 2026.12.1
 
+### Note
+- ファイルアップロードAPI（`drive/files/create`）で認証トークンをフォームで送る場合は、`i` を `file` より前に送信してください。`Authorization` ヘッダーを使った Bearer 認証に変更はありません。
+- ストリーミングAPIのadmin、queueStats、serverStatsチャンネルはモデレーター・管理者のみ接続可能になりました
+	- 併せて、Misskey Webのサーバーメトリクスとジョブキューのウィジェットはモデレーター・管理者のみ設置可能になりました
+
 ### General
 -
 
@@ -12,11 +17,22 @@
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1717)
 - Fix: 一部のモバイル端末で画像エフェクトの「ティアリング」「ブロックノイズ」が描画されない問題を修正  
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1716)
+- Fix: ソフトワードミュートに合致したノートの文面が、通知のトースト表示で省略されない問題を修正
 
 ### Server
-- パフォーマンスの改善
-- メモリ使用量の削減
+- Enhance: パフォーマンスの改善
+- Enhance: メモリ使用量の削減
+- Fix: ハードワードミュートに合致したノートが通知される問題を修正
+- Fix: 凍結・移行済みのアカウントの予約投稿が予定時刻に投稿される問題を修正
+- Fix: ActivityPub の featured コレクションでノートを返信先込みで出力しないように
+- Fix: 承認済みフォローリクエストの通知が再表示される問題を修正
+- Fix: ユーザー名の補完候補でフォロー中のユーザーが優先表示されない問題を修正
+- Fix: DeepLでの翻訳時、繁体字中国語が簡体字に翻訳される問題を修正
+- Fix: セキュリティに関する修正
 
+### Misskey.js
+- Fix: プレリリース版を `latest` タグでpublishしないように
+  - 今後プレリリース版は `next` タグで公開されます。 `npm install misskey-js@next`
 
 ## 2026.12.0
 
