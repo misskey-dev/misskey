@@ -54,8 +54,8 @@ export class ServerStatsService implements OnApplicationShutdown {
 					active: round(memStats.active),
 				},
 				net: {
-					rx: round(Math.max(0, netStats.rx_sec)),
-					tx: round(Math.max(0, netStats.tx_sec)),
+					rx: round(Math.max(0, netStats.rx_sec ?? 0)),
+					tx: round(Math.max(0, netStats.tx_sec ?? 0)),
 				},
 				fs: {
 					r: round(Math.max(0, fsStats.rIO_sec ?? 0)),

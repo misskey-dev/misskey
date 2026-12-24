@@ -593,8 +593,8 @@ importers:
         specifier: 2.1.0
         version: 2.1.0
       systeminformation:
-        specifier: 5.33.34
-        version: 5.33.34
+        specifier: 6.0.2
+        version: 6.0.2
       tinycolor2:
         specifier: 1.6.0
         version: 1.6.0
@@ -1500,8 +1500,8 @@ importers:
   packages/misskey-js/generator:
     devDependencies:
       '@readme/openapi-parser':
-        specifier: 11.0.0
-        version: 11.0.0(@scalar/openapi-types@0.9.10)
+        specifier: 12.0.0
+        version: 12.0.0(@scalar/openapi-types@0.9.10)
       '@scalar/openapi-types':
         specifier: 0.9.10
         version: 0.9.10
@@ -3053,8 +3053,8 @@ packages:
     peerDependencies:
       ajv: 4.11.8 - 8
 
-  '@readme/openapi-parser@11.0.0':
-    resolution: {integrity: sha512-8dEfU4yIJg8BuFLDHg4tiKZQODQKpyZCHge7WpTA2CAtdCgJVBYFnO3BpmxFvI5zW5AkfJEK0hXKzGRCsxzQlw==}
+  '@readme/openapi-parser@12.0.0':
+    resolution: {integrity: sha512-YbQ1HZoi/4Xss688Wwq8zl+KWb/sqjVXmh9VvrikiUZCpxpvVcuf59YSjmSL0LhYxbLI5NvdM15shKGS1SHaog==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
       '@scalar/openapi-types': '>=0.9.0'
@@ -7651,9 +7651,9 @@ packages:
     resolution: {integrity: sha512-gAQ9qrUN/UCypHtGFbbe7Rc/f9bzO88IwrG8TDo/aMKAApKyD6E3W4Cm0EfhfBb6Z6SKt59tTCTfD+n1xmAvMg==}
     engines: {node: '>=16.0.0'}
 
-  systeminformation@5.33.34:
-    resolution: {integrity: sha512-BZiyKcaViToXdvv29HerUu0KMaT1oCv4Z4pX93W6ev3SRDvLEVYnVWVH7FIEb720lypG6fes7jElG1Wyfyk8QA==}
-    engines: {node: '>=10.0.0'}
+  systeminformation@6.0.2:
+    resolution: {integrity: sha512-Gf4gIen6xdwP+fQ+zCszeEGl36TJOa0TsxkjGL4VO4yzMnwI2OJnPLiiux2E4As4ZxrvbVKSy60Cq0uvDS1naQ==}
+    engines: {node: '>=20.0.0'}
     os: [darwin, linux, win32, freebsd, openbsd, netbsd, sunos, android]
     hasBin: true
 
@@ -9800,7 +9800,7 @@ snapshots:
       leven: 3.1.0
       picocolors: 1.1.1
 
-  '@readme/openapi-parser@11.0.0(@scalar/openapi-types@0.9.10)':
+  '@readme/openapi-parser@12.0.0(@scalar/openapi-types@0.9.10)':
     dependencies:
       '@apidevtools/json-schema-ref-parser': 16.1.3(@types/json-schema@7.0.15)
       '@readme/better-ajv-errors': 2.4.0(ajv@8.20.0)
@@ -15499,7 +15499,7 @@ snapshots:
 
   sync-message-port@1.2.0: {}
 
-  systeminformation@5.33.34: {}
+  systeminformation@6.0.2: {}
 
   tagged-tag@1.0.0: {}
 
