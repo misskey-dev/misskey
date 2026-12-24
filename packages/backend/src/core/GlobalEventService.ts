@@ -372,11 +372,14 @@ export class GlobalEventService {
 			{ type: type, body: value };
 
 		const channels = this.config.redisEventChannels;
-		// 受信側が本文の解析前に購読者の有無を判定できるよう、channel を先頭に置く
-		this.redisForPub.publish(channel === 'internal' ? channels.internal : channels.streaming, JSON.stringify({
-			channel: channel,
-			message: message,
-		}));
+		if (channel === 'internal') {
+			this.redisForPub.publish(channels.internal, JSON.stringify({ channel, message }));
+			return;
+		}
+
+		// 本文を文字列化する前に受信側で購読者の有無を判定できるよう、チャンネル名と JSON を LF で区切る
+		if (channel.includes('\n')) throw new Error('Stream channel must not contain a newline');
+		this.redisForPub.publish(channels.streaming, channel + '\n' + JSON.stringify(message));
 	}
 
 	@bindThis

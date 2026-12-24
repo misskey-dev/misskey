@@ -110,10 +110,14 @@ describe('StreamingApiServerService', () => {
 	}
 
 	function publishInternalEvent(type: string, body: unknown) {
-		redisForSub.emit('message', config.redisEventChannels.internal, JSON.stringify({
+		redisForSub.emit('messageBuffer', Buffer.from(config.redisEventChannels.internal), Buffer.from(JSON.stringify({
 			channel: 'internal',
 			message: { type, body },
-		}));
+		})));
+	}
+
+	function publishStreamEvent(channel: string, message: unknown) {
+		redisForSub.emit('messageBuffer', Buffer.from(config.redisEventChannels.streaming), Buffer.from(channel + '\n' + JSON.stringify(message)));
 	}
 
 	function waitForClose(client: WebSocket.WebSocket): Promise<number> {
@@ -136,13 +140,12 @@ describe('StreamingApiServerService', () => {
 			dispose: () => {},
 		});
 		const client = await connect(null);
-		const data = JSON.stringify({ channel: 'notesStream', message: { id: 'note' } });
-		redisForSub.emit('message', config.redisEventChannels.streaming, data);
+		publishStreamEvent('notesStream', { id: 'note' });
 		expect(onNote).toHaveBeenCalledExactlyOnceWith({ id: 'note' });
 
 		const detached = service.detach();
 		expect(redisForSub.unsubscribe).toHaveBeenCalledExactlyOnceWith(config.redisEventChannels.streaming);
-		redisForSub.emit('message', config.redisEventChannels.streaming, data);
+		publishStreamEvent('notesStream', { id: 'note' });
 		expect(onNote).toHaveBeenCalledTimes(1);
 		client.close();
 		await detached;
@@ -159,9 +162,7 @@ describe('StreamingApiServerService', () => {
 		});
 		await connect(null);
 
-		const emit = (id: string) => redisForSub.emit('message', config.redisEventChannels.streaming, JSON.stringify({
-			channel: `noteStream:${id}`, message: { type: 'updated', body: { id } },
-		}));
+		const emit = (id: string) => publishStreamEvent(`noteStream:${id}`, { type: 'updated', body: { id } });
 		const parse = vi.spyOn(JSON, 'parse');
 		emit('two');
 		expect(parse).not.toHaveBeenCalled();

@@ -19,7 +19,7 @@ test('the queue worker receives only internal events from Redis', async () => {
 		const publisher = app.get(GlobalEventService);
 		const received = vi.fn();
 		const internal = vi.fn();
-		app.get<Redis>(DI.redisForSub).on('message', received);
+		app.get<Redis>(DI.redisForSub).on('messageBuffer', received);
 		app.get(GlobalEventSubscriber).subscribeInternal(internal);
 
 		// 同じ接続で順に発行し、後続の内部イベントが届いた時点で Redis からの受信内容を確認する。
@@ -28,7 +28,7 @@ test('the queue worker receives only internal events from Redis', async () => {
 		publisher.publishInternalEvent('accessTokenRevoked', body);
 
 		await vi.waitFor(() => expect(internal).toHaveBeenCalledExactlyOnceWith({ type: 'accessTokenRevoked', body }));
-		expect(received).toHaveBeenCalledExactlyOnceWith(app.get<Config>(DI.config).redisEventChannels.internal, expect.any(String));
+		expect(received).toHaveBeenCalledExactlyOnceWith(Buffer.from(app.get<Config>(DI.config).redisEventChannels.internal), expect.any(Buffer));
 	} finally {
 		await app.close();
 	}

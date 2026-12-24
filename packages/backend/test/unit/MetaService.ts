@@ -66,11 +66,12 @@ describe('MetaService', () => {
 		const meta = app.get<MiMeta>(DI.meta);
 		const after = { ...meta, name: 'Updated' };
 
-		expect(redis.listenerCount('message')).toBe(1);
-		redis.emit('message', app.get<Config>(DI.config).redisEventChannels.internal, JSON.stringify({
+		expect(redis.listenerCount('messageBuffer')).toBe(1);
+		const channel = app.get<Config>(DI.config).redisEventChannels.internal;
+		redis.emit('messageBuffer', Buffer.from(channel), Buffer.from(JSON.stringify({
 			channel: 'internal',
 			message: { type: 'metaUpdated', body: { after } },
-		}));
+		})));
 
 		expect(meta.name).toBe('Updated');
 		expect((await metaService.fetch()).name).toBe('Updated');

@@ -26,32 +26,21 @@ type ChannelFilter = (channel: string) => boolean;
 
 const logger = new Logger('global-event');
 
-// GlobalEventService.publish が先頭に出力するチャンネル名だけを読む。
-// エスケープを含む名前や異なるキー順・空白の場合は通常の JSON.parse に任せる
-const channelPrefix = '{"channel":"';
-
-function peekStreamChannel(data: string): string | undefined {
-	if (!data.startsWith(channelPrefix)) return undefined;
-	const end = data.indexOf('"', channelPrefix.length);
-	if (end < 0 || !data.startsWith(',"message":', end + 1)) return undefined;
-	const channel = data.slice(channelPrefix.length, end);
-	return channel.includes('\\') ? undefined : channel;
-}
-
-function parseEvent(data: string): GlobalEvent | undefined {
+function parseJson(data: Buffer, start = 0): unknown {
 	try {
-		const event: GlobalEvent = JSON.parse(data);
-		if (typeof event?.channel === 'string' && 'message' in event) return event;
+		return JSON.parse(data.toString('utf8', start));
 	} catch {
 		// JSON のパースエラーにはメッセージの一部が含まれることがあるため記録しない
 		logger.warn('Invalid global event JSON');
+		return undefined;
 	}
-	return undefined;
 }
 
 /** Redis の購読接続ごとに一度だけ解析する。受信したオブジェクトは各購読者で共有するため変更しないこと。 */
 @Injectable()
 export class GlobalEventSubscriber implements OnApplicationShutdown {
+	private readonly internalChannel: Buffer;
+	private readonly streamingChannel: Buffer;
 	private readonly internalListeners = new Set<Listener<InternalEvent>>();
 	private readonly streamListeners = new Map<Listener<GlobalEvent>, ChannelFilter | undefined>();
 	private streamingSubscription: Promise<unknown> | null = null;
@@ -63,7 +52,9 @@ export class GlobalEventSubscriber implements OnApplicationShutdown {
 		@Inject(DI.config)
 		private config: Config,
 	) {
-		this.redisForSub.on('message', this.onMessage);
+		this.internalChannel = Buffer.from(config.redisEventChannels.internal);
+		this.streamingChannel = Buffer.from(config.redisEventChannels.streaming);
+		this.redisForSub.on('messageBuffer', this.onMessage);
 	}
 
 	public subscribeInternal(listener: Listener<InternalEvent>): () => void {
@@ -93,35 +84,34 @@ export class GlobalEventSubscriber implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	private onMessage(channel: string, data: string): void {
-		const channels = this.config.redisEventChannels;
-		if (channel === channels.internal) {
+	private onMessage(channel: Buffer, data: Buffer): void {
+		if (channel.equals(this.internalChannel)) {
 			if (this.internalListeners.size === 0 && this.streamListeners.size === 0) return;
-			const event = parseEvent(data);
+			const event = parseJson(data) as GlobalEvent | undefined;
 			if (event?.channel !== 'internal' || typeof event.message?.type !== 'string') return;
 			this.dispatch(this.internalListeners, event.message);
 			this.dispatch(this.streamListeners.keys(), event);
-		} else if (channel === channels.streaming && this.streamListeners.size > 0) {
+		} else if (channel.equals(this.streamingChannel) && this.streamListeners.size > 0) {
 			this.dispatchStream(data);
 		}
 	}
 
-	private dispatchStream(data: string): void {
-		let channel = peekStreamChannel(data);
-		let event: GlobalEvent | undefined;
-		if (channel == null) {
-			event = parseEvent(data);
-			if (event == null) return;
-			channel = event.channel;
-		}
+	private dispatchStream(data: Buffer): void {
+		const end = data.indexOf(0x0a); // LF
+		if (end <= 0 || end === data.length - 1) return;
+		const channel = data.toString('utf8', 0, end);
 		if (channel === 'internal') return;
 
+		let event: GlobalEvent | undefined;
 		for (const [listener, hasSubscribers] of this.streamListeners) {
 			try {
 				if (hasSubscribers && !hasSubscribers(channel)) continue;
-				// 最初の配信先が見つかったときだけ解析し、以降の配信先でも共有する
-				event ??= parseEvent(data);
-				if (event?.channel !== channel) return;
+				// 最初の配信先が見つかったときだけ本文をデコード・解析し、以降の配信先でも共有する
+				if (event == null) {
+					const message = parseJson(data, end + 1);
+					if (message == null || typeof message !== 'object') return;
+					event = { channel, message } as GlobalEvent;
+				}
 				listener(event)?.catch(this.onError);
 			} catch (err) {
 				this.onError(err);
@@ -146,7 +136,7 @@ export class GlobalEventSubscriber implements OnApplicationShutdown {
 	}
 
 	public onApplicationShutdown(): void {
-		this.redisForSub.off('message', this.onMessage);
+		this.redisForSub.off('messageBuffer', this.onMessage);
 		this.internalListeners.clear();
 		this.streamListeners.clear();
 	}
