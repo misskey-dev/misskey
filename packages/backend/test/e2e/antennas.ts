@@ -103,10 +103,8 @@ describe('アンテナ', () => {
 		await api('admin/suspend-user', { userId: userSuspended.id }, root);
 		userDeletedBySelf = await signup({ username: 'userDeletedBySelf', password: 'userDeletedBySelf' });
 		await post(userDeletedBySelf, { text: 'test' });
-		await api('i/delete-account', { password: 'userDeletedBySelf' }, userDeletedBySelf);
 		userDeletedByAdmin = await signup({ username: 'userDeletedByAdmin' });
 		await post(userDeletedByAdmin, { text: 'test' });
-		await api('admin/delete-account', { userId: userDeletedByAdmin.id }, root);
 		userFollowedByAlice = await signup({ username: 'userFollowedByAlice' });
 		await post(userFollowedByAlice, { text: 'test' });
 		await api('following/create', { userId: userFollowedByAlice.id }, alice);
@@ -560,11 +558,26 @@ describe('アンテナ', () => {
 				],
 			},
 			{
+				// 削除済ユーザーは投稿できないので、投稿してから削除する。
 				label: '削除ユーザーのノートも含まれる',
 				parameters: () => ({}),
 				posts: [
-					{ note: (): Promise<Note> => post(userDeletedBySelf, { text: `${keyword}` }), included: true },
-					{ note: (): Promise<Note> => post(userDeletedByAdmin, { text: `${keyword}` }), included: true },
+					{
+						note: async (): Promise<Note> => {
+							const note = await post(userDeletedBySelf, { text: `${keyword}` });
+							await successfulApiCall({ endpoint: 'i/delete-account', parameters: { password: 'userDeletedBySelf' }, user: userDeletedBySelf });
+							return note;
+						},
+						included: true,
+					},
+					{
+						note: async (): Promise<Note> => {
+							const note = await post(userDeletedByAdmin, { text: `${keyword}` });
+							await successfulApiCall({ endpoint: 'admin/delete-account', parameters: { userId: userDeletedByAdmin.id }, user: root });
+							return note;
+						},
+						included: true,
+					},
 				],
 			},
 			{
