@@ -139,6 +139,18 @@ describe('Endpoints', () => {
 
 			assert.strictEqual(res.status, 200);
 		});
+
+		test('削除処理中のユーザーはサインインできない', async () => {
+			const user = await signup({ username: 'deletedsignin', password: 'deletedsignin' });
+			await api('i/delete-account', { password: 'deletedsignin' }, user);
+
+			const res = await api('signin-flow', {
+				username: 'deletedsignin',
+				password: 'deletedsignin',
+			});
+
+			assert.strictEqual(res.status, 404);
+		});
 	});
 
 	describe('i/update', () => {

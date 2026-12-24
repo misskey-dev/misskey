@@ -3448,6 +3448,7 @@ _imageEffector:
     hue: "色调"
     brightness: "亮度"
     saturation: "饱和度"
+    whiteBalance: "白平衡"
     max: "最大值"
     min: "最小值"
     direction: "方向"
