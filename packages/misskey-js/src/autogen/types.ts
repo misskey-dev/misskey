@@ -3060,7 +3060,7 @@ export type paths = {
          * notes/drafts/create
          * @description No description provided.
          *
-         *     **Credential required**: *Yes* / **Permission**: *write:account*
+         *     **Credential required**: *Yes* / **Permission**: *write:notes*
          */
         post: operations['notes___drafts___create'];
     };
@@ -3069,7 +3069,7 @@ export type paths = {
          * notes/drafts/delete
          * @description No description provided.
          *
-         *     **Credential required**: *Yes* / **Permission**: *write:account*
+         *     **Credential required**: *Yes* / **Permission**: *write:notes*
          */
         post: operations['notes___drafts___delete'];
     };
@@ -3087,7 +3087,7 @@ export type paths = {
          * notes/drafts/update
          * @description No description provided.
          *
-         *     **Credential required**: *Yes* / **Permission**: *write:account*
+         *     **Credential required**: *Yes* / **Permission**: *write:notes*
          */
         post: operations['notes___drafts___update'];
     };
