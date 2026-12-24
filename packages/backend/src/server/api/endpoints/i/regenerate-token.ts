@@ -56,8 +56,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			});
 
 			// Publish event
-			this.globalEventService.publishInternalEvent('userTokenRegenerated', { id: me.id, oldToken, newToken });
+			// userTokenRegenerated を受けて旧トークンによるストリーミング接続が切断されるため、
+			// myTokenRegenerated が切断前にクライアントへ届くよう先に発行する
 			this.globalEventService.publishMainStream(me.id, 'myTokenRegenerated');
+			this.globalEventService.publishInternalEvent('userTokenRegenerated', { id: me.id, oldToken, newToken });
 		});
 	}
 }
