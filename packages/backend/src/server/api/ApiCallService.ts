@@ -19,9 +19,10 @@ import { ApiError } from './error.js';
 import { RateLimiterService } from './RateLimiterService.js';
 import { ApiLoggerService } from './ApiLoggerService.js';
 import { AuthenticateService, AuthenticationError } from './AuthenticateService.js';
+import { parseMultipartBody, type MultipartLimits } from './parse-multipart-body.js';
 import type { OnApplicationShutdown } from '@nestjs/common';
 import type { IEndpointMeta, IEndpoint } from './endpoints.js';
-import type { ApiContext, ApiMultipartData } from './ApiServerTypes.js';
+import type { ApiContext } from './ApiServerTypes.js';
 
 /** IPの記録済みかどうかを覚えておくユーザー数の上限 */
 const MAX_USER_IP_HISTORIES = 20_000;
@@ -170,7 +171,9 @@ export class ApiCallService implements OnApplicationShutdown {
 		}
 
 		return this.telemetryService.startSpan('API: ' + endpoint.name, () => this.authenticateService.authenticate(token).then(([user, app]) => {
-			return this.call(endpoint, user, app, body, null, ctx).then(result => {
+			return this.checkAccess(endpoint, user, app, ctx).then(() => {
+				return this.call(endpoint, user, app, body, null, ctx);
+			}).then(result => {
 				if (isGet && endpoint.meta.cacheSec && !token && !user) {
 					ctx.header('Cache-Control', `public, max-age=${endpoint.meta.cacheSec}`);
 				}
@@ -190,47 +193,67 @@ export class ApiCallService implements OnApplicationShutdown {
 	public async handleMultipartRequest(
 		endpoint: IEndpoint & { exec: any },
 		ctx: ApiContext,
-		multipartData: ApiMultipartData | null,
+		limits: MultipartLimits,
 	): Promise<Response> {
-		if (multipartData == null) {
-			return ctx.body(null, 400);
-		}
-		const { path, cleanup } = multipartData;
-
-		const fields = {} as Record<string, unknown>;
-		for (const [k, v] of Object.entries(multipartData.fields)) {
-			fields[k] = v;
-		}
-
 		// https://datatracker.ietf.org/doc/html/rfc6750.html#section-2.1 (case sensitive)
 		const authorization = ctx.req.header('authorization');
-		const token = authorization?.startsWith('Bearer ')
+		const bearerToken = authorization?.startsWith('Bearer ')
 			? authorization.slice(7)
-			: fields['i'];
-		if (token != null && typeof token !== 'string') {
-			cleanup();
-			return ctx.body(null, 400);
-		}
+			: undefined;
 
-		return await this.telemetryService.startSpan('API: ' + endpoint.name, () => this.authenticateService.authenticate(token).then(([user, app]) => {
-			const res = this.call(endpoint, user, app, fields, {
-				name: multipartData.filename,
-				path: path,
-			}, ctx).then(res => {
-				return this.send(ctx, res);
-			}).catch((err: ApiError) => {
-				return this.#sendApiError(ctx, err);
+		return await this.telemetryService.startSpan('API: ' + endpoint.name, async () => {
+			let user: MiLocalUser | null = null;
+			let app: MiAccessToken | null = null;
+
+			// ファイルより後のフィールドは受信順に依存させず、ファイルより前に届いた値だけで認証情報を確定する。
+			// 認証・権限・レートリミットを確認してから一時ファイルを作り、拒否するアップロードをディスクへ書き出さない
+			const multipartData = await parseMultipartBody(ctx, limits, async (fieldsBeforeFile) => {
+				const token = bearerToken ?? fieldsBeforeFile['i'];
+				if (token != null && typeof token !== 'string') {
+					return ctx.body(null, 400);
+				}
+
+				try {
+					[user, app] = await this.authenticateService.authenticate(token);
+				} catch (err) {
+					return this.#sendAuthenticationError(ctx, err);
+				}
+
+				if (user) {
+					this.logIp(ctx.var.ip, user);
+				}
+
+				try {
+					await this.checkAccess(endpoint, user, app, ctx);
+				} catch (err) {
+					return err instanceof ApiError
+						? this.#sendApiError(ctx, err)
+						: this.#sendAuthenticationError(ctx, err);
+				}
+
+				return null;
 			});
+			if (multipartData instanceof Response) return multipartData;
+			if (multipartData == null) return ctx.body(null, 400);
 
-			if (user) {
-				this.logIp(ctx.var.ip, user);
+			const { path, cleanup, fields } = multipartData;
+			try {
+				// ファイルの後に別の認証トークンを送って、認証済みのユーザーを差し替えさせない
+				if (bearerToken == null && Array.isArray(fields['i'])) {
+					return ctx.body(null, 400);
+				}
+
+				return await this.call(endpoint, user, app, fields, {
+					name: multipartData.filename,
+					path,
+				}, ctx).then(res => {
+					return this.send(ctx, res);
+				}).catch((err: ApiError) => {
+					return this.#sendApiError(ctx, err);
+				});
+			} finally {
+				cleanup();
 			}
-
-			return res;
-		}).catch(err => {
-			return this.#sendAuthenticationError(ctx, err);
-		})).finally(() => {
-			cleanup();
 		});
 	}
 
@@ -295,17 +318,12 @@ export class ApiCallService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	private async call(
-		ep: IEndpoint & { exec: any },
+	private async checkAccess(
+		ep: IEndpoint,
 		user: MiLocalUser | null | undefined,
 		token: MiAccessToken | null | undefined,
-		data: any,
-		file: {
-			name: string;
-			path: string;
-		} | null,
 		ctx: ApiContext,
-	) {
+	): Promise<void> {
 		const isSecure = user != null && token == null;
 
 		if (ep.meta.secure && !isSecure) {
@@ -421,7 +439,20 @@ export class ApiCallService implements OnApplicationShutdown {
 				id: '1370e5b7-d4eb-4566-bb1d-7748ee6a1838',
 			});
 		}
+	}
 
+	@bindThis
+	private async call(
+		ep: IEndpoint & { exec: any },
+		user: MiLocalUser | null | undefined,
+		token: MiAccessToken | null | undefined,
+		data: any,
+		file: {
+			name: string;
+			path: string;
+		} | null,
+		ctx: ApiContext,
+	) {
 		// Cast non JSON input
 		if ((ep.meta.requireFile || ctx.req.method === 'GET' || ctx.req.method === 'HEAD') && ep.params.properties) {
 			for (const k of Object.keys(ep.params.properties)) {
@@ -445,7 +476,7 @@ export class ApiCallService implements OnApplicationShutdown {
 
 		// The API span starts in handleRequest/handleMultipartRequest so it also covers
 		// authentication, rate limiting, and parameter validation.
-		return await ep.exec(data, user, token, file, ip, ctx.req.header())
+		return await ep.exec(data, user, token, file, ctx.var.ip, ctx.req.header())
 			.catch((err: Error) => this.#onExecError(ep, data, err, user?.id));
 	}
 

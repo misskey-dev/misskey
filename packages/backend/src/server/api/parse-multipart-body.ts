@@ -30,16 +30,24 @@ type UploadedFile = {
 };
 
 /**
+ * ファイルの受信を始める直前に呼ばれる。
+ * 受信を続けない場合は、その時点で返すResponseを返す。
+ */
+export type BeforeFileHandler = (fieldsBeforeFile: Readonly<Record<string, unknown>>) => Promise<Response | null>;
+
+/**
  * ファイルを1つだけ含むmultipartの本文を、メモリへ溜めずに一時ファイルへ書き出しながら解釈する
  *
  * - 本文が不正な場合は400
  * - ファイルが複数ある場合や、ファイル・フィールドの数・サイズが制限を超えていた場合は413
+ * - beforeFileがResponseを返した場合はそのResponse
  *
  * をそれぞれResponseとして返す。ファイルが含まれていない場合はnullを返す。
  * フィールドはファイルの前後どちらに置かれていても受け付ける。
+ * beforeFileにはファイルより前に届いたフィールドだけが渡され、それが解決するまで一時ファイルは作られない。
  * 成功した場合、呼び出し元は使い終わった一時ファイルをcleanupで削除すること。
  */
-export async function parseMultipartBody(ctx: ApiContext, limits: MultipartLimits): Promise<ApiMultipartData | Response | null> {
+export async function parseMultipartBody(ctx: ApiContext, limits: MultipartLimits, beforeFile?: BeforeFileHandler): Promise<ApiMultipartData | Response | null> {
 	const contentType = ctx.req.header('content-type');
 	const body = ctx.req.raw.body;
 	if (contentType == null || body == null || !/^multipart\/form-data(?:;|$)/i.test(contentType.trim())) {
@@ -68,11 +76,11 @@ export async function parseMultipartBody(ctx: ApiContext, limits: MultipartLimit
 	const fields: Record<string, unknown> = Object.create(null);
 	// コールバック内で代入するため、nullへの絞り込みを避ける
 	let file = null as UploadedFile | null;
-	let failure = null as 400 | 413 | null;
+	let failure = null as 400 | 413 | Response | null;
 
-	// 制限を超えた時点で読み取りを打ち切る。残りの本文を読み捨てるより先に応答を返すため。
+	// 制限を超えた時点や受信を拒否した時点で読み取りを打ち切る。残りの本文を読み捨てるより先に応答を返すため。
 	// 本文を読み終えた後に検出した場合もpipelineを終わらせるため、busboy自体も破棄する。
-	const fail = (status: 400 | 413) => {
+	const fail = (status: 400 | 413 | Response) => {
 		failure ??= status;
 		input.destroy();
 		busboy.destroy();
@@ -113,7 +121,19 @@ export async function parseMultipartBody(ctx: ApiContext, limits: MultipartLimit
 
 		fileStream.on('limit', () => fail(413));
 
-		const written = createTemp().then(async ([path, cleanup]) => {
+		// ファイルを読み進めるまで後続のpartは解釈されないため、この時点のフィールドはファイルより前に届いたものだけになる
+		const fieldsBeforeFile = Object.assign(Object.create(null), fields) as Record<string, unknown>;
+
+		const written = (async (): Promise<[string, () => void]> => {
+			const rejected = await beforeFile?.(fieldsBeforeFile);
+			if (rejected != null) {
+				fail(rejected);
+				throw new Error('The multipart request was rejected');
+			}
+			// beforeFileの解決を待つ間に失敗していた場合は、一時ファイルを作らない
+			if (failure != null || fileStream.destroyed) throw new Error('The multipart request was aborted');
+
+			const [path, cleanup] = await createTemp();
 			try {
 				// 一時ファイルの作成中に失敗していた場合、破棄済みのstreamをfsへpipelineすると決着しないため先に打ち切る
 				if (fileStream.destroyed) throw new Error('The multipart request was aborted');
@@ -122,8 +142,8 @@ export async function parseMultipartBody(ctx: ApiContext, limits: MultipartLimit
 				cleanup();
 				throw err;
 			}
-			return [path, cleanup] as [string, () => void];
-		});
+			return [path, cleanup];
+		})();
 		// 失敗時はparse全体のエラーとして扱うため、ここではunhandled rejectionにしない
 		written.catch(() => {});
 
@@ -140,7 +160,7 @@ export async function parseMultipartBody(ctx: ApiContext, limits: MultipartLimit
 
 	if (failure != null || !parsed || (file != null && uploaded == null)) {
 		uploaded?.[1]();
-		return ctx.body(null, failure ?? 400);
+		return failure instanceof Response ? failure : ctx.body(null, failure ?? 400);
 	}
 
 	if (file == null || uploaded == null) {

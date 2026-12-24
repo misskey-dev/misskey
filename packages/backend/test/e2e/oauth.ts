@@ -20,11 +20,11 @@ import {
 	ResourceOwnerPassword,
 } from 'simple-oauth2';
 import pkceChallenge from 'pkce-challenge';
-import * as htmlParser from 'node-html-parser';
 import { Hono } from 'hono';
 import type { Handler } from 'hono';
 import { serve } from '@hono/node-server';
 import { api, port, sendEnvUpdateRequest, signup } from '../utils.js';
+import { findMetaContent, parseUntrustedHtml } from '@/misc/parse-untrusted-html.js';
 import type * as misskey from 'misskey-js';
 
 const host = `http://127.0.0.1:${port}`;
@@ -77,11 +77,11 @@ const clientConfig: ModuleOptions<'client_id'> = {
 };
 
 function getMeta(html: string): { transactionId: string | undefined, clientName: string | undefined, clientLogo: string | undefined } {
-	const doc = htmlParser.parse(`<div>${html}</div>`);
+	const doc = parseUntrustedHtml(html);
 	return {
-		transactionId: doc.querySelector('meta[name="misskey:oauth:transaction-id"]')?.attributes.content,
-		clientName: doc.querySelector('meta[name="misskey:oauth:client-name"]')?.attributes.content,
-		clientLogo: doc.querySelector('meta[name="misskey:oauth:client-logo"]')?.attributes.content,
+		transactionId: findMetaContent(doc, 'name', 'misskey:oauth:transaction-id'),
+		clientName: findMetaContent(doc, 'name', 'misskey:oauth:client-name'),
+		clientLogo: findMetaContent(doc, 'name', 'misskey:oauth:client-logo'),
 	};
 }
 

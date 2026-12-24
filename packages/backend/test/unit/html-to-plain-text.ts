@@ -5,8 +5,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
-import { parse } from 'node-html-parser';
 import { htmlToPlainText } from '@/misc/html-to-plain-text.js';
+import { findMetaContent, parseUntrustedHtml } from '@/misc/parse-untrusted-html.js';
 import { ClientServerService } from '@/server/web/ClientServerService.js';
 import { HtmlTemplateService } from '@/server/web/HtmlTemplateService.js';
 import { defaultDescription } from '@/server/web/views/_.js';
@@ -76,9 +76,9 @@ describe('HTML descriptions as plain text', () => {
 		const response = await app.request('/');
 		const body = await response.text();
 		expect(response.status, JSON.stringify(clientLoggerService.logger.error.mock.calls)).toBe(200);
-		const document = parse(body);
-		expect(document.querySelector('meta[name="description"]')?.getAttribute('content')).toBe(expected);
-		expect(document.querySelector('meta[property="og:description"]')?.getAttribute('content')).toBe(expected ?? defaultDescription);
+		const document = parseUntrustedHtml(body);
+		expect(findMetaContent(document, 'name', 'description')).toBe(expected);
+		expect(findMetaContent(document, 'property', 'og:description')).toBe(expected ?? defaultDescription);
 		expect(body).not.toContain('&lt;span');
 		expect(body).not.toContain('&lt;br');
 	});

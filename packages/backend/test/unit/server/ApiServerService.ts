@@ -11,6 +11,7 @@ import type { ApiCallService } from '@/server/api/ApiCallService.js';
 import { ApiServerService } from '@/server/api/ApiServerService.js';
 import type { ApiEnv } from '@/server/api/ApiServerTypes.js';
 import type { EndpointHandler } from '@/server/api/endpoint-registry.js';
+import { parseMultipartBody } from '@/server/api/parse-multipart-body.js';
 import { registerHttpAccessLog } from '@/server/http-access-log.js';
 
 vi.mock('@/server/api/endpoint-registry.js', () => ({
@@ -47,7 +48,10 @@ describe('ApiServerService routing', () => {
 
 		const apiCallService: Pick<ApiCallService, 'handleRequest' | 'handleMultipartRequest'> = {
 			handleRequest,
-			async handleMultipartRequest(endpoint, ctx, multipartData) {
+			// 本番のApiCallServiceと同じく、渡された上限で本文を解釈する
+			async handleMultipartRequest(endpoint, ctx, limits) {
+				const multipartData = await parseMultipartBody(ctx, limits);
+				if (multipartData instanceof Response) return multipartData;
 				const size = multipartData == null ? undefined : (await fs.promises.stat(multipartData.path)).size;
 				multipartData?.cleanup();
 				return ctx.json({ handler: await endpoint.exec(), size });

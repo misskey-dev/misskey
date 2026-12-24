@@ -146,6 +146,26 @@ describe('Note', () => {
 		assert.strictEqual(res.body.createdNote.renote.text, bobPost.text);
 	});
 
+	test('renote先は一定の深さまで含まれる', async () => {
+		const note0 = await post(bob, { text: 'test 0' });
+		const note1 = await post(alice, { text: 'test 1', renoteId: note0.id });
+		const note2 = await post(bob, { text: 'test 2', renoteId: note1.id });
+		const note3 = await post(alice, { text: 'test 3', renoteId: note2.id });
+		const renote = await post(bob, { renoteId: note3.id });
+
+		const res = await api('notes/show', { noteId: renote.id }, alice);
+		assert.strictEqual(res.status, 200);
+
+		const depth1 = res.body.renote;
+		assert.strictEqual(depth1?.id, note3.id);
+		const depth2 = depth1.renote;
+		assert.strictEqual(depth2?.id, note2.id);
+		const depth3 = depth2.renote;
+		assert.strictEqual(depth3?.id, note1.id);
+		assert.strictEqual(depth3.renoteId, note0.id);
+		assert.strictEqual(depth3.renote, undefined);
+	});
+
 	test('引用renoteで空白文字のみで構成されたtextにするとレスポンスがtext: nullになる', async () => {
 		const bobPost = await post(bob, {
 			text: 'test',

@@ -10,7 +10,6 @@ import { describe, beforeEach, afterEach, test, expect, vi } from 'vitest';
 import type { Mocked } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
 import { Test } from '@nestjs/testing';
-import * as lolex from '@sinonjs/fake-timers';
 import type { TestingModule } from '@nestjs/testing';
 import { GlobalModule } from '@/GlobalModule.js';
 import { RoleService } from '@/core/RoleService.js';
@@ -42,7 +41,6 @@ describe('RoleService', () => {
 	let roleAssignmentsRepository: RoleAssignmentsRepository;
 	let meta: Mocked<MiMeta>;
 	let notificationService: Mocked<NotificationService>;
-	let clock: lolex.Clock;
 
 	async function createUser(data: Partial<MiUser> = {}) {
 		const un = secureRndstr(16);
@@ -101,12 +99,7 @@ describe('RoleService', () => {
 	}
 
 	beforeEach(async () => {
-		clock = lolex.install({
-			// https://github.com/sinonjs/sinon/issues/2620
-			toFake: Object.keys(lolex.timers).filter((key) => !['nextTick', 'queueMicrotask'].includes(key)) as lolex.FakeMethod[],
-			now: new Date(),
-			shouldClearNativeTimers: true,
-		});
+		vi.useFakeTimers({ now: new Date() });
 
 		app = await Test.createTestingModule({
 			imports: [
@@ -154,7 +147,7 @@ describe('RoleService', () => {
 	});
 
 	afterEach(async () => {
-		clock.uninstall();
+		vi.useRealTimers();
 
 		/**
 		 * Delete meta and roleAssignment first to avoid deadlock due to schema dependencies
@@ -323,7 +316,7 @@ describe('RoleService', () => {
 			const result = await roleService.getUserPolicies(user.id);
 			expect(result.canManageCustomEmojis).toBe(true);
 
-			clock.tick('25:00:00');
+			vi.advanceTimersByTime(1000 * 60 * 60 * 25);
 
 			const resultAfter25h = await roleService.getUserPolicies(user.id);
 			expect(resultAfter25h.canManageCustomEmojis).toBe(false);
@@ -331,7 +324,7 @@ describe('RoleService', () => {
 			await roleService.assign(user.id, role.id);
 
 			// ストリーミング経由で反映されるまでちょっと待つ
-			clock.uninstall();
+			vi.useRealTimers();
 			await setTimeout(100);
 
 			const resultAfter25hAgain = await roleService.getUserPolicies(user.id);
@@ -438,7 +431,7 @@ describe('RoleService', () => {
 			expect(rolesBefore.some(r => r.id === roleExpired.id)).toBe(false);
 
 			// 時間経過で roleNotExpired を失効させる
-			clock.tick('02:00:00');
+			vi.advanceTimersByTime(1000 * 60 * 60 * 2);
 			const rolesAfter = await roleService.getUserBadgeRoles(user.id);
 			expect(rolesAfter.some(r => r.id === roleNoExpiry.id)).toBe(true);
 			expect(rolesAfter.some(r => r.id === roleNotExpired.id)).toBe(false);
@@ -1151,7 +1144,7 @@ describe('RoleService', () => {
 
 			await roleService.assign(user.id, role.id);
 
-			clock.uninstall();
+			vi.useRealTimers();
 			await setTimeout(100);
 
 			const assignments = await roleAssignmentsRepository.find({
@@ -1179,7 +1172,7 @@ describe('RoleService', () => {
 
 			await roleService.assign(user.id, role.id);
 
-			clock.uninstall();
+			vi.useRealTimers();
 			await setTimeout(100);
 
 			const assignments = await roleAssignmentsRepository.find({

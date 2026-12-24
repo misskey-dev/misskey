@@ -3,12 +3,13 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import ms from 'ms';
 import { Inject, Injectable } from '@nestjs/common';
 import { IdService } from '@/core/IdService.js';
 import type { MiMeta, SwSubscriptionsRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
-import { PushNotificationService } from '@/core/PushNotificationService.js';
+import { MAX_SW_SUBSCRIPTIONS_PER_USER, PushNotificationService } from '@/core/PushNotificationService.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -16,6 +17,11 @@ export const meta = {
 
 	requireCredential: true,
 	secure: true,
+
+	limit: {
+		duration: ms('1min'),
+		max: 10,
+	},
 
 	description: 'Register to receive push notifications.',
 
@@ -110,6 +116,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				publickey: ps.publickey,
 				sendReadMessage: ps.sendReadMessage,
 			});
+
+			// 上限を超えた分は古いものから削除する。
+			// 失効した購読は配信に失敗するまで削除されないため、新規登録を拒否するのではなく古いものを入れ替える
+			const newest = this.swSubscriptionsRepository.createQueryBuilder('subscription')
+				.select('subscription.id')
+				.where('subscription.userId = :userId')
+				.orderBy('subscription.id', 'DESC')
+				.limit(MAX_SW_SUBSCRIPTIONS_PER_USER);
+
+			await this.swSubscriptionsRepository.createQueryBuilder()
+				.delete()
+				.where('"userId" = :userId', { userId: me.id })
+				.andWhere(`"id" NOT IN (${newest.getQuery()})`)
+				.execute();
 
 			this.pushNotificationService.refreshCache(me.id);
 

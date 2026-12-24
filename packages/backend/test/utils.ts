@@ -11,7 +11,6 @@ import { inspect } from 'node:util';
 import WebSocket, { ClientOptions } from 'ws';
 import fetch, { Blob, FormData } from 'node-fetch';
 import type { RequestInit, Headers, Response } from 'node-fetch';
-import * as htmlParser from 'node-html-parser';
 import { DataSource } from 'typeorm';
 import { serve, type ServerType } from '@hono/node-server';
 import { Hono } from 'hono';
@@ -23,6 +22,7 @@ import type * as misskey from 'misskey-js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
 import { validateContentTypeSetAsActivityPub } from '@/core/activitypub/misc/validator.js';
 import { ApiError } from '@/server/api/error.js';
+import { parseUntrustedHtml } from '@/misc/parse-untrusted-html.js';
 
 export { server as startServer, jobQueue as startJobQueue } from '@/boot/common.js';
 
@@ -323,6 +323,13 @@ export const uploadFile = async (user?: UserToken, { path, name, blob, folderId,
 			: new URL(path, new URL('resources/', import.meta.url));
 
 	const formData = new FormData();
+	const headers: Record<string, string> = {};
+	if (user?.bearer) {
+		headers.Authorization = `Bearer ${user.token}`;
+	} else if (user) {
+		formData.append('i', user.token);
+	}
+
 	formData.append(
 		'file',
 		blob ?? new Blob([new Uint8Array(await readFile(absPath))]),
@@ -335,13 +342,6 @@ export const uploadFile = async (user?: UserToken, { path, name, blob, folderId,
 	}
 	if (folderId) {
 		formData.append('folderId', folderId);
-	}
-
-	const headers: Record<string, string> = {};
-	if (user?.bearer) {
-		headers.Authorization = `Bearer ${user.token}`;
-	} else if (user) {
-		formData.append('i', user.token);
 	}
 
 	const res = await relativeFetch('api/drive/files/create', {
@@ -502,7 +502,7 @@ export const simpleGet = async (path: string, accept = '*/*', cookie: any = unde
 	const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
 	const body =
 		jsonTypes.includes(contentType) ? await res.json() :
-		htmlTypes.includes(contentType) ? htmlParser.parse(await res.text()) :
+		htmlTypes.includes(contentType) ? parseUntrustedHtml(await res.text()) :
 		await bodyExtractor(res);
 
 	return {

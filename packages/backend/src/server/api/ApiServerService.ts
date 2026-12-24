@@ -21,7 +21,6 @@ import { ApiCallService } from './ApiCallService.js';
 import { SignupApiService } from './SignupApiService.js';
 import { SigninApiService } from './SigninApiService.js';
 import { SigninWithPasskeyApiService } from './SigninWithPasskeyApiService.js';
-import { parseMultipartBody } from './parse-multipart-body.js';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { ApiContext, ApiEnv } from './ApiServerTypes.js';
 import type { IEndpoint } from './endpoints.js';
@@ -251,15 +250,12 @@ export class ApiServerService {
 			}
 
 			if (ep.meta.requireFile) {
-				const multipartData = await parseMultipartBody(ctx, {
+				// 認証などの確認をファイルの受信より前に行うため、本文の解釈はApiCallServiceに任せる
+				return await this.apiCallService.handleMultipartRequest(ep, ctx, {
 					fileSize: this.config.maxFileSize,
 					fields: MULTIPART_MAX_FIELDS,
 					fieldSize: MULTIPART_MAX_FIELD_SIZE,
 				});
-				if (multipartData instanceof Response) return multipartData;
-				if (multipartData == null) return ctx.body(null, 400);
-
-				return await this.apiCallService.handleMultipartRequest(ep, ctx, multipartData);
 			} else {
 				const parsedBody = isGet ? undefined : await this.parseJsonBody(ctx);
 				if (parsedBody instanceof Response) return parsedBody;
