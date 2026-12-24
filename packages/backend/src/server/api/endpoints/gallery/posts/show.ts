@@ -3,11 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import type { GalleryPostsRepository } from '@/models/_.js';
+import { GalleryService } from '@/core/gallery/GalleryService.js';
 import { GalleryPostEntityService } from '@/core/entities/GalleryPostEntityService.js';
-import { DI } from '@/di-symbols.js';
 import { ApiError } from '../../../error.js';
 
 export const meta = {
@@ -41,19 +40,14 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		@Inject(DI.galleryPostsRepository)
-		private galleryPostsRepository: GalleryPostsRepository,
-
+		private galleryService: GalleryService,
 		private galleryPostEntityService: GalleryPostEntityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const post = await this.galleryPostsRepository.findOneBy({
-				id: ps.postId,
+			const post = await this.galleryService.getPost(ps.postId).catch(err => {
+				if (err instanceof GalleryService.NoSuchPostError) throw new ApiError(meta.errors.noSuchPost);
+				throw err;
 			});
-
-			if (post == null) {
-				throw new ApiError(meta.errors.noSuchPost);
-			}
 
 			return await this.galleryPostEntityService.pack(post, me);
 		});

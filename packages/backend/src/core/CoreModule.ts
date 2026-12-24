@@ -73,6 +73,10 @@ import { FileInfoService } from './FileInfoService.js';
 import { SearchService } from './SearchService.js';
 import { ClipService } from './ClipService.js';
 import { FeaturedService } from './FeaturedService.js';
+import { GalleryService } from './gallery/GalleryService.js';
+import { GalleryPostStore } from './gallery/GalleryPostStore.js';
+import { GalleryLikeStore } from './gallery/GalleryLikeStore.js';
+import { DriveFileStore } from './drive/DriveFileStore.js';
 import { FanoutTimelineService } from './FanoutTimelineService.js';
 import { ChannelFollowingService } from './ChannelFollowingService.js';
 import { ChatService } from './ChatService.js';
@@ -376,6 +380,10 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		SearchService,
 		ClipService,
 		FeaturedService,
+		GalleryService,
+		GalleryPostStore,
+		GalleryLikeStore,
+		DriveFileStore,
 		FanoutTimelineService,
 		FanoutTimelineEndpointService,
 		ChannelFollowingService,
@@ -678,6 +686,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		SearchService,
 		ClipService,
 		FeaturedService,
+		GalleryService,
 		FanoutTimelineService,
 		FanoutTimelineEndpointService,
 		ChannelFollowingService,

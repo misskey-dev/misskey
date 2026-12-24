@@ -4,12 +4,10 @@
  */
 
 import ms from 'ms';
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import type { DriveFilesRepository, GalleryPostsRepository } from '@/models/_.js';
-import type { MiDriveFile } from '@/models/DriveFile.js';
+import { GalleryService } from '@/core/gallery/GalleryService.js';
 import { GalleryPostEntityService } from '@/core/entities/GalleryPostEntityService.js';
-import { DI } from '@/di-symbols.js';
 
 export const meta = {
 	tags: ['gallery'],
@@ -53,42 +51,16 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		@Inject(DI.galleryPostsRepository)
-		private galleryPostsRepository: GalleryPostsRepository,
-
-		@Inject(DI.driveFilesRepository)
-		private driveFilesRepository: DriveFilesRepository,
-
+		private galleryService: GalleryService,
 		private galleryPostEntityService: GalleryPostEntityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			let files: Array<MiDriveFile> | undefined;
-
-			if (ps.fileIds) {
-				files = (await Promise.all(ps.fileIds.map(fileId =>
-					this.driveFilesRepository.findOneBy({
-						id: fileId,
-						userId: me.id,
-					}),
-				))).filter(x => x != null);
-
-				if (files.length === 0) {
-					throw new Error();
-				}
-			}
-
-			await this.galleryPostsRepository.update({
-				id: ps.postId,
-				userId: me.id,
-			}, {
-				updatedAt: new Date(),
+			const post = await this.galleryService.update(me, ps.postId, {
 				title: ps.title,
 				description: ps.description,
+				fileIds: ps.fileIds,
 				isSensitive: ps.isSensitive,
-				fileIds: files ? files.map(file => file.id) : undefined,
 			});
-
-			const post = await this.galleryPostsRepository.findOneByOrFail({ id: ps.postId });
 
 			return await this.galleryPostEntityService.pack(post, me);
 		});
