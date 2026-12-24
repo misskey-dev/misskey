@@ -30,6 +30,7 @@ import { ModerationLogService } from '@/core/ModerationLogService.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
 import { NotificationService } from '@/core/NotificationService.js';
+import type { DeepReadonly } from '@/types.js';
 import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 
 // misskey-js の rolePolicies と同期すべし
@@ -126,7 +127,7 @@ export const DEFAULT_POLICIES: RolePolicies = {
 @Injectable()
 export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	private readonly unsubscribe: () => void;
-	private rolesCache: MemorySingleCache<MiRole[]>;
+	private rolesCache: MemorySingleCache<DeepReadonly<MiRole>[]>;
 	private roleAssignmentByUserIdCache: MemoryKVCache<MiRoleAssignment[]>;
 	private notificationService: NotificationService;
 
@@ -162,7 +163,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		private fanoutTimelineService: FanoutTimelineService,
 		globalEventSubscriber: GlobalEventSubscriber,
 	) {
-		this.rolesCache = new MemorySingleCache<MiRole[]>(1000 * 60 * 60); // 1h
+		this.rolesCache = new MemorySingleCache<DeepReadonly<MiRole>[]>(1000 * 60 * 60); // 1h
 		this.roleAssignmentByUserIdCache = new MemoryKVCache<MiRoleAssignment[]>(1000 * 60 * 5); // 5m
 
 		this.unsubscribe = globalEventSubscriber.subscribeInternal(this.onInternalEvent);
@@ -232,7 +233,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	}
 
 	@bindThis
-	private evalCond(user: MiUser, roles: MiRole[], value: RoleCondFormulaValue): boolean {
+	private evalCond(user: MiUser, roles: DeepReadonly<MiRole>[], value: DeepReadonly<RoleCondFormulaValue>): boolean {
 		try {
 			switch (value.type) {
 				// ～かつ～

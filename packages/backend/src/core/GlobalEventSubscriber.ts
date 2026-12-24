@@ -7,16 +7,18 @@ import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { bindThis } from '@/decorators.js';
 import { DI } from '@/di-symbols.js';
 import Logger from '@/logger.js';
+import type { DeepReadonly } from '@/types.js';
 import type { GlobalEvents } from './GlobalEventService.js';
 import type { Redis } from 'ioredis';
 
-export type InternalEvent = Readonly<GlobalEvents['internal']['payload']>;
 type GlobalEvent = {
 	[K in keyof GlobalEvents]: {
 		readonly channel: GlobalEvents[K]['name'];
-		readonly message: GlobalEvents[K]['payload'];
+		readonly message: DeepReadonly<GlobalEvents[K]['payload']>;
 	};
 }[keyof GlobalEvents];
+
+export type InternalEvent = Extract<GlobalEvent, { channel: 'internal' }>['message'];
 
 type Listener<T> = (event: T) => void | Promise<void>;
 

@@ -4,7 +4,7 @@
  */
 
 import { EventEmitter } from 'node:events';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from 'vitest';
 import { GlobalEventSubscriber } from '@/core/GlobalEventSubscriber.js';
 import { logManager } from '@/logging/logging-runtime.js';
 import type { Redis } from 'ioredis';
@@ -22,6 +22,18 @@ describe('GlobalEventSubscriber', () => {
 
 	afterEach(() => {
 		subscriber.onApplicationShutdown();
+	});
+
+	test('exposes deeply readonly payloads to internal and stream subscribers', () => {
+		type Internal = Parameters<Parameters<typeof subscriber.subscribeInternal>[0]>[0];
+		type Stream = Parameters<Parameters<typeof subscriber.subscribe>[0]>[0];
+		type Antenna = Extract<Internal, { type: 'antennaUpdated' }>['body'];
+		type Note = Extract<Stream, { channel: 'notesStream' }>['message'];
+
+		expectTypeOf<Extract<Internal, { type: 'localUserUpdated' }>['body']>().toEqualTypeOf<{ readonly id: string }>();
+		expectTypeOf<Antenna['keywords']>().toEqualTypeOf<readonly (readonly string[])[]>();
+		expectTypeOf<Pick<Note['user'], 'id'>>().toEqualTypeOf<{ readonly id: string }>();
+		expectTypeOf<Note['fileIds']>().toEqualTypeOf<readonly string[] | undefined>();
 	});
 
 	test('parses an internal event once and shares it with all subscribers', () => {

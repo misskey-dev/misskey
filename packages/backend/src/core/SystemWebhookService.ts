@@ -15,6 +15,7 @@ import { QueueService } from '@/core/QueueService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import Logger from '@/logger.js';
+import type { DeepReadonly } from '@/types.js';
 import { Packed } from '@/misc/json-schema.js';
 import { AbuseReportResolveType } from '@/models/AbuseUserReport.js';
 import { ModeratorInactivityRemainingTime } from '@/queue/processors/CheckModeratorsActivityProcessorService.js';
@@ -52,7 +53,7 @@ export type SystemWebhookPayload<T extends SystemWebhookEventType> =
 export class SystemWebhookService implements OnApplicationShutdown {
 	private readonly unsubscribe: () => void;
 	private activeSystemWebhooksFetched = false;
-	private activeSystemWebhooks: MiSystemWebhook[] = [];
+	private activeSystemWebhooks: DeepReadonly<MiSystemWebhook>[] = [];
 
 	constructor(
 		@Inject(DI.systemWebhooksRepository)

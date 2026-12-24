@@ -11,6 +11,7 @@ import { bindThis } from '@/decorators.js';
 import { GlobalEventSubscriber, type InternalEvent } from '@/core/GlobalEventSubscriber.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { QueueService } from '@/core/QueueService.js';
+import type { DeepReadonly } from '@/types.js';
 import type { OnApplicationShutdown } from '@nestjs/common';
 
 export type UserWebhookPayload<T extends WebhookEventTypes> =
@@ -28,7 +29,7 @@ export type UserWebhookPayload<T extends WebhookEventTypes> =
 export class UserWebhookService implements OnApplicationShutdown {
 	private readonly unsubscribe: () => void;
 	private activeWebhooksFetched = false;
-	private activeWebhooks: MiWebhook[] = [];
+	private activeWebhooks: DeepReadonly<MiWebhook>[] = [];
 
 	constructor(
 		@Inject(DI.webhooksRepository)

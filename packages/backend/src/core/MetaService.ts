@@ -11,12 +11,13 @@ import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { bindThis } from '@/decorators.js';
 import { GlobalEventSubscriber, type InternalEvent } from '@/core/GlobalEventSubscriber.js';
 import { FeaturedService } from '@/core/FeaturedService.js';
+import type { DeepReadonly } from '@/types.js';
 import type { OnApplicationShutdown } from '@nestjs/common';
 
 @Injectable()
 export class MetaService implements OnApplicationShutdown {
 	private readonly unsubscribe: () => void;
-	private cache: MiMeta | undefined;
+	private cache: DeepReadonly<MiMeta> | undefined;
 	private intervalId: NodeJS.Timeout;
 
 	constructor(
@@ -54,8 +55,11 @@ export class MetaService implements OnApplicationShutdown {
 		}
 	}
 
+	// fetch(true) は必ずDBから取得するため、Redis由来の共有データを返さない
+	public async fetch(noCache: true): Promise<MiMeta>;
+	public async fetch(noCache?: boolean): Promise<DeepReadonly<MiMeta>>;
 	@bindThis
-	public async fetch(noCache = false): Promise<MiMeta> {
+	public async fetch(noCache = false): Promise<DeepReadonly<MiMeta>> {
 		if (!noCache && this.cache) return this.cache;
 
 		return await this.db.transaction(async transactionalEntityManager => {

@@ -19,10 +19,12 @@ import { ANTENNA_KEYWORD_GROUPS_MAX, ANTENNA_KEYWORD_LENGTH_MAX, ANTENNA_KEYWORD
 import type { MiAntenna } from '@/models/Antenna.js';
 import type { MiNote } from '@/models/Note.js';
 import type { MiUser } from '@/models/User.js';
+import type { DeepReadonly } from '@/types.js';
 import { CacheService } from './CacheService.js';
 import type { OnApplicationShutdown } from '@nestjs/common';
 
 type NoteUser = Pick<MiUser, 'id' | 'username' | 'host' | 'isBot'>;
+type CachedAntenna = DeepReadonly<MiAntenna>;
 
 type NoteMatchCache = {
 	rawText?: string;
@@ -49,12 +51,12 @@ function truncateByCodePoints(str: string, maxLength: number): string {
 export class AntennaService implements OnApplicationShutdown {
 	private readonly unsubscribe: () => void;
 	private antennasFetched: boolean;
-	private antennas: MiAntenna[];
+	private antennas: CachedAntenna[];
 	// ノートごとに users をパースし直さないよう、アンテナ (のオブジェクト) ごとに正規化済みの acct を保持する
 	// アンテナが更新されるとオブジェクトごと差し替えられるので、WeakMap で古いものは自然に破棄される
-	private antennaUserAcctsCache = new WeakMap<MiAntenna, Set<string>>();
+	private antennaUserAcctsCache = new WeakMap<CachedAntenna, Set<string>>();
 	// 同様に、ノートごとにキーワードを正規化し直さないよう、アンテナごとに正規化済みのキーワードを保持する
-	private antennaKeywordsCache = new WeakMap<MiAntenna, { keywords: string[][]; excludeKeywords: string[][] }>();
+	private antennaKeywordsCache = new WeakMap<CachedAntenna, { keywords: string[][]; excludeKeywords: string[][] }>();
 
 	constructor(
 		@Inject(DI.redisForTimelines)
@@ -118,7 +120,7 @@ export class AntennaService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	public async addNoteToAntennas(note: MiNote, noteUser: NoteUser): Promise<MiAntenna[]> {
+	public async addNoteToAntennas(note: MiNote, noteUser: NoteUser): Promise<CachedAntenna[]> {
 		const antennas = await this.getAntennas();
 		// 本文と投稿者の acct は必要になった時点で正規化し、このノートの判定中だけ共有する
 		const noteCache: NoteMatchCache = {};
@@ -139,7 +141,7 @@ export class AntennaService implements OnApplicationShutdown {
 	// NOTE: フォローしているユーザーのノート、リストのユーザーのノート、グループのユーザーのノート指定はパフォーマンス上の理由で無効になっている
 
 	@bindThis
-	public async checkHitAntenna(antenna: MiAntenna, note: MiNote | Packed<'Note'>, noteUser: NoteUser, noteCache: NoteMatchCache = {}): Promise<boolean> {
+	public async checkHitAntenna(antenna: CachedAntenna, note: MiNote | Packed<'Note'>, noteUser: NoteUser, noteCache: NoteMatchCache = {}): Promise<boolean> {
 		if (antenna.excludeNotesInSensitiveChannel && note.channel?.isSensitive) return false;
 
 		if (antenna.excludeBots && noteUser.isBot) return false;
@@ -206,7 +208,7 @@ export class AntennaService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	private getAntennaKeywords(antenna: MiAntenna): { keywords: string[][]; excludeKeywords: string[][] } {
+	private getAntennaKeywords(antenna: CachedAntenna): { keywords: string[][]; excludeKeywords: string[][] } {
 		let cached = this.antennaKeywordsCache.get(antenna);
 		if (cached == null) {
 			cached = {
@@ -220,7 +222,7 @@ export class AntennaService implements OnApplicationShutdown {
 
 	// 上限の導入前に保存されたものなど、上限を超える指定があっても評価する数・長さは上限までに抑える
 	@bindThis
-	private normalizeKeywords(keywords: string[][], caseSensitive: boolean): string[][] {
+	private normalizeKeywords(keywords: CachedAntenna['keywords'], caseSensitive: boolean): string[][] {
 		const result: string[][] = [];
 
 		for (const group of keywords) {
@@ -245,7 +247,7 @@ export class AntennaService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	private getAntennaUserAccts(antenna: MiAntenna): Set<string> {
+	private getAntennaUserAccts(antenna: CachedAntenna): Set<string> {
 		let accts = this.antennaUserAcctsCache.get(antenna);
 		if (accts == null) {
 			accts = new Set(antenna.users.slice(0, ANTENNA_USERS_MAX).map(x => {
