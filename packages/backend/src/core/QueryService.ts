@@ -12,6 +12,18 @@ import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
 import type { SelectQueryBuilder } from 'typeorm';
 
+/** ページネーションの取得範囲。ID 指定 (sinceId / untilId) が日時指定 (sinceDate / untilDate) より優先される */
+export type PaginationCursor = {
+	sinceId?: string | null;
+	untilId?: string | null;
+	sinceDate?: number | null;
+	untilDate?: number | null;
+};
+
+export type PaginationParams = PaginationCursor & {
+	limit: number;
+};
+
 @Injectable()
 export class QueryService {
 	constructor(
@@ -43,14 +55,39 @@ export class QueryService {
 	) {
 	}
 
+	/**
+	 * 取得範囲の絞り込みと並び順を q に適用する。件数の制限 (limit) は適用しないので、呼び出し側で指定すること。
+	 */
+	public makePaginationQuery<T extends ObjectLiteral>(
+		q: SelectQueryBuilder<T>,
+		cursor: PaginationCursor,
+		targetColumn?: string,
+	): SelectQueryBuilder<T>;
+	/**
+	 * @deprecated 移行期間中のみ残している。{@link PaginationCursor} を第 2 引数に渡す形を使うこと。
+	 */
 	public makePaginationQuery<T extends ObjectLiteral>(
 		q: SelectQueryBuilder<T>,
 		sinceId?: string | null,
 		untilId?: string | null,
 		sinceDate?: number | null,
 		untilDate?: number | null,
-		targetColumn = 'id',
+		targetColumn?: string,
+	): SelectQueryBuilder<T>;
+	public makePaginationQuery<T extends ObjectLiteral>(
+		q: SelectQueryBuilder<T>,
+		cursorOrSinceId?: PaginationCursor | string | null,
+		targetColumnOrUntilId?: string | null,
+		legacySinceDate?: number | null,
+		legacyUntilDate?: number | null,
+		legacyTargetColumn?: string,
 	): SelectQueryBuilder<T> {
+		const isCursor = typeof cursorOrSinceId === 'object' && cursorOrSinceId != null;
+		const { sinceId, untilId, sinceDate, untilDate }: PaginationCursor = isCursor
+			? cursorOrSinceId
+			: { sinceId: cursorOrSinceId, untilId: targetColumnOrUntilId, sinceDate: legacySinceDate, untilDate: legacyUntilDate };
+		const targetColumn = (isCursor ? targetColumnOrUntilId : legacyTargetColumn) ?? 'id';
+
 		if (sinceId && untilId) {
 			q.andWhere(`${q.alias}.${targetColumn} > :sinceId`, { sinceId: sinceId });
 			q.andWhere(`${q.alias}.${targetColumn} < :untilId`, { untilId: untilId });
