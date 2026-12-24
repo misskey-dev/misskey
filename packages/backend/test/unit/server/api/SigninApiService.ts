@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { Hono } from 'hono';
 import { describe, expect, test, vi } from 'vitest';
 import { SigninApiService } from '@/server/api/SigninApiService.js';
 import { SigninWithPasskeyApiService } from '@/server/api/SigninWithPasskeyApiService.js';
@@ -16,7 +17,7 @@ import type { RateLimiterService } from '@/server/api/RateLimiterService.js';
 import type { SigninService } from '@/server/api/SigninService.js';
 import type { MiMeta, SigninsRepository, UserProfilesRepository, UserSecurityKeysRepository, UsersRepository } from '@/models/_.js';
 import type { MiLocalUser } from '@/models/User.js';
-import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { ApiContext, ApiEnv } from '@/server/api/ApiServerTypes.js';
 
 function createUser(overrides: Partial<MiLocalUser> = {}): MiLocalUser {
 	return {
@@ -30,16 +31,24 @@ function createUser(overrides: Partial<MiLocalUser> = {}): MiLocalUser {
 	} as MiLocalUser;
 }
 
-function createReply() {
-	const reply = {
-		statusCode: 200,
-		code: vi.fn((code: number) => {
-			reply.statusCode = code;
-			return reply;
-		}),
-		header: vi.fn(() => reply),
-	};
-	return reply;
+/** Honoのリクエスト越しにサインイン処理を呼び出し、返り値と、処理中に設定されたステータスを得る */
+async function callSignin(signin: (ctx: ApiContext) => Promise<unknown>) {
+	const app = new Hono<ApiEnv>();
+	// ip / ips は本番ではServerServiceのmiddlewareが設定するため、テストでも同じように与える
+	app.use(async (ctx, next) => {
+		ctx.set('ip', '127.0.0.1');
+		ctx.set('ips', ['127.0.0.1']);
+		await next();
+	});
+	let res: unknown;
+	app.post('/', async (ctx) => {
+		res = await signin(ctx);
+		// ctx.statusで設定されたステータスはそのまま応答に使われる
+		return ctx.json(res ?? null);
+	});
+
+	const response = await app.request('/', { method: 'POST' });
+	return { reply: { statusCode: response.status }, res };
 }
 
 const config = { url: 'https://example.com', enableIpRateLimit: false } as Config;
@@ -71,13 +80,7 @@ describe('SigninApiService', () => {
 	}
 
 	async function signin(service: SigninApiService) {
-		const reply = createReply();
-		const res = await service.signin({
-			body: { username: 'alice' },
-			headers: {},
-			ip: '127.0.0.1',
-		} as unknown as Parameters<SigninApiService['signin']>[0], reply as unknown as FastifyReply);
-		return { reply, res };
+		return await callSignin(ctx => service.signin(ctx, { username: 'alice' }));
 	}
 
 	test('proceeds to the next step for a user who is not deleted', async () => {
@@ -117,16 +120,10 @@ describe('SigninWithPasskeyApiService', () => {
 	}
 
 	async function signin(service: SigninWithPasskeyApiService) {
-		const reply = createReply();
-		const res = await service.signin({
-			body: {
-				credential: {},
-				context: '00000000-0000-4000-8000-000000000000',
-			},
-			headers: {},
-			ip: '127.0.0.1',
-		} as unknown as FastifyRequest<{ Body: { credential?: never; context?: string; } }>, reply as unknown as FastifyReply);
-		return { reply, res };
+		return await callSignin(ctx => service.signin(ctx, {
+			credential: {} as never,
+			context: '00000000-0000-4000-8000-000000000000',
+		}));
 	}
 
 	test('proceeds past the user check for a user who is not deleted', async () => {

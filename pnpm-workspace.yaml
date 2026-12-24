@@ -55,6 +55,10 @@ minimumReleaseAgeExclude:
   - slacc-win32-x64-msvc
   # そのうち消す
   - tar@8.0.5
+  # security update: hono@5.0.3 (GHSA-4g8q-x826-x59j, GHSA-j3r2-rrfw-mq2r)
+  - hono@5.0.3
+  # security update: @hono/node-server@2.1.13 (GHSA-9p9w-j23h-x3px ほか)
+  - "@hono/node-server@2.1.13"
 overrides:
   '@aiscript-dev/aiscript-languageserver': '-'
   chokidar: 5.0.0

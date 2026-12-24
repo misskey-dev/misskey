@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ApiCallService } from '@/server/api/ApiCallService.js';
 import type { Config } from '@/config.js';
@@ -14,7 +15,7 @@ import type { TelemetryService } from '@/core/telemetry/TelemetryService.js';
 import type { IEndpoint } from '@/server/api/endpoints.js';
 import type { MiMeta, UserIpsRepository } from '@/models/_.js';
 import type { MiLocalUser } from '@/models/User.js';
-import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { ApiEnv } from '@/server/api/ApiServerTypes.js';
 
 function createUser(overrides: Partial<MiLocalUser> = {}): MiLocalUser {
 	return {
@@ -34,23 +35,6 @@ function createEndpoint(meta: { requireCredential: boolean; }) {
 		params: { type: 'object', properties: {}, required: [] },
 		exec: vi.fn(async () => ({ ok: true })),
 	} as unknown as IEndpoint & { exec: ReturnType<typeof vi.fn> };
-}
-
-function createReply() {
-	const reply = {
-		statusCode: 200,
-		body: undefined as unknown,
-		code: vi.fn((code: number) => {
-			reply.statusCode = code;
-			return reply;
-		}),
-		header: vi.fn(() => reply),
-		send: vi.fn((body?: unknown) => {
-			reply.body = body;
-			return reply;
-		}),
-	};
-	return reply;
 }
 
 describe('ApiCallService', () => {
@@ -92,15 +76,20 @@ describe('ApiCallService', () => {
 	});
 
 	async function request(endpoint: ReturnType<typeof createEndpoint>) {
-		const reply = createReply();
-		await service.handleRequest(endpoint, {
-			method: 'POST',
-			body: { i: 'aliceToken' },
-			query: {},
-			headers: {},
-			ip: '127.0.0.1',
-		} as unknown as FastifyRequest<{ Body: Record<string, unknown> | undefined, Querystring: Record<string, unknown> }>, reply as unknown as FastifyReply);
-		return reply;
+		const app = new Hono<ApiEnv>();
+		// ip / ips は本番ではServerServiceのmiddlewareが設定するため、テストでも同じように与える
+		app.use(async (ctx, next) => {
+			ctx.set('ip', '127.0.0.1');
+			ctx.set('ips', ['127.0.0.1']);
+			await next();
+		});
+		app.post('/', ctx => service.handleRequest(endpoint, ctx, { i: 'aliceToken' }));
+
+		const res = await app.request('/', { method: 'POST' });
+		return {
+			statusCode: res.status,
+			body: res.status === 204 ? undefined : await res.json(),
+		};
 	}
 
 	test('accepts a request from a user who is not deleted', async () => {

@@ -14,6 +14,7 @@ import type { MiAccessToken } from '@/models/_.js';
 import type { MiLocalUser } from '@/models/User.js';
 import type { ModuleRef } from '@nestjs/core';
 import type * as Redis from 'ioredis';
+import type * as net from 'node:net';
 
 type Credential = [MiLocalUser | null, MiAccessToken | null];
 
@@ -74,7 +75,10 @@ describe('StreamingApiServerService', () => {
 		);
 
 		server = http.createServer();
-		service.attach(server);
+		// 本番ではServerServiceがupgradeを受けてhandleUpgradeへ渡す
+		server.on('upgrade', (req, socket, head) => {
+			service.handleUpgrade(req, socket as net.Socket, head);
+		});
 		await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
 		port = (server.address() as { port: number }).port;
 	});

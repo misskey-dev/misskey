@@ -13,7 +13,6 @@ import { htmlSafeJsonStringify } from '@/misc/json-stringify-html-safe.js';
 import { MetaEntityService } from '@/core/entities/MetaEntityService.js';
 import type { Config } from '@/config.js';
 import type { MiMeta } from '@/models/Meta.js';
-import type { FastifyReply } from 'fastify';
 import type { Manifest, ManifestChunk } from 'vite';
 import type { CommonData, ViteFiles } from './views/_.js';
 
@@ -159,11 +158,5 @@ export class HtmlTemplateService {
 			frontendEmbedBootloaderJs: this.frontendEmbedBootloaderJs,
 			frontendEmbedBootloaderCss: this.frontendEmbedBootloaderCss,
 		};
-	}
-
-	public static async replyHtml(reply: FastifyReply, html: string | Promise<string>) {
-		reply.header('Content-Type', 'text/html; charset=utf-8');
-		const _html = await html;
-		return reply.send(_html);
 	}
 }
