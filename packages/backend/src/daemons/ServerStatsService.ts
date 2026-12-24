@@ -108,21 +108,22 @@ async function cpuUsage(): Promise<number> {
 
 // MEMORY STAT
 async function mem() {
-	const si = await import('systeminformation');
+	const si = await import('systeminformation/mem');
 	const data = await si.mem();
 	return data;
 }
 
 // NETWORK STAT
 async function net() {
-	const si = await import('systeminformation');
-	const iface = await si.networkInterfaceDefault();
-	const data = await si.networkStats(iface);
+	const { networkInterfaceDefault } = await import('systeminformation/network-interface-default');
+	const { networkStats } = await import('systeminformation/network-stats');
+	const iface = await networkInterfaceDefault();
+	const data = await networkStats(iface);
 	return data[0];
 }
 
 // FS STAT
 async function fs() {
-	const si = await import('systeminformation');
-	return await si.disksIO().catch(() => ({ rIO_sec: 0, wIO_sec: 0 }));
+	const { disksIO } = await import('systeminformation/disks-io');
+	return await disksIO().catch(() => ({ rIO_sec: 0, wIO_sec: 0 }));
 }
