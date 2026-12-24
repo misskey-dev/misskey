@@ -16,11 +16,11 @@
 		"execa": "10.2.1"
 	},
 	"devDependencies": {
-		"@types/node": "26.6.11",
+		"@types/node": "26.6.12",
 		"@types/pg": "8.23.1",
-		"ioredis": "6.1.1",
+		"ioredis": "6.2.0",
 		"pg": "8.23.1",
-		"tsx": "4.23.15",
+		"tsx": "4.23.16",
 		"vitest": "5.1.2"
 	}
 }
