@@ -54,8 +54,6 @@ import { FileInfoService } from './FileInfoService.js';
 import { SearchService } from './SearchService.js';
 import { FeaturedService } from './FeaturedService.js';
 import { FanoutTimelineService } from './FanoutTimelineService.js';
-import { ChatService } from './ChatService.js';
-import { ReversiService } from './ReversiService.js';
 import { PageService } from './PageService.js';
 
 import { ChartLoggerService } from './chart/ChartLoggerService.js';
@@ -74,7 +72,6 @@ import ApRequestChart from './chart/charts/ap-request.js';
 import { ChartManagementService } from './chart/ChartManagementService.js';
 
 import { AnnouncementEntityService } from './entities/AnnouncementEntityService.js';
-import { ChatEntityService } from './entities/ChatEntityService.js';
 import { DriveFileEntityService } from './entities/DriveFileEntityService.js';
 import { DriveFolderEntityService } from './entities/DriveFolderEntityService.js';
 import { EmojiEntityService } from './entities/EmojiEntityService.js';
@@ -83,7 +80,6 @@ import { NotificationEntityService } from './entities/NotificationEntityService.
 import { PageEntityService } from './entities/PageEntityService.js';
 import { UserEntityService } from './entities/UserEntityService.js';
 import { RoleEntityService } from './entities/RoleEntityService.js';
-import { ReversiGameEntityService } from './entities/ReversiGameEntityService.js';
 
 import { ApAudienceService } from './activitypub/ApAudienceService.js';
 import { ApDbResolverService } from './activitypub/ApDbResolverService.js';
@@ -161,8 +157,6 @@ const $SearchService: Provider = { provide: 'SearchService', useExisting: Search
 const $FeaturedService: Provider = { provide: 'FeaturedService', useExisting: FeaturedService };
 const $FanoutTimelineService: Provider = { provide: 'FanoutTimelineService', useExisting: FanoutTimelineService };
 const $ChannelMutingService: Provider = { provide: 'ChannelMutingService', useExisting: ChannelMutingService };
-const $ChatService: Provider = { provide: 'ChatService', useExisting: ChatService };
-const $ReversiService: Provider = { provide: 'ReversiService', useExisting: ReversiService };
 const $PageService: Provider = { provide: 'PageService', useExisting: PageService };
 
 const $ChartLoggerService: Provider = { provide: 'ChartLoggerService', useExisting: ChartLoggerService };
@@ -181,7 +175,6 @@ const $ApRequestChart: Provider = { provide: 'ApRequestChart', useExisting: ApRe
 const $ChartManagementService: Provider = { provide: 'ChartManagementService', useExisting: ChartManagementService };
 
 const $AnnouncementEntityService: Provider = { provide: 'AnnouncementEntityService', useExisting: AnnouncementEntityService };
-const $ChatEntityService: Provider = { provide: 'ChatEntityService', useExisting: ChatEntityService };
 const $DriveFileEntityService: Provider = { provide: 'DriveFileEntityService', useExisting: DriveFileEntityService };
 const $DriveFolderEntityService: Provider = { provide: 'DriveFolderEntityService', useExisting: DriveFolderEntityService };
 const $EmojiEntityService: Provider = { provide: 'EmojiEntityService', useExisting: EmojiEntityService };
@@ -190,7 +183,6 @@ const $NotificationEntityService: Provider = { provide: 'NotificationEntityServi
 const $PageEntityService: Provider = { provide: 'PageEntityService', useExisting: PageEntityService };
 const $UserEntityService: Provider = { provide: 'UserEntityService', useExisting: UserEntityService };
 const $RoleEntityService: Provider = { provide: 'RoleEntityService', useExisting: RoleEntityService };
-const $ReversiGameEntityService: Provider = { provide: 'ReversiGameEntityService', useExisting: ReversiGameEntityService };
 
 const $ApAudienceService: Provider = { provide: 'ApAudienceService', useExisting: ApAudienceService };
 const $ApDbResolverService: Provider = { provide: 'ApDbResolverService', useExisting: ApDbResolverService };
@@ -268,8 +260,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		FeaturedService,
 		FanoutTimelineService,
 		ChannelMutingService,
-		ChatService,
-		ReversiService,
 		PageService,
 
 		ChartLoggerService,
@@ -288,7 +278,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ChartManagementService,
 
 		AnnouncementEntityService,
-		ChatEntityService,
 		DriveFileEntityService,
 		DriveFolderEntityService,
 		EmojiEntityService,
@@ -297,7 +286,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		PageEntityService,
 		UserEntityService,
 		RoleEntityService,
-		ReversiGameEntityService,
 
 		ApAudienceService,
 		ApDbResolverService,
@@ -372,8 +360,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$FeaturedService,
 		$FanoutTimelineService,
 		$ChannelMutingService,
-		$ChatService,
-		$ReversiService,
 		$PageService,
 
 		$ChartLoggerService,
@@ -392,7 +378,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ChartManagementService,
 
 		$AnnouncementEntityService,
-		$ChatEntityService,
 		$DriveFileEntityService,
 		$DriveFolderEntityService,
 		$EmojiEntityService,
@@ -401,7 +386,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$PageEntityService,
 		$UserEntityService,
 		$RoleEntityService,
-		$ReversiGameEntityService,
 
 		$ApAudienceService,
 		$ApDbResolverService,
@@ -476,8 +460,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		FeaturedService,
 		FanoutTimelineService,
 		ChannelMutingService,
-		ChatService,
-		ReversiService,
 		PageService,
 
 		FederationChart,
@@ -495,7 +477,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ChartManagementService,
 
 		AnnouncementEntityService,
-		ChatEntityService,
 		DriveFileEntityService,
 		DriveFolderEntityService,
 		EmojiEntityService,
@@ -504,7 +485,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		PageEntityService,
 		UserEntityService,
 		RoleEntityService,
-		ReversiGameEntityService,
 
 		ApAudienceService,
 		ApDbResolverService,
@@ -579,8 +559,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$FeaturedService,
 		$FanoutTimelineService,
 		$ChannelMutingService,
-		$ChatService,
-		$ReversiService,
 		$PageService,
 
 		$FederationChart,
@@ -598,7 +576,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ChartManagementService,
 
 		$AnnouncementEntityService,
-		$ChatEntityService,
 		$DriveFileEntityService,
 		$DriveFolderEntityService,
 		$EmojiEntityService,
@@ -607,7 +584,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$PageEntityService,
 		$UserEntityService,
 		$RoleEntityService,
-		$ReversiGameEntityService,
 
 		$ApAudienceService,
 		$ApDbResolverService,

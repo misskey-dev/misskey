@@ -4,17 +4,20 @@
  */
 
 import { Module } from '@nestjs/common';
+import { ServerRepositoryModule } from '@/models/ServerRepositoryModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
 import { AccountUpdateService } from '@/core/AccountUpdateService.js';
 import { AchievementService } from '@/core/AchievementService.js';
 import { CaptchaService } from '@/core/CaptchaService.js';
 import { ChannelFollowingService } from '@/core/ChannelFollowingService.js';
+import { ChatService } from '@/core/ChatService.js';
 import { ClipService } from '@/core/ClipService.js';
 import { DeleteAccountService } from '@/core/DeleteAccountService.js';
 import { FanoutTimelineEndpointService } from '@/core/FanoutTimelineEndpointService.js';
 import { FlashService } from '@/core/FlashService.js';
 import { NoteDraftService } from '@/core/NoteDraftService.js';
 import { RegistryApiService } from '@/core/RegistryApiService.js';
+import { ReversiService } from '@/core/ReversiService.js';
 import { SignupService } from '@/core/SignupService.js';
 import { UserAuthService } from '@/core/UserAuthService.js';
 import { UserRenoteMutingService } from '@/core/UserRenoteMutingService.js';
@@ -31,6 +34,7 @@ import { AppEntityService } from '@/core/entities/AppEntityService.js';
 import { AuthSessionEntityService } from '@/core/entities/AuthSessionEntityService.js';
 import { BlockingEntityService } from '@/core/entities/BlockingEntityService.js';
 import { ChannelEntityService } from '@/core/entities/ChannelEntityService.js';
+import { ChatEntityService } from '@/core/entities/ChatEntityService.js';
 import { ClipEntityService } from '@/core/entities/ClipEntityService.js';
 import { FlashEntityService } from '@/core/entities/FlashEntityService.js';
 import { FlashLikeEntityService } from '@/core/entities/FlashLikeEntityService.js';
@@ -49,6 +53,7 @@ import { NoteFavoriteEntityService } from '@/core/entities/NoteFavoriteEntitySer
 import { NoteReactionEntityService } from '@/core/entities/NoteReactionEntityService.js';
 import { PageLikeEntityService } from '@/core/entities/PageLikeEntityService.js';
 import { RenoteMutingEntityService } from '@/core/entities/RenoteMutingEntityService.js';
+import { ReversiGameEntityService } from '@/core/entities/ReversiGameEntityService.js';
 import { SigninEntityService } from '@/core/entities/SigninEntityService.js';
 import { SystemWebhookEntityService } from '@/core/entities/SystemWebhookEntityService.js';
 import { UserListEntityService } from '@/core/entities/UserListEntityService.js';
@@ -103,18 +108,21 @@ import { SigninWithPasskeyApiService } from './api/SigninWithPasskeyApiService.j
 @Module({
 	imports: [
 		CoreModule,
+		ServerRepositoryModule,
 	],
 	providers: [
 		AccountUpdateService,
 		AchievementService,
 		CaptchaService,
 		ChannelFollowingService,
+		ChatService,
 		ClipService,
 		DeleteAccountService,
 		FanoutTimelineEndpointService,
 		FlashService,
 		NoteDraftService,
 		RegistryApiService,
+		ReversiService,
 		SignupService,
 		UserAuthService,
 		UserRenoteMutingService,
@@ -131,6 +139,8 @@ import { SigninWithPasskeyApiService } from './api/SigninWithPasskeyApiService.j
 		AuthSessionEntityService,
 		BlockingEntityService,
 		ChannelEntityService,
+		ChatEntityService,
+		{ provide: 'ChatEntityService', useExisting: ChatEntityService },
 		ClipEntityService,
 		FlashEntityService,
 		FlashLikeEntityService,
@@ -149,6 +159,7 @@ import { SigninWithPasskeyApiService } from './api/SigninWithPasskeyApiService.j
 		NoteReactionEntityService,
 		PageLikeEntityService,
 		RenoteMutingEntityService,
+		ReversiGameEntityService,
 		SigninEntityService,
 		SystemWebhookEntityService,
 		UserListEntityService,

@@ -32,6 +32,7 @@ import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { RoleCondFormulaValue } from '@/models/Role.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
+import type { DataSource } from 'typeorm';
 
 describe('RoleService', () => {
 	let app: TestingModule;
@@ -153,7 +154,7 @@ describe('RoleService', () => {
 		 * Delete meta and roleAssignment first to avoid deadlock due to schema dependencies
 		 * https://github.com/misskey-dev/misskey/issues/16783
 		 */
-		await app.get(DI.metasRepository).createQueryBuilder().delete().execute();
+		await app.get<DataSource>(DI.db).getRepository(MiMeta).deleteAll();
 		await roleAssignmentsRepository.createQueryBuilder().delete().execute();
 		await Promise.all([
 			usersRepository.createQueryBuilder().delete().execute(),

@@ -16,6 +16,7 @@ import { IdService } from '@/core/IdService.js';
 import { GlobalModule } from '@/GlobalModule.js';
 import { DI } from '@/di-symbols.js';
 import { CoreModule } from '@/core/CoreModule.js';
+import { ServerRepositoryModule } from '@/models/ServerRepositoryModule.js';
 import { SigninWithPasskeyApiService } from '@/server/api/SigninWithPasskeyApiService.js';
 import { RateLimiterService } from '@/server/api/RateLimiterService.js';
 import { WebAuthnService } from '@/core/WebAuthnService.js';
@@ -85,7 +86,7 @@ describe('SigninWithPasskeyApiService', () => {
 
 	beforeAll(async () => {
 		app = await Test.createTestingModule({
-			imports: [GlobalModule, CoreModule],
+			imports: [GlobalModule, CoreModule, ServerRepositoryModule],
 			providers: [
 				SigninWithPasskeyApiService,
 				WebAuthnService,
