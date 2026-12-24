@@ -629,9 +629,6 @@ importers:
       '@sentry/vue':
         specifier: 11.24.0
         version: 11.24.0(vue@3.5.47(@typescript/typescript6@6.0.2))
-      '@sinonjs/fake-timers':
-        specifier: 15.5.0
-        version: 15.5.0
       '@types/fluent-ffmpeg':
         specifier: 2.1.28
         version: 2.1.28
@@ -671,9 +668,6 @@ importers:
       '@types/simple-oauth2':
         specifier: 5.0.8
         version: 5.0.8
-      '@types/sinonjs__fake-timers':
-        specifier: 15.0.1
-        version: 15.0.1
       '@types/tinycolor2':
         specifier: 1.4.6
         version: 1.4.6
