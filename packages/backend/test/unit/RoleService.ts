@@ -8,7 +8,8 @@ process.env.NODE_ENV = 'test';
 import { setTimeout } from 'node:timers/promises';
 import { describe, beforeEach, afterEach, test, expect, vi } from 'vitest';
 import type { Mocked } from 'vitest';
-import { mockDeep } from 'vitest-mock-extended';
+import { mock, mockDeep } from 'vitest-mock-extended';
+import type { ChainableCommander, Redis } from 'ioredis';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { GlobalModule } from '@/GlobalModule.js';
@@ -27,7 +28,9 @@ import { MetaService } from '@/core/MetaService.js';
 import { genAidx } from '@/misc/id/aidx.js';
 import { CacheService } from '@/core/CacheService.js';
 import { IdService } from '@/core/IdService.js';
+import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
+import type { Packed } from '@/misc/json-schema.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { RoleCondFormulaValue } from '@/models/Role.js';
@@ -215,6 +218,65 @@ describe('RoleService', () => {
 			const roles = await roleService.getUserRoles(user.id);
 			expect(roles.some(r => r.id === manualRole.id)).toBe(true);
 			expect(roles.some(r => r.id === conditionalRole.id)).toBe(true);
+		});
+	});
+
+	describe('addNoteToRoleTimeline', () => {
+		function setup(roles: MiRole[]) {
+			const getUserRoles = vi.spyOn(roleService, 'getUserRoles').mockResolvedValue(roles);
+			const pipeline = mock<ChainableCommander>();
+			const createPipeline = vi.spyOn(app.get<Redis>(DI.redisForTimelines), 'pipeline').mockReturnValue(pipeline);
+			const push = app.get(FanoutTimelineService).push;
+			const publish = vi.spyOn(app.get(GlobalEventService), 'publishRoleTimelineStream').mockImplementation(() => {});
+			return { getUserRoles, pipeline, createPipeline, push, publish };
+		}
+
+		test('全体公開以外のノートはロールの取得も配信もしない', async () => {
+			const { getUserRoles, createPipeline, push, publish } = setup([]);
+
+			for (const visibility of ['home', 'followers', 'specified'] as const) {
+				await roleService.addNoteToRoleTimeline(mock<Packed<'Note'>>({ visibility }));
+			}
+
+			expect(getUserRoles).not.toHaveBeenCalled();
+			expect(createPipeline).not.toHaveBeenCalled();
+			expect(push).not.toHaveBeenCalled();
+			expect(publish).not.toHaveBeenCalled();
+		});
+
+		test('タイムラインを公開している公開ロールがなければパイプラインを作成しない', async () => {
+			const { createPipeline, push, publish } = setup([
+				mock<MiRole>({ isPublic: false, isExplorable: true }),
+				mock<MiRole>({ isPublic: true, isExplorable: false }),
+			]);
+
+			await roleService.addNoteToRoleTimeline(mock<Packed<'Note'>>({ visibility: 'public' }));
+
+			expect(createPipeline).not.toHaveBeenCalled();
+			expect(push).not.toHaveBeenCalled();
+			expect(publish).not.toHaveBeenCalled();
+		});
+
+		test('全体公開ノートを対象ロールのタイムラインにだけ保存・配信する', async () => {
+			const note = mock<Packed<'Note'>>({ id: 'note', userId: 'user', visibility: 'public' });
+			const { getUserRoles, pipeline, createPipeline, push, publish } = setup([
+				mock<MiRole>({ id: 'a', isPublic: true, isExplorable: true }),
+				mock<MiRole>({ id: 'b', isPublic: false, isExplorable: true }),
+				mock<MiRole>({ id: 'c', isPublic: true, isExplorable: false }),
+				mock<MiRole>({ id: 'd', isPublic: true, isExplorable: true }),
+			]);
+
+			await roleService.addNoteToRoleTimeline(note);
+
+			expect(getUserRoles).toHaveBeenCalledExactlyOnceWith(note.userId);
+			expect(createPipeline).toHaveBeenCalledOnce();
+			expect(push).toHaveBeenCalledTimes(2);
+			expect(publish).toHaveBeenCalledTimes(2);
+			for (const id of ['a', 'd']) {
+				expect(push).toHaveBeenCalledWith(`roleTimeline:${id}`, note.id, 1000, pipeline);
+				expect(publish).toHaveBeenCalledWith(id, 'note', note);
+			}
+			expect(pipeline.exec).toHaveBeenCalledOnce();
 		});
 	});
 
