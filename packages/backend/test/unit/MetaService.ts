@@ -11,7 +11,9 @@ import { GlobalModule } from '@/GlobalModule.js';
 import { DI } from '@/di-symbols.js';
 import { MetaService } from '@/core/MetaService.js';
 import { CoreModule } from '@/core/CoreModule.js';
+import type { MiMeta } from '@/models/Meta.js';
 import type { TestingModule } from '@nestjs/testing';
+import type { Redis } from 'ioredis';
 import type { DataSource } from 'typeorm';
 
 describe('MetaService', () => {
@@ -56,5 +58,20 @@ describe('MetaService', () => {
 
 		expect(result.id).toBe('x');
 		expect(spy).toHaveBeenCalledTimes(1);
+	});
+
+	test('updates both the injected meta and the cached meta through a single Redis listener', async () => {
+		const redis = app.get<Redis>(DI.redisForSub);
+		const meta = app.get<MiMeta>(DI.meta);
+		const after = { ...meta, name: 'Updated' };
+
+		expect(redis.listenerCount('message')).toBe(1);
+		redis.emit('message', 'misskey', JSON.stringify({
+			channel: 'internal',
+			message: { type: 'metaUpdated', body: { after } },
+		}));
+
+		expect(meta.name).toBe('Updated');
+		expect((await metaService.fetch()).name).toBe('Updated');
 	});
 });

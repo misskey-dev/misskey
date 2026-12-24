@@ -4,15 +4,13 @@
  */
 
 import { EventEmitter } from 'events';
-import { Inject, Injectable } from '@nestjs/common';
-import * as Redis from 'ioredis';
+import { Injectable } from '@nestjs/common';
 import * as WebSocket from 'ws';
-import { DI } from '@/di-symbols.js';
 import type { MiAccessToken } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
 import type { MiLocalUser } from '@/models/User.js';
 import { UserService } from '@/core/UserService.js';
-import type { GlobalEvents } from '@/core/GlobalEventService.js';
+import { GlobalEventSubscriber, type InternalEvent } from '@/core/GlobalEventSubscriber.js';
 import { AuthenticateService, AuthenticationError } from './AuthenticateService.js';
 import MainStreamConnection, { ConnectionRequest } from './stream/Connection.js';
 import { StreamingChannelFanout } from './stream/StreamingChannelFanout.js';
@@ -22,15 +20,14 @@ import { ContextIdFactory, ModuleRef } from '@nestjs/core';
 @Injectable()
 export class StreamingApiServerService {
 	#wss: WebSocket.WebSocketServer;
+	#unsubscribe: (() => void) | null = null;
 	#connections = new Map<WebSocket.WebSocket, number>();
 	#cleanConnectionsIntervalId: NodeJS.Timeout | null = null;
 	#activeUsers = new Map<MiLocalUser['id'], { connections: number; intervalId: NodeJS.Timeout; }>();
 	#userConnections = new Map<MiLocalUser['id'], Map<WebSocket.WebSocket, { user: MiLocalUser; app: MiAccessToken | null; }>>();
 
 	constructor(
-		@Inject(DI.redisForSub)
-		private redisForSub: Redis.Redis,
-
+		private globalEventSubscriber: GlobalEventSubscriber,
 		private moduleRef: ModuleRef,
 		private authenticateService: AuthenticateService,
 		private usersService: UserService,
@@ -108,12 +105,11 @@ export class StreamingApiServerService {
 
 		const fanout = new StreamingChannelFanout();
 
-		this.redisForSub.on('message', (_: string, data: string) => {
-			const parsed = JSON.parse(data);
-			if (parsed.channel === 'internal') {
-				this.onInternalEvent(parsed.message);
+		this.#unsubscribe = this.globalEventSubscriber.subscribe(({ channel, message }) => {
+			if (channel === 'internal') {
+				this.onInternalEvent(message);
 			}
-			fanout.dispatch(parsed.channel, parsed.message);
+			fanout.dispatch(channel, message);
 		});
 
 		this.#wss.on('connection', async (connection: WebSocket.WebSocket, request: http.IncomingMessage, ctx: {
@@ -162,7 +158,7 @@ export class StreamingApiServerService {
 	}
 
 	@bindThis
-	private onInternalEvent(message: GlobalEvents['internal']['payload']): void {
+	private onInternalEvent(message: InternalEvent): void {
 		switch (message.type) {
 			case 'userChangeSuspendedState': {
 				if (message.body.isSuspended) {
@@ -250,6 +246,8 @@ export class StreamingApiServerService {
 
 	@bindThis
 	public detach(): Promise<void> {
+		this.#unsubscribe?.();
+		this.#unsubscribe = null;
 		if (this.#cleanConnectionsIntervalId) {
 			clearInterval(this.#cleanConnectionsIntervalId);
 			this.#cleanConnectionsIntervalId = null;
