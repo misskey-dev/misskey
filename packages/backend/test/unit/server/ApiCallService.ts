@@ -337,6 +337,8 @@ describe('ApiCallService multipart requests', () => {
 	});
 
 	async function post(body: Buffer, delayedBody?: Buffer, authorization?: string) {
+		// 認証の失敗などで先に応答した場合、サーバーが本文の読み取りを打ち切るため、それ以降は送らない
+		let cancelled = false;
 		const payload = new ReadableStream<Uint8Array>({
 			start(controller) {
 				controller.enqueue(new Uint8Array(body));
@@ -344,10 +346,14 @@ describe('ApiCallService multipart requests', () => {
 					controller.close();
 				} else {
 					setTimeout(() => {
+						if (cancelled) return;
 						controller.enqueue(new Uint8Array(delayedBody));
 						controller.close();
 					}, 50);
 				}
+			},
+			cancel() {
+				cancelled = true;
 			},
 		});
 		return await app.request('/upload', {

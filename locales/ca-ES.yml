@@ -3448,6 +3448,7 @@ _imageEffector:
     hue: "Tonalitat"
     brightness: "Brillantor"
     saturation: "Saturació"
+    whiteBalance: "Balanç de blancs"
     max: "Màxim"
     min: "Mínim"
     direction: "Direcció "
