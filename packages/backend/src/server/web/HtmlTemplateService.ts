@@ -62,7 +62,7 @@ export class HtmlTemplateService {
 		}
 
 		if (entryFile.imports != null && Array.isArray(entryFile.imports)) {
-			function collectImports(imports: string[]) {
+			function collectImports(imports: string[], recursive = false) {
 				for (const importId of imports) {
 					if (seenChunkIds.has(importId)) continue;
 					seenChunkIds.add(importId);
@@ -75,14 +75,10 @@ export class HtmlTemplateService {
 					}
 
 					if (importedChunk.imports != null && Array.isArray(importedChunk.imports)) {
-						collectImports(importedChunk.imports);
+						collectImports(importedChunk.imports, true);
 					}
 
-					// 静的 import は入れ子になっており、ブラウザは各チャンクを取得・解析して初めて次の依存を発見する。
-					// 往復を減らすため、静的依存はすべて modulepreload の対象にする
-					// ただし i18n チャンク (ロケール全体を含む) は、ビルド後のロケール埋め込みで各チャンクからの
-					// import が取り除かれ実行時には読み込まれないため、manifest 上は依存に見えても対象外にする
-					if (importedChunk.name !== 'i18n') {
+					if (!recursive) {
 						modulePreloads.add(importedChunk.file);
 					}
 				}
