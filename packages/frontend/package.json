@@ -71,7 +71,7 @@
 	},
 	"devDependencies": {
 		"@misskey-dev/emoji-assets": "17.0.3",
-		"@misskey-dev/summaly": "5.6.0",
+		"@misskey-dev/summaly": "6.0.0",
 		"@playwright/test": "1.66.0",
 		"@rollup/plugin-json": "6.2.0",
 		"@rollup/pluginutils": "5.6.1",
