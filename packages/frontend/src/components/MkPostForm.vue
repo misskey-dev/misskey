@@ -1349,6 +1349,8 @@ function showPerUploadItemMenuViaContextmenu(item: UploaderItem, ev: PointerEven
 async function schedule() {
 	const { canceled, result } = await os.inputDatetime({
 		title: i18n.ts.schedulePost,
+		default: scheduledAt.value != null ? new Date(scheduledAt.value) : null,
+		min: new Date(),
 	});
 	if (canceled) return;
 	if (result.getTime() <= Date.now()) return;

@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</template>
 					<template #suffix>
 						<span v-if="announcement.autoArchiveAt" :class="$style.autoArchiveAt">
-							<i class="ti ti-calendar-time"></i> {{ i18n.ts._announcement.autoArchiveAt }}: <MkTime :key="announcement.autoArchiveAt" :time="announcement.autoArchiveAt" mode="absolute"/>
+							<i class="ti ti-calendar-time"></i> {{ i18n.ts._announcement.autoArchiveAt }}: <MkTime :key="dateTimeInputValueToDate(announcement.autoArchiveAt).getTime()" :time="dateTimeInputValueToDate(announcement.autoArchiveAt)" mode="absolute"/>
 						</span>
 					</template>
 					<template #footer>
@@ -52,10 +52,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkInput v-model="announcement.imageUrl" type="url">
 							<template #label>{{ i18n.ts.imageUrl }}</template>
 						</MkInput>
-						<MkInput v-model="announcement.autoArchiveAt" type="datetime-local">
+						<MkDateTimeInput v-model="announcement.autoArchiveAt" type="datetime">
 							<template #label>{{ i18n.ts._announcement.autoArchiveAt }}</template>
 							<template #caption>{{ i18n.ts._announcement.autoArchiveAtDescription }}</template>
-						</MkInput>
+						</MkDateTimeInput>
 						<MkRadios
 							v-model="announcement.icon"
 							:options="[
@@ -118,7 +118,9 @@ import MkFolder from '@/components/MkFolder.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import { genId } from '@/utility/id.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
-import { formatDateTimeString } from '@/utility/format-time-string.js';
+import MkDateTimeInput from '@/components/MkDateTimeInput.vue';
+import { dateTimeInputValueToDate, dateToDateTimeInputValue } from '@/utility/date-time-input.js';
+import type { MkDateTimeInputDateTimeObject } from '@/utility/date-time-input.js';
 
 const {
 	model: announcementsStatus,
@@ -146,7 +148,7 @@ type EditableAnnouncement = Omit<Misskey.entities.AdminAnnouncementsListResponse
 	_id?: string;
 	isActive?: Misskey.entities.AdminAnnouncementsListResponse[number]['isActive'];
 	reads?: Misskey.entities.AdminAnnouncementsListResponse[number]['reads'];
-	autoArchiveAt: string;
+	autoArchiveAt: MkDateTimeInputDateTimeObject | null;
 	originalAutoArchiveAt: Misskey.entities.AdminAnnouncementsListResponse[number]['autoArchiveAt'];
 };
 
@@ -155,17 +157,22 @@ const announcements = ref<EditableAnnouncement[]>([]);
 function toEditableAnnouncement(announcement: Misskey.entities.AdminAnnouncementsListResponse[number]): EditableAnnouncement {
 	return {
 		...announcement,
-		autoArchiveAt: announcement.autoArchiveAt ? formatDateTimeString(new Date(announcement.autoArchiveAt), 'yyyy-MM-ddTHH:mm') : '',
+		autoArchiveAt: announcement.autoArchiveAt ? dateToDateTimeInputValue('datetime', new Date(announcement.autoArchiveAt)) : null,
 		originalAutoArchiveAt: announcement.autoArchiveAt,
 	};
 }
 
-function toAutoArchiveAt(value: string, originalValue: Misskey.entities.AdminAnnouncementsListResponse[number]['autoArchiveAt']): number | null {
-	if (originalValue != null && value === formatDateTimeString(new Date(originalValue), 'yyyy-MM-ddTHH:mm')) {
+function toAutoArchiveAt(value: MkDateTimeInputDateTimeObject | null, originalValue: Misskey.entities.AdminAnnouncementsListResponse[number]['autoArchiveAt']): number | null {
+	if (value == null) return null;
+
+	const valueMs = dateTimeInputValueToDate(value).getTime();
+
+	// 入力欄は分単位のため、変更されていなければ元の値 (ミリ秒まで) をそのまま使う
+	if (originalValue != null && valueMs === dateTimeInputValueToDate(dateToDateTimeInputValue('datetime', new Date(originalValue))).getTime()) {
 		return new Date(originalValue).getTime();
 	}
 
-	return value === '' ? null : new Date(value).getTime();
+	return valueMs;
 }
 
 watch(announcementsStatus, (to) => {
@@ -190,7 +197,7 @@ function add() {
 		forExistingUsers: false,
 		silence: false,
 		needConfirmationToRead: false,
-		autoArchiveAt: '',
+		autoArchiveAt: null,
 		originalAutoArchiveAt: null,
 		userId: null,
 	});

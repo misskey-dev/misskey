@@ -46,10 +46,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</SearchMarker>
 
 		<SearchMarker :keywords="['birthday', 'birthdate', 'age']">
-			<MkInput v-model="profile.birthday" type="date" manualSave>
+			<MkDateTimeInput v-model="birthday" type="date" manualSave>
 				<template #label><SearchLabel>{{ i18n.ts.birthday }}</SearchLabel></template>
 				<template #prefix><i class="ti ti-cake"></i></template>
-			</MkInput>
+			</MkDateTimeInput>
 		</SearchMarker>
 
 		<SearchMarker :keywords="['language', 'locale']">
@@ -184,6 +184,9 @@ import { store } from '@/store.js';
 import MkInfo from '@/components/MkInfo.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import { genId } from '@/utility/id.js';
+import MkDateTimeInput from '@/components/MkDateTimeInput.vue';
+import { parseDateString, toDateString } from '@/utility/date-time-input.js';
+import type { MkDateTimeInputDateObject } from '@/utility/date-time-input.js';
 import { replaceCurrentAccountData, updateCurrentAccount } from '@/accounts.js';
 
 const $i = ensureSignin();
@@ -203,6 +206,13 @@ const profile = reactive({
 	lang: assertVaildLang($i.lang) ? $i.lang : null,
 	isBot: $i.isBot ?? false,
 	isCat: $i.isCat ?? false,
+});
+
+const birthday = computed<MkDateTimeInputDateObject | null>({
+	get: () => parseDateString(profile.birthday),
+	set: (value) => {
+		profile.birthday = value != null ? toDateString(value) : null;
+	},
 });
 
 watch(() => profile, () => {

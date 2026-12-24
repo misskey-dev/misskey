@@ -1429,6 +1429,7 @@ prepend: "先頭に追加"
 urlPreviewSensitiveList: "サムネイルの表示を制限するURL"
 urlPreviewSensitiveListDescription: "スペースで区切るとAND指定になり、改行で区切るとOR指定になります。スラッシュで囲むと正規表現になります。一致した場合、サムネイルが表示されなくなります。"
 pixelatedZoom: "ピクセルアート拡大モード"
+calendarInvalidDateError: "入力が不正なためカレンダーを表示できません"
 
 _imageEditing:
   _vars:
@@ -2625,6 +2626,21 @@ _weekday:
   thursday: "木曜日"
   friday: "金曜日"
   saturday: "土曜日"
+
+_weekdayShort:
+  sunday: "日"
+  monday: "月"
+  tuesday: "火"
+  wednesday: "水"
+  thursday: "木"
+  friday: "金"
+  saturday: "土"
+
+_dateTimeInput:
+  outOfRangeMin: "{min}以降を指定してください"
+  outOfRangeMax: "{max}以前を指定してください"
+  outOfRangeMinMax: "{min}から{max}までの範囲で指定してください"
+  adjustToRange: "範囲内に調整"
 
 _widgets:
   profile: "プロフィール"

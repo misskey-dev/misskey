@@ -5732,6 +5732,10 @@ export interface Locale extends ILocale {
      * ピクセルアート拡大モード
      */
     "pixelatedZoom": string;
+    /**
+     * 入力が不正なためカレンダーを表示できません
+     */
+    "calendarInvalidDateError": string;
     "_imageEditing": {
         "_vars": {
             /**
@@ -9987,6 +9991,54 @@ export interface Locale extends ILocale {
          * 土曜日
          */
         "saturday": string;
+    };
+    "_weekdayShort": {
+        /**
+         * 日
+         */
+        "sunday": string;
+        /**
+         * 月
+         */
+        "monday": string;
+        /**
+         * 火
+         */
+        "tuesday": string;
+        /**
+         * 水
+         */
+        "wednesday": string;
+        /**
+         * 木
+         */
+        "thursday": string;
+        /**
+         * 金
+         */
+        "friday": string;
+        /**
+         * 土
+         */
+        "saturday": string;
+    };
+    "_dateTimeInput": {
+        /**
+         * {min}以降を指定してください
+         */
+        "outOfRangeMin": ParameterizedString<"min">;
+        /**
+         * {max}以前を指定してください
+         */
+        "outOfRangeMax": ParameterizedString<"max">;
+        /**
+         * {min}から{max}までの範囲で指定してください
+         */
+        "outOfRangeMinMax": ParameterizedString<"min" | "max">;
+        /**
+         * 範囲内に調整
+         */
+        "adjustToRange": string;
     };
     "_widgets": {
         /**

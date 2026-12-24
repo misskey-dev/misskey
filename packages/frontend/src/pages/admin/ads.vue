@@ -37,12 +37,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkInput v-model="ad.ratio" type="number">
 						<template #label>{{ i18n.ts.ratio }}</template>
 					</MkInput>
-					<MkInput v-model="ad.startsAt" type="datetime-local">
+					<MkDateTimeInput
+						type="datetime"
+						required
+						:modelValue="toInputValue(ad.startsAt)"
+						@update:modelValue="ad.startsAt = fromInputValue($event, ad.startsAt)"
+					>
 						<template #label>{{ i18n.ts.startingperiod }}</template>
-					</MkInput>
-					<MkInput v-model="ad.expiresAt" type="datetime-local">
+					</MkDateTimeInput>
+					<MkDateTimeInput
+						type="datetime"
+						required
+						:modelValue="toInputValue(ad.expiresAt)"
+						@update:modelValue="ad.expiresAt = fromInputValue($event, ad.expiresAt)"
+					>
 						<template #label>{{ i18n.ts.expiration }}</template>
-					</MkInput>
+					</MkDateTimeInput>
 				</FormSplit>
 
 				<MkSwitch v-model="ad.isSensitive">
@@ -103,12 +113,26 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
+import MkDateTimeInput from '@/components/MkDateTimeInput.vue';
+import { dateToDateTimeInputValue, toDateString } from '@/utility/date-time-input.js';
+import type { MkDateTimeInputDateTimeObject } from '@/utility/date-time-input.js';
 
 type Ad = Misskey.entities.Ad & {
 	place: 'square' | 'horizontal' | 'horizontal-big';
 };
 
 const ads = ref<Ad[]>([]);
+
+// ad.startsAt / ad.expiresAt はローカル時刻の 'yyyy-MM-ddTHH:mm' (新規作成時のみ ISO 形式) で保持している
+function toInputValue(value: string): MkDateTimeInputDateTimeObject {
+	return dateToDateTimeInputValue('datetime', new Date(value));
+}
+
+function fromInputValue(value: MkDateTimeInputDateTimeObject | null, current: string): string {
+	if (value == null) return current;
+	// formatDateTimeString の yyyy は 4 桁にゼロ埋めしないため、999 年などが new Date() で解釈できなくなる
+	return `${toDateString(value)}T${value.hour.toString().padStart(2, '0')}:${value.minute.toString().padStart(2, '0')}`;
+}
 
 // ISO形式はTZがUTCになってしまうので、TZ分ずらして時間を初期化
 const localTime = new Date();

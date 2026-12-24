@@ -177,14 +177,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<template #suffix>{{ i18n.ts._time.month }}</template>
 								</MkInput>
 
-								<MkInput
+								<MkDateTimeInput
 									v-if="makeNotesFollowersOnlyBefore_type === 'absolute' && makeNotesFollowersOnlyBefore != null"
-									:modelValue="formatDateTimeString(new Date(makeNotesFollowersOnlyBefore * 1000), 'yyyy-MM-dd')"
+									:modelValue="secondsToUtcDateInputValue(makeNotesFollowersOnlyBefore)"
 									type="date"
+									required
 									:manualSave="true"
-									@update:modelValue="makeNotesFollowersOnlyBefore = Math.floor(new Date($event).getTime() / 1000)"
+									@update:modelValue="makeNotesFollowersOnlyBefore = $event != null ? utcDateInputValueToSeconds($event) : makeNotesFollowersOnlyBefore"
 								>
-								</MkInput>
+								</MkDateTimeInput>
 							</div>
 
 							<template #caption>
@@ -227,14 +228,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<template #suffix>{{ i18n.ts._time.month }}</template>
 								</MkInput>
 
-								<MkInput
+								<MkDateTimeInput
 									v-if="makeNotesHiddenBefore_type === 'absolute' && makeNotesHiddenBefore != null"
-									:modelValue="formatDateTimeString(new Date(makeNotesHiddenBefore * 1000), 'yyyy-MM-dd')"
+									:modelValue="secondsToUtcDateInputValue(makeNotesHiddenBefore)"
 									type="date"
+									required
 									:manualSave="true"
-									@update:modelValue="makeNotesHiddenBefore = Math.floor(new Date($event).getTime() / 1000)"
+									@update:modelValue="makeNotesHiddenBefore = $event != null ? utcDateInputValueToSeconds($event) : makeNotesHiddenBefore"
 								>
-								</MkInput>
+								</MkDateTimeInput>
 							</div>
 
 							<template #caption>
@@ -264,9 +266,10 @@ import { instance } from '@/instance.js';
 import { ensureSignin } from '@/i.js';
 import { definePage } from '@/page.js';
 import FormSlot from '@/components/form/slot.vue';
-import { formatDateTimeString } from '@/utility/format-time-string.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 import MkInput from '@/components/MkInput.vue';
+import MkDateTimeInput from '@/components/MkDateTimeInput.vue';
+import type { MkDateTimeInputDateObject } from '@/utility/date-time-input.js';
 import MkDisableSection from '@/components/MkDisableSection.vue';
 import { FOLLOW_APPROVAL_MAX_SECONDS, FOLLOW_APPROVAL_UNIT_SECONDS, followApprovalPeriodFromSeconds, followApprovalPeriodToSeconds } from '@/utility/follow-approval.js';
 import * as os from '@/os.js';
@@ -350,6 +353,21 @@ const noCrawle = ref($i.noCrawle);
 const preventAiLearning = ref($i.preventAiLearning);
 const isExplorable = ref($i.isExplorable);
 const requireSigninToViewContents = ref($i.requireSigninToViewContents ?? false);
+
+// 絶対日指定は従来どおり「選んだ日付の UTC 0:00」として保存する (公開範囲の境界を端末のタイムゾーンで変えないため)。
+// 表示も UTC の日付で行い、保存し直しても日付がずれないようにする
+function secondsToUtcDateInputValue(seconds: number): MkDateTimeInputDateObject {
+	const d = new Date(seconds * 1000);
+	return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, date: d.getUTCDate() };
+}
+
+function utcDateInputValueToSeconds(value: MkDateTimeInputDateObject): number {
+	const d = new Date(0);
+	// Date.UTC(y, ...) は y が 0〜99 のとき 1900 年代として解釈されるため setUTCFullYear を使う
+	d.setUTCFullYear(value.year, value.month - 1, value.date);
+	return Math.floor(d.getTime() / 1000);
+}
+
 const makeNotesFollowersOnlyBefore = ref($i.makeNotesFollowersOnlyBefore ?? null);
 const makeNotesHiddenBefore = ref($i.makeNotesHiddenBefore ?? null);
 const hideOnlineStatus = ref($i.hideOnlineStatus);

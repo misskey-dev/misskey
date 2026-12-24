@@ -27,6 +27,8 @@ import MkWaitingDialog from '@/components/MkWaitingDialog.vue';
 import MkPageWindow from '@/components/MkPageWindow.vue';
 import MkToast from '@/components/MkToast.vue';
 import MkDialog from '@/components/MkDialog.vue';
+import { dateTimeInputValueToDate, dateToDateTimeInputValue, isSameDateTimeInputValue } from '@/utility/date-time-input.js';
+import type { MkDateTimeInputDateTimeObject } from '@/utility/date-time-input.js';
 import MkPopupMenu from '@/components/MkPopupMenu.vue';
 import MkContextMenu from '@/components/MkContextMenu.vue';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
@@ -434,21 +436,48 @@ export function inputNumber(props: {
 export function inputDatetime(props: {
 	title?: string;
 	text?: string;
-	placeholder?: string | null;
-	default?: string | null;
+	default?: Date | null;
+	min?: Date;
+	max?: Date;
 }): Promise<MkDialogReturnType<Date>> {
+	// 入力欄は分単位のため、秒・ミリ秒を含む下限は次の分に切り上げる
+	let min: Date | undefined;
+	if (props.min != null) {
+		min = new Date(props.min.getTime());
+		if (min.getSeconds() !== 0 || min.getMilliseconds() !== 0) {
+			min.setSeconds(0, 0);
+			min.setMinutes(min.getMinutes() + 1);
+		}
+	}
+
+	const defaultValue = props.default != null ? dateToDateTimeInputValue('datetime', props.default) : null;
+
 	return new Promise(resolve => {
 		const { dispose } = popup(MkDialog, {
 			title: props.title,
 			text: props.text,
-			input: {
-				type: 'datetime-local',
-				placeholder: props.placeholder,
-				default: props.default ?? null,
+			dateTimeInput: {
+				type: 'datetime',
+				default: defaultValue,
+				min: min != null ? dateToDateTimeInputValue('datetime', min) : undefined,
+				max: props.max != null ? dateToDateTimeInputValue('datetime', props.max) : undefined,
+				required: true,
 			},
 		}, {
 			done: result => {
-				resolve(result != null && typeof result.result === 'string' ? { result: new Date(result.result), canceled: false } : { result: undefined, canceled: true });
+				if (result == null || result.canceled || result.result == null || typeof result.result !== 'object') {
+					resolve({ result: undefined, canceled: true });
+					return;
+				}
+
+				// 初期値から変更されていなければ、元の時点 (秒以下、夏時間で重複する時刻の区別を含む) をそのまま返す
+				const value = result.result as MkDateTimeInputDateTimeObject;
+				if (props.default != null && isSameDateTimeInputValue<'datetime'>(value, defaultValue)) {
+					resolve({ result: props.default, canceled: false });
+					return;
+				}
+
+				resolve({ result: dateTimeInputValueToDate(value), canceled: false });
 			},
 			closed: () => dispose(),
 		});

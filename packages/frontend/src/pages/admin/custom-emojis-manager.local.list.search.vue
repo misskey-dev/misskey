@@ -75,20 +75,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 					>
 						<template #label>localOnly</template>
 					</MkSelect>
-					<MkInput
-						v-model="model.updatedAtFrom"
+					<MkDateTimeInput
 						type="date"
-						autocapitalize="off"
+						:modelValue="parseDateString(model.updatedAtFrom)"
+						:max="parseDateString(model.updatedAtTo) ?? undefined"
+						@update:modelValue="model.updatedAtFrom = $event != null ? toDateString($event) : ''"
 					>
 						<template #label>updatedAt(from)</template>
-					</MkInput>
-					<MkInput
-						v-model="model.updatedAtTo"
+					</MkDateTimeInput>
+					<MkDateTimeInput
 						type="date"
-						autocapitalize="off"
+						:modelValue="parseDateString(model.updatedAtTo)"
+						:min="parseDateString(model.updatedAtFrom) ?? undefined"
+						@update:modelValue="model.updatedAtTo = $event != null ? toDateString($event) : ''"
 					>
 						<template #label>updatedAt(to)</template>
-					</MkInput>
+					</MkDateTimeInput>
 
 					<MkInput
 						v-model="queryRolesText"
@@ -128,6 +130,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, ref, watch } from 'vue';
 import MkWindow from '@/components/MkWindow.vue';
 import MkInput from '@/components/MkInput.vue';
+import MkDateTimeInput from '@/components/MkDateTimeInput.vue';
+import { parseDateString, toDateString } from '@/utility/date-time-input.js';
 import MkSelect from '@/components/MkSelect.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkFolder from '@/components/MkFolder.vue';
