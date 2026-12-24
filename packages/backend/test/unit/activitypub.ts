@@ -437,6 +437,32 @@ describe('ActivityPub', () => {
 		});
 	});
 
+	describe('Quote', () => {
+		test('Resolve the quoted note with the same resolver', async () => {
+			const actor = createRandomActor();
+			const quoted = createRandomNote(actor);
+			const note: NonTransientIPost = {
+				...createRandomNote(actor),
+				_misskey_quote: quoted.id,
+			};
+
+			resolver.register(actor.id, actor);
+			resolver.register(quoted.id, quoted);
+			resolver.register(note.id, note);
+
+			const created = await noteService.createNote(note.id, undefined, resolver, true);
+			assert.ok(created);
+			assert.ok(created.renoteId);
+
+			// The quoted note is fetched through the given resolver,
+			// so that the recursion limit applies to the whole quote chain
+			assert.ok(resolver.remoteGetTrials().includes(quoted.id));
+
+			const quotedNote = await noteService.fetchNote(quoted.id);
+			assert.strictEqual(created.renoteId, quotedNote?.id);
+		});
+	});
+
 	describe('Images', () => {
 		test('Render image document with dimensions', () => {
 			const rendered = rendererService.renderDocument({
