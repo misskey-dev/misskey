@@ -9,7 +9,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkTip v-if="isBasicTimeline(src)" :k="`tl.${src}`" style="margin-bottom: var(--MI-margin);">
 			{{ i18n.ts._timelineDescription[src] }}
 		</MkTip>
-		<MkPostForm v-if="prefer.r.showFixedPostForm.value" :class="$style.postForm" class="_panel" fixed style="margin-bottom: var(--MI-margin);"/>
+		<component
+			:is="mkPostFormLoader.loaded.value.MkPostForm"
+			v-if="prefer.r.showFixedPostForm.value && mkPostFormLoader.loaded.value != null"
+			:class="$style.postForm"
+			class="_panel"
+			fixed
+			:autofocus="autofocusPostForm"
+			style="margin-bottom: var(--MI-margin);"
+		/>
 		<MkStreamingNotesTimeline
 			ref="tlComponent"
 			:key="src + withRenotes + withReplies + onlyFiles + withSensitive"
@@ -33,7 +41,6 @@ import type { MenuItem } from '@/types/menu.js';
 import type { BasicTimelineType } from '@/timelines.js';
 import type { PageHeaderItem } from '@/types/page-header.js';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
-import MkPostForm from '@/components/MkPostForm.vue';
 import * as os from '@/os.js';
 import { store } from '@/store.js';
 import { i18n } from '@/i18n.js';
@@ -45,6 +52,7 @@ import { deepMerge } from '@/utility/merge.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { availableBasicTimelines, hasWithReplies, isAvailableBasicTimeline, isBasicTimeline, basicTimelineIconClass } from '@/timelines.js';
 import { prefer } from '@/preferences.js';
+import { mkPostFormLoader, preloadMkPostForm } from '@/utility/component-loaders/MkPostForm.js';
 
 const tlComponent = useTemplateRef('tlComponent');
 
@@ -105,6 +113,13 @@ const withSensitive = computed<boolean>({
 });
 
 const showFixedPostForm = prefer.model('showFixedPostForm');
+
+// 投稿フォームが後から表示される場合に、操作中の要素からフォーカスを奪わないようにする
+const autofocusPostForm = mkPostFormLoader.loaded.value != null;
+
+watch(showFixedPostForm, (enabled) => {
+	if (enabled) preloadMkPostForm();
+}, { immediate: true });
 
 async function chooseList(ev: PointerEvent): Promise<void> {
 	const lists = await userListsCache.fetch();

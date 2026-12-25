@@ -4,9 +4,9 @@
  */
 
 import { shallowRef, ref, watch } from 'vue';
-import MkEmojiPickerDialog from '@/components/MkEmojiPickerDialog.vue';
-import { popup } from '@/os.js';
+import { popup, popupAsyncWithDialog } from '@/os.js';
 import { prefer } from '@/preferences.js';
+import { mkEmojiPickerDialogLoader } from '@/utility/component-loaders/MkEmojiPickerDialog.js';
 
 /**
  * 絵文字ピッカーを表示する。
@@ -16,6 +16,7 @@ import { prefer } from '@/preferences.js';
  */
 class EmojiPicker {
 	private emojisRef = ref<string[]>([]);
+	private isLoading = false;
 
 	constructor() {
 		// nop
@@ -34,15 +35,19 @@ class EmojiPicker {
 		onChosen?: (emoji: string) => void,
 		onClosed?: () => void,
 	) {
+		// 読み込み待ちの間に連打されると、複数のピッカーが開いてしまうため
+		if (this.isLoading) return;
+
 		const anchorRef = shallowRef(anchorElement);
 
-		// defineAsyncComponentはiOS等でユーザーアクティベーションが失われてfocusが効かなくなるため使用不可
-		const { dispose } = popup(MkEmojiPickerDialog, {
+		const props = {
 			anchorElement: anchorRef,
 			pinnedEmojis: this.emojisRef,
 			asReactionPicker: false,
 			choseAndClose: false,
-		}, {
+		};
+		let dispose = () => {};
+		const events = {
 			done: (emoji: string) => {
 				if (onChosen) onChosen(emoji);
 			},
@@ -50,6 +55,24 @@ class EmojiPicker {
 				if (onClosed) onClosed();
 				dispose();
 			},
+		};
+
+		// 読み込みを待つとiOS等でユーザーアクティベーションが失われてfocusが効かなくなるため、先読み済みなら同期的に開く
+		const loaded = mkEmojiPickerDialogLoader.loaded.value;
+		if (loaded != null) {
+			dispose = popup(loaded, props, events).dispose;
+			return;
+		}
+
+		this.isLoading = true;
+		popupAsyncWithDialog(mkEmojiPickerDialogLoader.load(), props, events).then(result => {
+			dispose = result.dispose;
+		}, err => {
+			// エラーダイアログはpopupAsyncWithDialogが表示する。呼び出し元の後始末が行われるように、閉じた場合と同じ扱いにする
+			console.error('Failed to load emoji picker:', err);
+			onClosed?.();
+		}).finally(() => {
+			this.isLoading = false;
 		});
 	}
 }

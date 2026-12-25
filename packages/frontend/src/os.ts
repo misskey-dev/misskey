@@ -22,9 +22,7 @@ import type MkEmojiPickerDialog_TypeReferenceOnly from '@/components/MkEmojiPick
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
-import MkPostFormDialog from '@/components/MkPostFormDialog.vue';
 import MkWaitingDialog from '@/components/MkWaitingDialog.vue';
-import MkPageWindow from '@/components/MkPageWindow.vue';
 import MkToast from '@/components/MkToast.vue';
 import MkDialog from '@/components/MkDialog.vue';
 import MkPopupMenu from '@/components/MkPopupMenu.vue';
@@ -34,6 +32,7 @@ import { pleaseLogin } from '@/utility/please-login.js';
 import { showMovedDialog } from '@/utility/show-moved-dialog.js';
 import { getHTMLElementOrNull } from '@/utility/get-dom-node-or-null.js';
 import { focusParent } from '@/utility/focus.js';
+import { mkPostFormLoader } from '@/utility/component-loaders/MkPostForm.js';
 
 export const openingWindowsCount = ref(0);
 
@@ -244,7 +243,7 @@ export async function popupAsyncWithDialog<T extends Component>(
 }
 
 export function pageWindow(path: string) {
-	const { dispose } = popup(MkPageWindow, {
+	const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkPageWindow.vue')), {
 		initialPath: path,
 	}, {
 		closed: () => dispose(),
@@ -678,6 +677,9 @@ export function contextMenu(items: MenuItem[], ev: PointerEvent): Promise<void> 
 	}));
 }
 
+/** 読み込み待ちのpost form。フォームが開くか、読み込みに失敗するとnullに戻る */
+let openingPostForm: Promise<void> | null = null;
+
 export async function post(props: PostFormProps = {}): Promise<void> {
 	const isLoggedIn = await pleaseLogin({
 		openOnRemote: (props.initialText || props.initialNote ? {
@@ -691,14 +693,41 @@ export async function post(props: PostFormProps = {}): Promise<void> {
 	});
 	if (!isLoggedIn) return;
 
+	// 読み込み待ちの間に連打されると、複数のpost formが開いてしまうため
+	if (openingPostForm != null) return openingPostForm;
+
 	showMovedDialog();
+
+	const loaded = mkPostFormLoader.loaded.value;
+	if (loaded == null) {
+		// 先読みが終わっていない場合。iOSではテキストエリアに自動フォーカスできないことがある
+		openingPostForm = new Promise<void>(resolve => {
+			let dispose = () => {};
+			popupAsyncWithDialog(mkPostFormLoader.load().then(x => x.MkPostFormDialog), props, {
+				closed: () => {
+					resolve();
+					dispose();
+				},
+			}).then(d => {
+				dispose = d.dispose;
+			}, err => {
+				// エラーダイアログはpopupAsyncWithDialogが表示する。呼び出し元の後始末が行われるように、閉じた場合と同じ扱いにする
+				console.error('Failed to load post form:', err);
+				resolve();
+			}).finally(() => {
+				openingPostForm = null;
+			});
+		});
+		return openingPostForm;
+	}
+
 	return new Promise(resolve => {
-		// NOTE: MkPostFormDialogをdynamic importするとiOSでテキストエリアに自動フォーカスできない
-		// NOTE: ただ、dynamic importしない場合、MkPostFormDialogインスタンスが使いまわされ、
+		// NOTE: 読み込みを待ってから開くとiOSでテキストエリアに自動フォーカスできないため、先読み済みのものを同期的に開く
+		// NOTE: ただ、同じコンポーネントを使いまわすと、MkPostFormDialogインスタンスが使いまわされ、
 		//       Vueが渡されたコンポーネントに内部的に__propsというプロパティを生やす影響で、
 		//       複数のpost formを開いたときに場合によってはエラーになる
 		//       もちろん複数のpost formを開けること自体Misskeyサイドのバグなのだが
-		const { dispose } = popup(MkPostFormDialog, props, {
+		const { dispose } = popup(loaded.MkPostFormDialog, props, {
 			closed: () => {
 				resolve();
 				dispose();

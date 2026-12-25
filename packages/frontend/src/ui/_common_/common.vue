@@ -81,7 +81,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:leaveToClass="$style.transition_notification_leaveTo"
 >
 	<div v-for="notification in notifications" :key="notification.id" :class="$style.notification">
-		<XNotification :notification="notification"/>
+		<component :is="notificationLoader.loaded.value" v-if="notificationLoader.loaded.value != null" :notification="notification"/>
 	</div>
 </component>
 
@@ -106,7 +106,6 @@ import { defineAsyncComponent, ref, TransitionGroup } from 'vue';
 import * as Misskey from 'misskey-js';
 import { isSafeMode } from '@@/js/config.js';
 import { swInject } from './sw-inject.js';
-import XNotification from './notification.vue';
 import { popups } from '@/os.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -118,6 +117,7 @@ import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 import { globalEvents } from '@/events.js';
 import { store } from '@/store.js';
+import { notificationLoader } from '@/utility/component-loaders/notification.js';
 import XNavbar from '@/ui/_common_/navbar.vue';
 
 const XStreamIndicator = defineAsyncComponent(() => import('./stream-indicator.vue'));
@@ -130,23 +130,38 @@ const dev = _DEV_;
 
 const notifications = ref<Misskey.entities.Notification[]>([]);
 
+async function showNotification(notification: Misskey.entities.Notification, isClient: boolean) {
+	try {
+		await notificationLoader.load();
+	} catch (err) {
+		// 表示できていないので既読もつけない
+		console.error('Failed to load notification popup:', err);
+		return;
+	}
+
+	// 読み込みを待っている間にタブが非表示になった場合は、見られないまま既読になるのを防ぐ
+	if (window.document.visibilityState !== 'visible') return;
+
+	if (!isClient && notification.type !== 'test') {
+		// サーバーサイドのテスト通知の際は自動で既読をつけない（テストできないので）
+		if (store.s.realtimeMode) {
+			useStream().send('readNotification');
+		}
+	}
+
+	notifications.value.unshift(notification);
+	window.setTimeout(() => {
+		if (notifications.value.length > 3) notifications.value.pop();
+	}, 500);
+
+	window.setTimeout(() => {
+		notifications.value = notifications.value.filter(x => x.id !== notification.id);
+	}, 6000);
+}
+
 function onNotification(notification: Misskey.entities.Notification, isClient = false) {
 	if (window.document.visibilityState === 'visible') {
-		if (!isClient && notification.type !== 'test') {
-			// サーバーサイドのテスト通知の際は自動で既読をつけない（テストできないので）
-			if (store.s.realtimeMode) {
-				useStream().send('readNotification');
-			}
-		}
-
-		notifications.value.unshift(notification);
-		window.setTimeout(() => {
-			if (notifications.value.length > 3) notifications.value.pop();
-		}, 500);
-
-		window.setTimeout(() => {
-			notifications.value = notifications.value.filter(x => x.id !== notification.id);
-		}, 6000);
+		showNotification(notification, isClient);
 	}
 
 	sound.playMisskeySfx('notification');

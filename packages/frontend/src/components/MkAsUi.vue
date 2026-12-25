@@ -37,9 +37,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template v-if="c.caption" #caption>{{ c.caption }}</template>
 	</MkSelect>
 	<MkButton v-else-if="c.type === 'postFormButton'" :primary="c.primary" :rounded="c.rounded" :small="size === 'small'" inline @click="openPostForm">{{ c.text }}</MkButton>
-	<div v-else-if="c.type === 'postForm'" :class="$style.postForm">
-		<MkPostForm
+	<div v-else-if="c.type === 'postForm' && $i != null" :class="$style.postForm">
+		<component
+			:is="mkPostFormLoader.loaded.value.MkPostForm"
+			v-if="mkPostFormLoader.loaded.value != null"
 			fixed
+			:autofocus="autofocusPostForm"
 			:instant="true"
 			:initialText="c.form?.text"
 			:initialCw="c.form?.cw"
@@ -62,7 +65,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import type { AsUiComponent, AsUiPostFormButton } from '@/aiscript/ui.js';
 import * as os from '@/os.js';
 import MkButton from '@/components/MkButton.vue';
@@ -71,8 +74,9 @@ import MkSwitch from '@/components/MkSwitch.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkFolder from '@/components/MkFolder.vue';
-import MkPostForm from '@/components/MkPostForm.vue';
 import { useMkSelect } from '@/composables/use-mkselect.js';
+import { $i } from '@/i.js';
+import { mkPostFormLoader, preloadMkPostForm } from '@/utility/component-loaders/MkPostForm.js';
 
 const props = withDefaults(defineProps<{
 	component: AsUiComponent;
@@ -84,6 +88,11 @@ const props = withDefaults(defineProps<{
 });
 
 const c = props.component;
+
+// 投稿フォームが後から表示される場合に、操作中の要素からフォーカスを奪わないようにする
+const autofocusPostForm = mkPostFormLoader.loaded.value != null;
+
+if (c.type === 'postForm') preloadMkPostForm();
 
 const containerStyle = computed(() => {
 	if (c.type !== 'container') return undefined;

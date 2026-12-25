@@ -5,9 +5,9 @@
 
 import * as Misskey from 'misskey-js';
 import { shallowRef, ref, watch } from 'vue';
-import MkEmojiPickerDialog from '@/components/MkEmojiPickerDialog.vue';
-import { popup } from '@/os.js';
+import { popup, popupAsyncWithDialog } from '@/os.js';
 import { prefer } from '@/preferences.js';
+import { mkEmojiPickerDialogLoader } from '@/utility/component-loaders/MkEmojiPickerDialog.js';
 
 class ReactionPicker {
 	private reactionsRef = ref<string[]>([]);
@@ -49,15 +49,15 @@ class ReactionPicker {
 	}
 
 	private registerPopup() {
-		// defineAsyncComponentはiOS等でユーザーアクティベーションが失われてfocusが効かなくなるため使用不可
-		popup(MkEmojiPickerDialog, {
+		const props = {
 			anchorElement: this.anchorElement,
 			pinnedEmojis: this.reactionsRef,
 			asReactionPicker: true,
 			targetNote: this.targetNote,
 			manualShowing: this.showing,
-		}, {
-			done: reaction => {
+		};
+		const events = {
+			done: (reaction: string) => {
 				if (this.showing.value) this.onChosen?.(reaction);
 			},
 			close: () => {
@@ -71,6 +71,21 @@ class ReactionPicker {
 				this.anchorElement.value = null;
 				callback?.();
 			},
+		};
+
+		// 読み込みを待つとiOS等でユーザーアクティベーションが失われてfocusが効かなくなるため、先読み済みなら同期的に開く
+		const loaded = mkEmojiPickerDialogLoader.loaded.value;
+		if (loaded != null) {
+			popup(loaded, props, events);
+			return;
+		}
+
+		popupAsyncWithDialog(mkEmojiPickerDialogLoader.load(), props, events).catch(err => {
+			// エラーダイアログはpopupAsyncWithDialogが表示する。次に開くときに再試行できるように、開く前の状態に戻す
+			console.error('Failed to load reaction picker:', err);
+			this.registered = false;
+			events.close();
+			events.closed();
 		});
 	}
 }

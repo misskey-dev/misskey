@@ -29,6 +29,10 @@ import { prefer } from '@/preferences.js';
 import { updateCurrentAccount } from '@/accounts.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { isBirthday } from '@/utility/is-birthday.js';
+import { runWhenIdle } from '@/utility/preloadable.js';
+import { preloadMkPostForm } from '@/utility/component-loaders/MkPostForm.js';
+import { preloadMkEmojiPickerDialog } from '@/utility/component-loaders/MkEmojiPickerDialog.js';
+import { preloadNotification } from '@/utility/component-loaders/notification.js';
 
 export async function mainBoot() {
 	const { isClientUpdated, lastVersion } = await common(async () => {
@@ -41,6 +45,10 @@ export async function mainBoot() {
 		if (uiStyle === 'deck' && prefer.s['deck.useSimpleUiForNonRootPages'] && window.location.pathname !== '/') uiStyle = 'zen';
 
 		if (searchParams.has('ui')) uiStyle = searchParams.get('ui');
+
+		// 最初に表示するページに固定の投稿フォームがある場合は、後から表示されてレイアウトがずれないように読み込みを待つ
+		const isTimelinePage = window.location.pathname === '/timeline' || (window.location.pathname === '/' && uiStyle !== 'deck');
+		const postFormPromise = isTimelinePage && prefer.s.showFixedPostForm ? preloadMkPostForm() : null;
 
 		let rootComponent: Component;
 		switch (uiStyle) {
@@ -58,7 +66,16 @@ export async function mainBoot() {
 				break;
 		}
 
+		await postFormPromise;
+
 		return createApp(rootComponent);
+	});
+
+	runWhenIdle(async () => {
+		// 使用頻度の高いものから順に読み込む
+		await preloadMkPostForm();
+		await preloadMkEmojiPickerDialog();
+		await preloadNotification();
 	});
 
 	reactionPicker.init();

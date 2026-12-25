@@ -10,7 +10,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</template>
 
 	<div v-if="column.channelId" class="_gaps_s">
-		<MkPostForm v-if="$i && channel != null && channel.id === column.channelId && prefer.r.showFixedPostFormInChannel.value" :key="channel.id" :channel="channel" :class="$style.postForm" fixed :autofocus="false"/>
+		<component
+			:is="mkPostFormLoader.loaded.value.MkPostForm"
+			v-if="$i && mkPostFormLoader.loaded.value != null && channel != null && channel.id === column.channelId && prefer.r.showFixedPostFormInChannel.value"
+			:key="channel.id"
+			:channel="channel"
+			:class="$style.postForm"
+			fixed
+			:autofocus="false"
+		/>
 		<div v-else style="padding: 10px 8px 0; text-align: center;">
 			<MkButton primary gradate rounded inline small @click="post"><i class="ti ti-pencil"></i></MkButton>
 		</div>
@@ -34,7 +42,6 @@ import type { MenuItem } from '@/types/menu.js';
 import type { SoundStore } from '@/preferences/def.js';
 import { updateColumn } from '@/deck.js';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
-import MkPostForm from '@/components/MkPostForm.vue';
 import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
 import { favoritedChannelsCache } from '@/cache.js';
@@ -42,6 +49,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
+import { mkPostFormLoader, preloadMkPostForm } from '@/utility/component-loaders/MkPostForm.js';
 import { soundSettingsButton } from '@/ui/deck/tl-note-notification.js';
 
 const props = defineProps<{
@@ -79,6 +87,10 @@ watch([() => props.column.channelId, () => prefer.r.showFixedPostFormInChannel.v
 			if (invalidated || props.column.channelId !== newChannelId) return;
 			console.error('Failed to fetch channel:', err);
 		});
+}, { immediate: true });
+
+watch(prefer.r.showFixedPostFormInChannel, (enabled) => {
+	if (enabled) preloadMkPostForm();
 }, { immediate: true });
 
 watch(soundSetting, v => {
