@@ -20,6 +20,7 @@ import { uploadFile, UploadAbortedError } from '@/utility/drive.js';
 import * as os from '@/os.js';
 import { isPreviewable, getType } from '@/utility/lightbox.js';
 import { ensureSignin } from '@/i.js';
+import type { QualityLevel } from 'mediabunny';
 import { moveMoovToStart } from '@/utility/mp4-fast-start.js';
 import { cleanupStaleVideoOpfsFiles, createVideoOpfsWriter, removeVideoOpfsFile } from '@/utility/video-opfs.js';
 
@@ -825,12 +826,24 @@ export function useUploader(options: {
 				}),
 			});
 
+			let qualityLevel: QualityLevel;
+			switch (item.compressionLevel) {
+				case 1:
+					qualityLevel = 'very-high';
+					break;
+				case 2:
+					qualityLevel = 'medium';
+					break;
+				default:
+					qualityLevel = 'very-low';
+			}
+
 			const currentConversion = await mediabunny.Conversion.init({
 				input,
 				output,
 				video: {
 					//width: 320, // Height will be deduced automatically to retain aspect ratio
-					bitrate: item.compressionLevel === 1 ? mediabunny.QUALITY_VERY_HIGH : item.compressionLevel === 2 ? mediabunny.QUALITY_MEDIUM : mediabunny.QUALITY_VERY_LOW,
+					bitrate: new mediabunny.Quality(qualityLevel),
 				},
 				audio: {
 					// Explicitly keep audio (don't discard) and copy it if possible
