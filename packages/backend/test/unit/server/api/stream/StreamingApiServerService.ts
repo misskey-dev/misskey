@@ -7,6 +7,8 @@ import { EventEmitter } from 'events';
 import * as http from 'node:http';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as WebSocket from 'ws';
+import { loadConfig } from '@/config.js';
+import { GlobalEventSubscriber } from '@/core/GlobalEventSubscriber.js';
 import { StreamingApiServerService } from '@/server/api/StreamingApiServerService.js';
 import type { AuthenticateService } from '@/server/api/AuthenticateService.js';
 import type { UserService } from '@/core/UserService.js';
@@ -36,7 +38,9 @@ function createAccessToken(id: string): MiAccessToken {
 }
 
 describe('StreamingApiServerService', () => {
-	let redisForSub: EventEmitter;
+	const config = loadConfig();
+	let redisForSub: Redis.Redis;
+	let subscriber: GlobalEventSubscriber;
 	let credentials: Map<string, Credential>;
 	let moduleRef: { registerRequestByContextId: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn> };
 	let server: http.Server;
@@ -45,7 +49,10 @@ describe('StreamingApiServerService', () => {
 	const clients: WebSocket.WebSocket[] = [];
 
 	beforeEach(async () => {
-		redisForSub = new EventEmitter();
+		redisForSub = new EventEmitter() as Redis.Redis;
+		redisForSub.subscribe = vi.fn().mockResolvedValue(2);
+		redisForSub.unsubscribe = vi.fn().mockResolvedValue(1);
+		subscriber = new GlobalEventSubscriber(redisForSub, config);
 		credentials = new Map();
 
 		moduleRef = {
@@ -67,14 +74,14 @@ describe('StreamingApiServerService', () => {
 		};
 
 		service = new StreamingApiServerService(
-			redisForSub as unknown as Redis.Redis,
+			subscriber,
 			moduleRef as unknown as ModuleRef,
 			authenticateService as unknown as AuthenticateService,
 			userService as unknown as UserService,
 		);
 
 		server = http.createServer();
-		service.attach(server);
+		await service.attach(server);
 		await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
 		port = (server.address() as { port: number }).port;
 	});
@@ -86,6 +93,7 @@ describe('StreamingApiServerService', () => {
 			client.terminate();
 		})));
 		await service.detach();
+		subscriber.onApplicationShutdown();
 		await new Promise<void>(resolve => server.close(() => resolve()));
 	});
 
@@ -102,7 +110,7 @@ describe('StreamingApiServerService', () => {
 	}
 
 	function publishInternalEvent(type: string, body: unknown) {
-		redisForSub.emit('message', 'misskey', JSON.stringify({
+		redisForSub.emit('message', config.redisEventChannels.internal, JSON.stringify({
 			channel: 'internal',
 			message: { type, body },
 		}));
@@ -116,6 +124,52 @@ describe('StreamingApiServerService', () => {
 		await new Promise(resolve => setTimeout(resolve, 100));
 		expect(client.readyState).toBe(WebSocket.WebSocket.OPEN);
 	}
+
+	test('forwards stream events to subscribed connections and stops on detach', async () => {
+		expect(redisForSub.subscribe).toHaveBeenCalledExactlyOnceWith(config.redisEventChannels.streaming);
+		const onNote = vi.fn();
+		moduleRef.create.mockResolvedValueOnce({
+			init: async () => {},
+			listen: async (ev: EventEmitter) => {
+				ev.on('notesStream', onNote);
+			},
+			dispose: () => {},
+		});
+		const client = await connect(null);
+		const data = JSON.stringify({ channel: 'notesStream', message: { id: 'note' } });
+		redisForSub.emit('message', config.redisEventChannels.streaming, data);
+		expect(onNote).toHaveBeenCalledExactlyOnceWith({ id: 'note' });
+
+		const detached = service.detach();
+		expect(redisForSub.unsubscribe).toHaveBeenCalledExactlyOnceWith(config.redisEventChannels.streaming);
+		redisForSub.emit('message', config.redisEventChannels.streaming, data);
+		expect(onNote).toHaveBeenCalledTimes(1);
+		client.close();
+		await detached;
+	});
+
+	test('parses only channels currently subscribed to by a connection', async () => {
+		const onNote = vi.fn();
+		moduleRef.create.mockResolvedValueOnce({
+			init: async () => {},
+			listen: async (ev: EventEmitter) => {
+				ev.once('noteStream:one', onNote);
+			},
+			dispose: () => {},
+		});
+		await connect(null);
+
+		const emit = (id: string) => redisForSub.emit('message', config.redisEventChannels.streaming, JSON.stringify({
+			channel: `noteStream:${id}`, message: { type: 'updated', body: { id } },
+		}));
+		const parse = vi.spyOn(JSON, 'parse');
+		emit('two');
+		expect(parse).not.toHaveBeenCalled();
+		emit('one');
+		expect(onNote).toHaveBeenCalledExactlyOnceWith({ type: 'updated', body: { id: 'one' } });
+		emit('one');
+		expect(parse).toHaveBeenCalledTimes(1);
+	});
 
 	test('closes all connections of a user when the user is suspended', async () => {
 		const alice = createUser('alice', 'aliceToken');
