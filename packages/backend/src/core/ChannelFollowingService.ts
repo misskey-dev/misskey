@@ -9,7 +9,8 @@ import { DI } from '@/di-symbols.js';
 import type { ChannelFollowingsRepository, ChannelsRepository, MiUser } from '@/models/_.js';
 import { MiChannel } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
-import { GlobalEvents, GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventSubscriber, type InternalEvent } from '@/core/GlobalEventSubscriber.js';
 import { bindThis } from '@/decorators.js';
 import type { MiLocalUser } from '@/models/User.js';
 import { RedisKVCache } from '@/misc/cache.js';
@@ -18,19 +19,19 @@ import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js
 
 @Injectable()
 export class ChannelFollowingService implements OnModuleInit {
+	private readonly unsubscribe: () => void;
 	public userFollowingChannelsCache: RedisKVCache<Set<string>>;
 
 	constructor(
 		@Inject(DI.redis)
 		private redisClient: Redis.Redis,
-		@Inject(DI.redisForSub)
-		private redisForSub: Redis.Redis,
 		@Inject(DI.channelsRepository)
 		private channelsRepository: ChannelsRepository,
 		@Inject(DI.channelFollowingsRepository)
 		private channelFollowingsRepository: ChannelFollowingsRepository,
 		private idService: IdService,
 		private globalEventService: GlobalEventService,
+		globalEventSubscriber: GlobalEventSubscriber,
 	) {
 		this.userFollowingChannelsCache = new RedisKVCache<Set<string>>(this.redisClient, 'userFollowingChannels', {
 			lifetime: 1000 * 60 * 30, // 30m
@@ -43,7 +44,7 @@ export class ChannelFollowingService implements OnModuleInit {
 			fromRedisConverter: (value) => new Set(JSON.parse(value)),
 		});
 
-		this.redisForSub.on('message', this.onMessage);
+		this.unsubscribe = globalEventSubscriber.subscribeInternal(this.onInternalEvent);
 	}
 
 	onModuleInit() {
@@ -134,26 +135,22 @@ export class ChannelFollowingService implements OnModuleInit {
 	}
 
 	@bindThis
-	private async onMessage(_: string, data: string): Promise<void> {
-		const obj = JSON.parse(data);
-
-		if (obj.channel === 'internal') {
-			const { type, body } = obj.message as GlobalEvents['internal']['payload'];
-			switch (type) {
-				case 'followChannel': {
-					this.userFollowingChannelsCache.refresh(body.userId);
-					break;
-				}
-				case 'unfollowChannel': {
-					this.userFollowingChannelsCache.delete(body.userId);
-					break;
-				}
+	private async onInternalEvent({ type, body }: InternalEvent): Promise<void> {
+		switch (type) {
+			case 'followChannel': {
+				await this.userFollowingChannelsCache.refresh(body.userId);
+				break;
+			}
+			case 'unfollowChannel': {
+				await this.userFollowingChannelsCache.delete(body.userId);
+				break;
 			}
 		}
 	}
 
 	@bindThis
 	public dispose(): void {
+		this.unsubscribe();
 		this.userFollowingChannelsCache.dispose();
 	}
 
