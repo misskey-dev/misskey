@@ -36,7 +36,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkInfo v-if="channel.isArchived" warn>{{ i18n.ts.thisChannelArchived }}</MkInfo>
 
 			<!-- スマホ・タブレットの場合、キーボードが表示されると投稿が見づらくなるので、デスクトップ場合のみ自動でフォーカスを当てる -->
-			<MkPostForm v-if="$i && prefer.r.showFixedPostFormInChannel.value" :channel="channel" class="post-form _panel" fixed :autofocus="deviceKind === 'desktop'"/>
+			<component
+				:is="mkPostFormLoader.loaded.value.MkPostForm"
+				v-if="$i && mkPostFormLoader.loaded.value != null && prefer.r.showFixedPostFormInChannel.value"
+				:channel="channel"
+				class="post-form _panel"
+				fixed
+				:autofocus="deviceKind === 'desktop' && autofocusPostForm"
+			/>
 
 			<MkStreamingNotesTimeline :key="channelId" src="channel" :channel="channelId"/>
 		</div>
@@ -76,7 +83,6 @@ import * as Misskey from 'misskey-js';
 import { url } from '@@/js/config.js';
 import { useInterval } from '@@/js/use-interval.js';
 import type { PageHeaderItem } from '@/types/page-header.js';
-import MkPostForm from '@/components/MkPostForm.vue';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
 import XChannelFollowButton from '@/components/MkChannelFollowButton.vue';
 import * as os from '@/os.js';
@@ -99,6 +105,7 @@ import { notesSearchAvailable } from '@/utility/check-permissions.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { useRouter } from '@/router.js';
 import { Paginator } from '@/utility/paginator.js';
+import { mkPostFormLoader, preloadMkPostForm } from '@/utility/component-loaders/MkPostForm.js';
 
 const router = useRouter();
 
@@ -119,6 +126,17 @@ const featuredPaginator = markRaw(new Paginator('notes/featured', {
 		channelId: props.channelId,
 	})),
 }));
+
+// 投稿フォームが後から表示される場合に、操作中の要素からフォーカスを奪わないようにする
+const autofocusPostForm = ref(false);
+
+watch(tab, () => {
+	autofocusPostForm.value = mkPostFormLoader.loaded.value != null;
+});
+
+watch(prefer.r.showFixedPostFormInChannel, (enabled) => {
+	if (enabled) preloadMkPostForm();
+}, { immediate: true });
 
 useInterval(() => {
 	if (channel.value == null) return;
