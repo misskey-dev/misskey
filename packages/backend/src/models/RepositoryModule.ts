@@ -8,35 +8,22 @@ import { DI } from '@/di-symbols.js';
 import {
 	MiAbuseReportNotificationRecipient,
 	MiAbuseUserReport,
-	MiAccessToken,
-	MiAd,
 	MiAnnouncement,
 	MiAnnouncementRead,
 	MiAntenna,
-	MiApp,
-	MiAuthSession,
 	MiAvatarDecoration,
 	MiBlocking,
-	MiBubbleGameRecord,
 	MiChannel,
-	MiChannelFavorite,
 	MiChannelFollowing,
 	MiChannelMuting,
 	MiClip,
-	MiClipFavorite,
 	MiClipNote,
 	MiDriveFile,
 	MiDriveFolder,
 	MiEmoji,
-	MiFlash,
-	MiFlashLike,
 	MiFollowing,
 	MiFollowRequest,
-	MiGalleryLike,
-	MiGalleryPost,
-	MiHashtag,
 	MiInstance,
-	MiMeta,
 	MiModerationLog,
 	MiMuting,
 	MiNote,
@@ -46,13 +33,8 @@ import {
 	MiNoteDraft,
 	MiPage,
 	MiPageLike,
-	MiPasswordResetRequest,
 	MiPoll,
 	MiPollVote,
-	MiPromoNote,
-	MiPromoRead,
-	MiRegistrationTicket,
-	MiRegistryItem,
 	MiRelay,
 	MiRenoteMuting,
 	MiRepository,
@@ -61,29 +43,22 @@ import {
 	MiReversiGame,
 	MiRole,
 	MiRoleAssignment,
-	MiSignin,
 	MiSwSubscription,
 	MiSystemAccount,
 	MiSystemWebhook,
-	MiUsedUsername,
 	MiUser,
 	MiUserIp,
 	MiUserKeypair,
 	MiUserList,
-	MiUserListFavorite,
 	MiUserListMembership,
 	MiUserMemo,
 	MiUserNotePining,
-	MiUserPending,
 	MiUserProfile,
 	MiUserPublickey,
 	MiUserSecurityKey,
 	MiWebhook,
-	MiChatMessage,
 	MiChatRoom,
-	MiChatRoomMembership,
 	MiChatRoomInvitation,
-	MiChatApproval,
 } from './_.js';
 import type { Provider } from '@nestjs/common';
 import type { DataSource } from 'typeorm';
@@ -109,12 +84,6 @@ const $announcementsRepository: Provider = {
 const $announcementReadsRepository: Provider = {
 	provide: DI.announcementReadsRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiAnnouncementRead).extend(miRepository as MiRepository<MiAnnouncementRead>),
-	inject: [DI.db],
-};
-
-const $appsRepository: Provider = {
-	provide: DI.appsRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiApp).extend(miRepository as MiRepository<MiApp>),
 	inject: [DI.db],
 };
 
@@ -172,12 +141,6 @@ const $userKeypairsRepository: Provider = {
 	inject: [DI.db],
 };
 
-const $userPendingsRepository: Provider = {
-	provide: DI.userPendingsRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiUserPending).extend(miRepository as MiRepository<MiUserPending>),
-	inject: [DI.db],
-};
-
 const $userSecurityKeysRepository: Provider = {
 	provide: DI.userSecurityKeysRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiUserSecurityKey).extend(miRepository as MiRepository<MiUserSecurityKey>),
@@ -196,12 +159,6 @@ const $userListsRepository: Provider = {
 	inject: [DI.db],
 };
 
-const $userListFavoritesRepository: Provider = {
-	provide: DI.userListFavoritesRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiUserListFavorite).extend(miRepository as MiRepository<MiUserListFavorite>),
-	inject: [DI.db],
-};
-
 const $userListMembershipsRepository: Provider = {
 	provide: DI.userListMembershipsRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiUserListMembership).extend(miRepository as MiRepository<MiUserListMembership>),
@@ -217,12 +174,6 @@ const $userNotePiningsRepository: Provider = {
 const $userIpsRepository: Provider = {
 	provide: DI.userIpsRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiUserIp).extend(miRepository as MiRepository<MiUserIp>),
-	inject: [DI.db],
-};
-
-const $usedUsernamesRepository: Provider = {
-	provide: DI.usedUsernamesRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiUsedUsername).extend(miRepository as MiRepository<MiUsedUsername>),
 	inject: [DI.db],
 };
 
@@ -262,12 +213,6 @@ const $driveFoldersRepository: Provider = {
 	inject: [DI.db],
 };
 
-const $metasRepository: Provider = {
-	provide: DI.metasRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiMeta).extend(miRepository as MiRepository<MiMeta>),
-	inject: [DI.db],
-};
-
 const $mutingsRepository: Provider = {
 	provide: DI.mutingsRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiMuting).extend(miRepository as MiRepository<MiMuting>),
@@ -298,12 +243,6 @@ const $systemAccountsRepository: Provider = {
 	inject: [DI.db],
 };
 
-const $hashtagsRepository: Provider = {
-	provide: DI.hashtagsRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiHashtag).extend(miRepository as MiRepository<MiHashtag>),
-	inject: [DI.db],
-};
-
 const $abuseUserReportsRepository: Provider = {
 	provide: DI.abuseUserReportsRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiAbuseUserReport).extend(miRepository as MiRepository<MiAbuseUserReport>),
@@ -316,30 +255,6 @@ const $abuseReportNotificationRecipientRepository: Provider = {
 	inject: [DI.db],
 };
 
-const $registrationTicketsRepository: Provider = {
-	provide: DI.registrationTicketsRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiRegistrationTicket).extend(miRepository as MiRepository<MiRegistrationTicket>),
-	inject: [DI.db],
-};
-
-const $authSessionsRepository: Provider = {
-	provide: DI.authSessionsRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiAuthSession).extend(miRepository as MiRepository<MiAuthSession>),
-	inject: [DI.db],
-};
-
-const $accessTokensRepository: Provider = {
-	provide: DI.accessTokensRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiAccessToken).extend(miRepository as MiRepository<MiAccessToken>),
-	inject: [DI.db],
-};
-
-const $signinsRepository: Provider = {
-	provide: DI.signinsRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiSignin).extend(miRepository as MiRepository<MiSignin>),
-	inject: [DI.db],
-};
-
 const $pagesRepository: Provider = {
 	provide: DI.pagesRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiPage).extend(miRepository as MiRepository<MiPage>),
@@ -349,18 +264,6 @@ const $pagesRepository: Provider = {
 const $pageLikesRepository: Provider = {
 	provide: DI.pageLikesRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiPageLike).extend(miRepository as MiRepository<MiPageLike>),
-	inject: [DI.db],
-};
-
-const $galleryPostsRepository: Provider = {
-	provide: DI.galleryPostsRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiGalleryPost).extend(miRepository as MiRepository<MiGalleryPost>),
-	inject: [DI.db],
-};
-
-const $galleryLikesRepository: Provider = {
-	provide: DI.galleryLikesRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiGalleryLike).extend(miRepository as MiRepository<MiGalleryLike>),
 	inject: [DI.db],
 };
 
@@ -382,27 +285,9 @@ const $clipNotesRepository: Provider = {
 	inject: [DI.db],
 };
 
-const $clipFavoritesRepository: Provider = {
-	provide: DI.clipFavoritesRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiClipFavorite).extend(miRepository as MiRepository<MiClipFavorite>),
-	inject: [DI.db],
-};
-
 const $antennasRepository: Provider = {
 	provide: DI.antennasRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiAntenna).extend(miRepository as MiRepository<MiAntenna>),
-	inject: [DI.db],
-};
-
-const $promoNotesRepository: Provider = {
-	provide: DI.promoNotesRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiPromoNote).extend(miRepository as MiRepository<MiPromoNote>),
-	inject: [DI.db],
-};
-
-const $promoReadsRepository: Provider = {
-	provide: DI.promoReadsRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiPromoRead).extend(miRepository as MiRepository<MiPromoRead>),
 	inject: [DI.db],
 };
 
@@ -424,21 +309,9 @@ const $channelFollowingsRepository: Provider = {
 	inject: [DI.db],
 };
 
-const $channelFavoritesRepository: Provider = {
-	provide: DI.channelFavoritesRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiChannelFavorite).extend(miRepository as MiRepository<MiChannelFavorite>),
-	inject: [DI.db],
-};
-
 const $channelMutingRepository: Provider = {
 	provide: DI.channelMutingRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiChannelMuting).extend(miRepository as MiRepository<MiChannelMuting>),
-	inject: [DI.db],
-};
-
-const $registryItemsRepository: Provider = {
-	provide: DI.registryItemsRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiRegistryItem).extend(miRepository as MiRepository<MiRegistryItem>),
 	inject: [DI.db],
 };
 
@@ -454,33 +327,9 @@ const $systemWebhooksRepository: Provider = {
 	inject: [DI.db],
 };
 
-const $adsRepository: Provider = {
-	provide: DI.adsRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiAd).extend(miRepository as MiRepository<MiAd>),
-	inject: [DI.db],
-};
-
-const $passwordResetRequestsRepository: Provider = {
-	provide: DI.passwordResetRequestsRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiPasswordResetRequest).extend(miRepository as MiRepository<MiPasswordResetRequest>),
-	inject: [DI.db],
-};
-
 const $retentionAggregationsRepository: Provider = {
 	provide: DI.retentionAggregationsRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiRetentionAggregation).extend(miRepository as MiRepository<MiRetentionAggregation>),
-	inject: [DI.db],
-};
-
-const $flashsRepository: Provider = {
-	provide: DI.flashsRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiFlash).extend(miRepository as MiRepository<MiFlash>),
-	inject: [DI.db],
-};
-
-const $flashLikesRepository: Provider = {
-	provide: DI.flashLikesRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiFlashLike).extend(miRepository as MiRepository<MiFlashLike>),
 	inject: [DI.db],
 };
 
@@ -502,39 +351,15 @@ const $userMemosRepository: Provider = {
 	inject: [DI.db],
 };
 
-const $chatMessagesRepository: Provider = {
-	provide: DI.chatMessagesRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiChatMessage).extend(miRepository as MiRepository<MiChatMessage>),
-	inject: [DI.db],
-};
-
 const $chatRoomsRepository: Provider = {
 	provide: DI.chatRoomsRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiChatRoom).extend(miRepository as MiRepository<MiChatRoom>),
 	inject: [DI.db],
 };
 
-const $chatRoomMembershipsRepository: Provider = {
-	provide: DI.chatRoomMembershipsRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiChatRoomMembership).extend(miRepository as MiRepository<MiChatRoomMembership>),
-	inject: [DI.db],
-};
-
 const $chatRoomInvitationsRepository: Provider = {
 	provide: DI.chatRoomInvitationsRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiChatRoomInvitation).extend(miRepository as MiRepository<MiChatRoomInvitation>),
-	inject: [DI.db],
-};
-
-const $chatApprovalsRepository: Provider = {
-	provide: DI.chatApprovalsRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiChatApproval).extend(miRepository as MiRepository<MiChatApproval>),
-	inject: [DI.db],
-};
-
-const $bubbleGameRecordsRepository: Provider = {
-	provide: DI.bubbleGameRecordsRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiBubbleGameRecord).extend(miRepository as MiRepository<MiBubbleGameRecord>),
 	inject: [DI.db],
 };
 
@@ -551,7 +376,6 @@ const $reversiGamesRepository: Provider = {
 		$notesRepository,
 		$announcementsRepository,
 		$announcementReadsRepository,
-		$appsRepository,
 		$avatarDecorationsRepository,
 		$noteFavoritesRepository,
 		$noteThreadMutingsRepository,
@@ -561,67 +385,43 @@ const $reversiGamesRepository: Provider = {
 		$pollVotesRepository,
 		$userProfilesRepository,
 		$userKeypairsRepository,
-		$userPendingsRepository,
 		$userSecurityKeysRepository,
 		$userPublickeysRepository,
 		$userListsRepository,
-		$userListFavoritesRepository,
 		$userListMembershipsRepository,
 		$userNotePiningsRepository,
 		$userIpsRepository,
-		$usedUsernamesRepository,
 		$followingsRepository,
 		$followRequestsRepository,
 		$instancesRepository,
 		$emojisRepository,
 		$driveFilesRepository,
 		$driveFoldersRepository,
-		$metasRepository,
 		$mutingsRepository,
 		$renoteMutingsRepository,
 		$blockingsRepository,
 		$swSubscriptionsRepository,
 		$systemAccountsRepository,
-		$hashtagsRepository,
 		$abuseUserReportsRepository,
 		$abuseReportNotificationRecipientRepository,
-		$registrationTicketsRepository,
-		$authSessionsRepository,
-		$accessTokensRepository,
-		$signinsRepository,
 		$pagesRepository,
 		$pageLikesRepository,
-		$galleryPostsRepository,
-		$galleryLikesRepository,
 		$moderationLogsRepository,
 		$clipsRepository,
 		$clipNotesRepository,
-		$clipFavoritesRepository,
 		$antennasRepository,
-		$promoNotesRepository,
-		$promoReadsRepository,
 		$relaysRepository,
 		$channelsRepository,
 		$channelFollowingsRepository,
-		$channelFavoritesRepository,
 		$channelMutingRepository,
-		$registryItemsRepository,
 		$webhooksRepository,
 		$systemWebhooksRepository,
-		$adsRepository,
-		$passwordResetRequestsRepository,
 		$retentionAggregationsRepository,
 		$rolesRepository,
 		$roleAssignmentsRepository,
-		$flashsRepository,
-		$flashLikesRepository,
 		$userMemosRepository,
-		$chatMessagesRepository,
 		$chatRoomsRepository,
-		$chatRoomMembershipsRepository,
 		$chatRoomInvitationsRepository,
-		$chatApprovalsRepository,
-		$bubbleGameRecordsRepository,
 		$reversiGamesRepository,
 	],
 	exports: [
@@ -629,7 +429,6 @@ const $reversiGamesRepository: Provider = {
 		$notesRepository,
 		$announcementsRepository,
 		$announcementReadsRepository,
-		$appsRepository,
 		$avatarDecorationsRepository,
 		$noteFavoritesRepository,
 		$noteThreadMutingsRepository,
@@ -639,67 +438,43 @@ const $reversiGamesRepository: Provider = {
 		$pollVotesRepository,
 		$userProfilesRepository,
 		$userKeypairsRepository,
-		$userPendingsRepository,
 		$userSecurityKeysRepository,
 		$userPublickeysRepository,
 		$userListsRepository,
-		$userListFavoritesRepository,
 		$userListMembershipsRepository,
 		$userNotePiningsRepository,
 		$userIpsRepository,
-		$usedUsernamesRepository,
 		$followingsRepository,
 		$followRequestsRepository,
 		$instancesRepository,
 		$emojisRepository,
 		$driveFilesRepository,
 		$driveFoldersRepository,
-		$metasRepository,
 		$mutingsRepository,
 		$renoteMutingsRepository,
 		$blockingsRepository,
 		$swSubscriptionsRepository,
 		$systemAccountsRepository,
-		$hashtagsRepository,
 		$abuseUserReportsRepository,
 		$abuseReportNotificationRecipientRepository,
-		$registrationTicketsRepository,
-		$authSessionsRepository,
-		$accessTokensRepository,
-		$signinsRepository,
 		$pagesRepository,
 		$pageLikesRepository,
-		$galleryPostsRepository,
-		$galleryLikesRepository,
 		$moderationLogsRepository,
 		$clipsRepository,
 		$clipNotesRepository,
-		$clipFavoritesRepository,
 		$antennasRepository,
-		$promoNotesRepository,
-		$promoReadsRepository,
 		$relaysRepository,
 		$channelsRepository,
 		$channelFollowingsRepository,
-		$channelFavoritesRepository,
 		$channelMutingRepository,
-		$registryItemsRepository,
 		$webhooksRepository,
 		$systemWebhooksRepository,
-		$adsRepository,
-		$passwordResetRequestsRepository,
 		$retentionAggregationsRepository,
 		$rolesRepository,
 		$roleAssignmentsRepository,
-		$flashsRepository,
-		$flashLikesRepository,
 		$userMemosRepository,
-		$chatMessagesRepository,
 		$chatRoomsRepository,
-		$chatRoomMembershipsRepository,
 		$chatRoomInvitationsRepository,
-		$chatApprovalsRepository,
-		$bubbleGameRecordsRepository,
 		$reversiGamesRepository,
 	],
 })

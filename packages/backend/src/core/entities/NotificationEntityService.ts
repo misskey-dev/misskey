@@ -16,7 +16,7 @@ import { bindThis } from '@/decorators.js';
 import { FilterUnionByProperty, groupedNotificationTypes } from '@/types.js';
 import { CacheService } from '@/core/CacheService.js';
 import { RoleEntityService } from './RoleEntityService.js';
-import { ChatEntityService } from './ChatEntityService.js';
+import type { ChatEntityService } from './ChatEntityService.js';
 import type { OnModuleInit } from '@nestjs/common';
 import type { UserEntityService } from './UserEntityService.js';
 import type { NoteEntityService } from './NoteEntityService.js';
@@ -39,7 +39,6 @@ export class NotificationEntityService implements OnModuleInit {
 	private userEntityService: UserEntityService;
 	private noteEntityService: NoteEntityService;
 	private roleEntityService: RoleEntityService;
-	private chatEntityService: ChatEntityService;
 
 	constructor(
 		private moduleRef: ModuleRef,
@@ -61,7 +60,6 @@ export class NotificationEntityService implements OnModuleInit {
 		this.userEntityService = this.moduleRef.get('UserEntityService');
 		this.noteEntityService = this.moduleRef.get('NoteEntityService');
 		this.roleEntityService = this.moduleRef.get('RoleEntityService');
-		this.chatEntityService = this.moduleRef.get('ChatEntityService');
 	}
 
 	/**
@@ -156,11 +154,13 @@ export class NotificationEntityService implements OnModuleInit {
 			return null;
 		}
 
-		const needsChatRoomInvitation = notification.type === 'chatRoomInvitationReceived';
-		const chatRoomInvitation = needsChatRoomInvitation ? await this.chatEntityService.packRoomInvitation(notification.invitationId, { id: meId }).catch(() => null) : undefined;
-		// if the invitation has been deleted, don't show this notification
-		if (needsChatRoomInvitation && !chatRoomInvitation) {
-			return null;
+		let chatRoomInvitation: Packed<'ChatRoomInvitation'> | null | undefined;
+		if (notification.type === 'chatRoomInvitationReceived') {
+			// 招待通知の作成・取得はサーバーのみで行うため、ここで ServerModule のサービスを取得する。
+			const chatEntityService = this.moduleRef.get<ChatEntityService>('ChatEntityService', { strict: false });
+			chatRoomInvitation = await chatEntityService.packRoomInvitation(notification.invitationId, { id: meId }).catch(() => null);
+			// if the invitation has been deleted, don't show this notification
+			if (!chatRoomInvitation) return null;
 		}
 
 		return await awaitAll({

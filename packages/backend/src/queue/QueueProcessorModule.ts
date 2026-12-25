@@ -4,6 +4,7 @@
  */
 
 import { Module } from '@nestjs/common';
+import { ApInboxService } from '@/core/activitypub/ApInboxService.js';
 import { CoreModule } from '@/core/CoreModule.js';
 import { GlobalModule } from '@/GlobalModule.js';
 import { QueueLoggerService } from './QueueLoggerService.js';
@@ -51,6 +52,7 @@ import { RelationshipProcessorService } from './processors/RelationshipProcessor
 		CoreModule,
 	],
 	providers: [
+		ApInboxService,
 		QueueLoggerService,
 		TickChartsProcessorService,
 		ResyncChartsProcessorService,
