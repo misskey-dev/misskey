@@ -241,41 +241,35 @@ describe('FileServerService', () => {
 	});
 
 	describe('GET /files/app-default.jpg', () => {
+		afterEach(() => {
+			vi.unstubAllEnvs();
+		});
+
 		test('GET /files/app-default.jpg ヘッダを検証する', async () => {
-			const prevNodeEnv = process.env.NODE_ENV;
-			process.env.NODE_ENV = 'test';
+			vi.stubEnv('NODE_ENV', 'test');
 
-			try {
-				const res = await fastify.inject({
-					method: 'GET',
-					url: '/files/app-default.jpg',
-				});
+			const res = await fastify.inject({
+				method: 'GET',
+				url: '/files/app-default.jpg',
+			});
 
-				expect(res.statusCode).toBe(200);
-				expect(res.headers['content-security-policy']).toBe('default-src \'none\'; img-src \'self\'; media-src \'self\'; style-src \'unsafe-inline\'');
-				expect(res.headers['cache-control']).toBe('max-age=31536000, immutable');
-				expect(res.headers['content-type']).toBe('image/jpeg');
-				expect(res.headers['access-control-allow-origin']).toBeUndefined();
-			} finally {
-				process.env.NODE_ENV = prevNodeEnv;
-			}
+			expect(res.statusCode).toBe(200);
+			expect(res.headers['content-security-policy']).toBe('default-src \'none\'; img-src \'self\'; media-src \'self\'; style-src \'unsafe-inline\'');
+			expect(res.headers['cache-control']).toBe('max-age=31536000, immutable');
+			expect(res.headers['content-type']).toBe('image/jpeg');
+			expect(res.headers['access-control-allow-origin']).toBeUndefined();
 		});
 
 		test('GET /files/app-default.jpg development で CORS を許可する', async () => {
-			const prevNodeEnv = process.env.NODE_ENV;
-			process.env.NODE_ENV = 'development';
+			vi.stubEnv('NODE_ENV', 'development');
 
-			try {
-				const res = await fastify.inject({
-					method: 'GET',
-					url: '/files/app-default.jpg',
-				});
+			const res = await fastify.inject({
+				method: 'GET',
+				url: '/files/app-default.jpg',
+			});
 
-				expect(res.statusCode).toBe(200);
-				expect(res.headers['access-control-allow-origin']).toBe('*');
-			} finally {
-				process.env.NODE_ENV = prevNodeEnv;
-			}
+			expect(res.statusCode).toBe(200);
+			expect(res.headers['access-control-allow-origin']).toBe('*');
 		});
 
 		test('GET /files/app-default.jpg?x=1 クエリを除去してリダイレクトする', async () => {

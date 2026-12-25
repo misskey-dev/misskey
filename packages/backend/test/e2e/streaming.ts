@@ -880,6 +880,73 @@ describe('Streaming', () => {
 			assert.strictEqual(fired, true);
 		});
 
+		describe('凍結・削除・トークン失効による切断', () => {
+			/** 接続が閉じられたらそのクローズコードを、指定時間内に閉じられなければ null を返す */
+			const waitForClose = (ws: WebSocket, timeout = 3000) => new Promise<number | null>(resolve => {
+				const timer = setTimeout(() => resolve(null), timeout);
+				ws.once('close', (code: number) => {
+					clearTimeout(timer);
+					resolve(code);
+				});
+			});
+
+			test('凍結されると既存の接続が切断される', async () => {
+				const user = await signup();
+				const ws = await connectStream(user, 'homeTimeline', () => {});
+
+				const closed = waitForClose(ws);
+				// ayano は最初に登録されたユーザーなので root (管理者)
+				await api('admin/suspend-user', { userId: user.id }, ayano);
+
+				assert.strictEqual(await closed, 1008);
+			});
+
+			test('アカウントを削除すると既存の接続が切断される', async () => {
+				const user = await signup();
+				const ws = await connectStream(user, 'homeTimeline', () => {});
+
+				const closed = waitForClose(ws);
+				await api('i/delete-account', { password: 'test' }, user);
+
+				assert.strictEqual(await closed, 1008);
+			});
+
+			test('トークンを再発行すると旧トークンによる接続のみ切断される', async () => {
+				const user = await signup();
+				const application = await createAppToken(user, ['read:account']);
+				const nativeWs = await connectStream(user, 'homeTimeline', () => {});
+				const appWs = await connectStream({ token: application }, 'homeTimeline', () => {});
+
+				const nativeClosed = waitForClose(nativeWs);
+				const appClosed = waitForClose(appWs, 1000);
+				await api('i/regenerate-token', { password: 'test' }, user);
+
+				assert.strictEqual(await nativeClosed, 1008);
+				assert.strictEqual(await appClosed, null);
+				appWs.close();
+			});
+
+			test('アクセストークンを失効させるとそのトークンによる接続のみ切断される', async () => {
+				const user = await signup();
+				const application = await createAppToken(user, ['read:account']);
+				const application2 = await createAppToken(user, ['read:account']);
+				const nativeWs = await connectStream(user, 'homeTimeline', () => {});
+				const appWs = await connectStream({ token: application }, 'homeTimeline', () => {});
+				const appWs2 = await connectStream({ token: application2 }, 'homeTimeline', () => {});
+
+				const appClosed = waitForClose(appWs);
+				const nativeClosed = waitForClose(nativeWs, 1000);
+				const appClosed2 = waitForClose(appWs2, 1000);
+				await api('i/revoke-token', { token: application }, user);
+
+				assert.strictEqual(await appClosed, 1008);
+				assert.strictEqual(await nativeClosed, null);
+				assert.strictEqual(await appClosed2, null);
+				nativeWs.close();
+				appWs2.close();
+			});
+		});
+
 		describe('Hashtag Timeline', () => {
 			test('指定したハッシュタグの投稿が流れる', async () => {
 				const fired = await waitFire(

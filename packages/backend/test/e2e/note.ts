@@ -11,7 +11,7 @@ import * as assert from 'assert';
 import { describe, beforeAll, afterAll, test } from 'vitest';
 import { MiNote } from '@/models/Note.js';
 import { MAX_NOTE_TEXT_LENGTH } from '@/const.js';
-import { api, castAsError, initTestDb, post, role, signup, uploadFile, uploadUrl } from '../utils.js';
+import { api, castAsError, initTestDb, post, role, signup, uploadFile, uploadFixture } from '../utils.js';
 import type * as misskey from 'misskey-js';
 
 describe('Note', () => {
@@ -44,7 +44,7 @@ describe('Note', () => {
 	});
 
 	test('ファイルを添付できる', async () => {
-		const file = await uploadUrl(alice, 'https://raw.githubusercontent.com/misskey-dev/misskey/develop/packages/backend/test/resources/192.jpg');
+		const file = await uploadFixture(alice);
 
 		const res = await api('notes/create', {
 			fileIds: [file.id],
@@ -56,7 +56,7 @@ describe('Note', () => {
 	}, 1000 * 10);
 
 	test('他人のファイルで怒られる', async () => {
-		const file = await uploadUrl(bob, 'https://raw.githubusercontent.com/misskey-dev/misskey/develop/packages/backend/test/resources/192.jpg');
+		const file = await uploadFixture(bob);
 
 		const res = await api('notes/create', {
 			text: 'test',
@@ -144,6 +144,26 @@ describe('Note', () => {
 		assert.strictEqual(res.body.createdNote.renoteId, alicePost.renoteId);
 		assert.ok(res.body.createdNote.renote);
 		assert.strictEqual(res.body.createdNote.renote.text, bobPost.text);
+	});
+
+	test('renote先は一定の深さまで含まれる', async () => {
+		const note0 = await post(bob, { text: 'test 0' });
+		const note1 = await post(alice, { text: 'test 1', renoteId: note0.id });
+		const note2 = await post(bob, { text: 'test 2', renoteId: note1.id });
+		const note3 = await post(alice, { text: 'test 3', renoteId: note2.id });
+		const renote = await post(bob, { renoteId: note3.id });
+
+		const res = await api('notes/show', { noteId: renote.id }, alice);
+		assert.strictEqual(res.status, 200);
+
+		const depth1 = res.body.renote;
+		assert.strictEqual(depth1?.id, note3.id);
+		const depth2 = depth1.renote;
+		assert.strictEqual(depth2?.id, note2.id);
+		const depth3 = depth2.renote;
+		assert.strictEqual(depth3?.id, note1.id);
+		assert.strictEqual(depth3.renoteId, note0.id);
+		assert.strictEqual(depth3.renote, undefined);
 	});
 
 	test('引用renoteで空白文字のみで構成されたtextにするとレスポンスがtext: nullになる', async () => {

@@ -22,30 +22,33 @@ export default function json5(options: RollupJsonOptions = {}): Plugin {
 	return {
 		name: 'json5',
 
-		// eslint-disable-next-line no-shadow
-		transform(json, id) {
-			if (id.slice(-6) !== '.json5' || !filter(id)) return null;
+		transform: {
+			filter: { id: /\.json5$/ },
+			// eslint-disable-next-line no-shadow
+			handler(json, id) {
+				if (!filter(id)) return null;
 
-			try {
-				const parsed = JSON5.parse(json);
-				return {
-					code: dataToEsm(parsed, {
-						preferConst: options.preferConst,
-						compact: options.compact,
-						namedExports: options.namedExports,
-						indent,
-					}),
-					map: { mappings: '' },
-				};
-			} catch (err) {
-				if (!(err instanceof SyntaxError)) {
-					throw err;
+				try {
+					const parsed = JSON5.parse(json);
+					return {
+						code: dataToEsm(parsed, {
+							preferConst: options.preferConst,
+							compact: options.compact,
+							namedExports: options.namedExports,
+							indent,
+						}),
+						map: { mappings: '' },
+					};
+				} catch (err) {
+					if (!(err instanceof SyntaxError)) {
+						throw err;
+					}
+					const message = 'Could not parse JSON5 file';
+					const { lineNumber, columnNumber } = err as Json5SyntaxError;
+					this.warn({ message, id, loc: { line: lineNumber, column: columnNumber } });
+					return null;
 				}
-				const message = 'Could not parse JSON5 file';
-				const { lineNumber, columnNumber } = err as Json5SyntaxError;
-				this.warn({ message, id, loc: { line: lineNumber, column: columnNumber } });
-				return null;
-			}
+			},
 		},
 	};
 }

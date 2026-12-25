@@ -11,7 +11,6 @@ import { inspect } from 'node:util';
 import WebSocket, { ClientOptions } from 'ws';
 import fetch, { Blob, FormData } from 'node-fetch';
 import type { RequestInit, Headers, Response } from 'node-fetch';
-import * as htmlParser from 'node-html-parser';
 import { DataSource } from 'typeorm';
 import Fastify from 'fastify';
 import { entities } from '@/postgres.js';
@@ -20,6 +19,7 @@ import type * as misskey from 'misskey-js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
 import { validateContentTypeSetAsActivityPub } from '@/core/activitypub/misc/validator.js';
 import { ApiError } from '@/server/api/error.js';
+import { parseUntrustedHtml } from '@/misc/parse-untrusted-html.js';
 
 export { server as startServer, jobQueue as startJobQueue } from '@/boot/common.js';
 
@@ -121,20 +121,6 @@ export function randomString(chars = 'abcdefghijklmnopqrstuvwxyz0123456789', len
 		randomString += chars[Math.floor(Math.random() * chars.length)];
 	}
 	return randomString;
-}
-
-/**
- * @brief プロミスにタイムアウト追加
- * @param p 待ち対象プロミス
- * @param timeout 待機ミリ秒
- */
-function timeoutPromise<T>(p: Promise<T>, timeout: number): Promise<T> {
-	return Promise.race([
-		p,
-		new Promise((reject) => {
-			setTimeout(() => { reject(new Error('timed out')); }, timeout);
-		}) as never,
-	]);
 }
 
 export const signup = async (params?: Partial<misskey.Endpoints['signup']['req']>): Promise<NonNullable<misskey.Endpoints['signup']['res']>> => {
@@ -320,6 +306,13 @@ export const uploadFile = async (user?: UserToken, { path, name, blob, folderId,
 			: new URL(path, new URL('resources/', import.meta.url));
 
 	const formData = new FormData();
+	const headers: Record<string, string> = {};
+	if (user?.bearer) {
+		headers.Authorization = `Bearer ${user.token}`;
+	} else if (user) {
+		formData.append('i', user.token);
+	}
+
 	formData.append(
 		'file',
 		blob ?? new Blob([new Uint8Array(await readFile(absPath))]),
@@ -332,13 +325,6 @@ export const uploadFile = async (user?: UserToken, { path, name, blob, folderId,
 	}
 	if (folderId) {
 		formData.append('folderId', folderId);
-	}
-
-	const headers: Record<string, string> = {};
-	if (user?.bearer) {
-		headers.Authorization = `Bearer ${user.token}`;
-	} else if (user) {
-		formData.append('i', user.token);
 	}
 
 	const res = await relativeFetch('api/drive/files/create', {
@@ -355,24 +341,11 @@ export const uploadFile = async (user?: UserToken, { path, name, blob, folderId,
 	};
 };
 
-export const uploadUrl = async (user: UserToken, url: string): Promise<misskey.entities.DriveFile> => {
-	const marker = Math.random().toString();
-
-	const catcher = makeStreamCatcher(
-		user,
-		'main',
-		(msg) => msg.type === 'urlUploadFinished' && msg.body.marker === marker,
-		(msg) => msg.body.file,
-		60 * 1000,
-	);
-
-	await api('drive/files/upload-from-url', {
-		url,
-		marker,
-		force: true,
-	}, user);
-
-	return catcher;
+export const uploadFixture = async (user: UserToken, path?: string): Promise<misskey.entities.DriveFile> => {
+	const res = await uploadFile(user, { path });
+	assert.strictEqual(res.status, 200, inspect(res.body));
+	assert.ok(res.body);
+	return res.body;
 };
 
 export function connectStream<C extends keyof misskey.Channels>(user: UserToken | null, channel: C, listener: (message: Record<string, any>) => any, params?: misskey.Channels[C]['params']): Promise<WebSocket> {
@@ -435,35 +408,6 @@ export const waitFire = async <C extends keyof misskey.Channels>(user: UserToken
 	}
 };
 
-/**
- * @brief WebSocketストリームから特定条件の通知を拾うプロミスを生成
- * @param user ユーザー認証情報
- * @param channel チャンネル
- * @param cond 条件
- * @param extractor 取り出し処理
- * @param timeout ミリ秒タイムアウト
- * @returns 時間内に正常に処理できた場合に通知からextractorを通した値を得る
- */
-export function makeStreamCatcher<T>(
-	user: UserToken,
-	channel: keyof misskey.Channels,
-	cond: (message: Record<string, any>) => boolean,
-	extractor: (message: Record<string, any>) => T,
-	timeout = 60 * 1000): Promise<T> {
-	let ws: WebSocket;
-	const p = new Promise<T>(async (resolve) => {
-		ws = await connectStream(user, channel, (msg) => {
-			if (cond(msg)) {
-				resolve(extractor(msg));
-			}
-		});
-	}).finally(() => {
-		ws.close();
-	});
-
-	return timeoutPromise(p, timeout);
-}
-
 export type SimpleGetResponse = {
 	status: number,
 	body: any | null,
@@ -497,7 +441,7 @@ export const simpleGet = async (path: string, accept = '*/*', cookie: any = unde
 
 	const body =
 		jsonTypes.includes(res.headers.get('content-type') ?? '') ? await res.json() :
-		htmlTypes.includes(res.headers.get('content-type') ?? '') ? htmlParser.parse(await res.text()) :
+		htmlTypes.includes(res.headers.get('content-type') ?? '') ? parseUntrustedHtml(await res.text()) :
 		await bodyExtractor(res);
 
 	return {
