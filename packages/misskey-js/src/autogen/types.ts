@@ -5401,7 +5401,6 @@ export type components = {
             canSearchNotes: boolean;
             canSearchUsers: boolean;
             canUseTranslator: boolean;
-            canUseMcp: boolean;
             canHideAds: boolean;
             canCreateChannel: boolean;
             driveCapacityMb: number;

@@ -365,58 +365,6 @@ describe('RoleService', () => {
 			// roleWithoutPolicy は default 値 (5) を使い、roleWithPolicy の 10 と比較して大きい方が採用される
 			expect(result.pinLimit).toBe(10);
 		});
-
-		// #region shrimpia
-		test('canUseMcp はデフォルトで無効', async () => {
-			const user = await createUser();
-			meta.policies = {};
-
-			const result = await roleService.getUserPolicies(user.id);
-
-			expect(result.canUseMcp).toBe(false);
-		});
-
-		test('canUseMcp はベースロールの切り替えに追従する', async () => {
-			const user = await createUser();
-
-			meta.policies = { canUseMcp: true };
-			expect((await roleService.getUserPolicies(user.id)).canUseMcp).toBe(true);
-
-			meta.policies = { canUseMcp: false };
-			expect((await roleService.getUserPolicies(user.id)).canUseMcp).toBe(false);
-		});
-
-		test('canUseMcp はいずれかのロールで有効なら有効', async () => {
-			const user = await createUser();
-			const disabledRole = await createRole({
-				name: 'disabled',
-				policies: {
-					canUseMcp: {
-						useDefault: false,
-						priority: 0,
-						value: false,
-					},
-				},
-			});
-			const enabledRole = await createRole({
-				name: 'enabled',
-				policies: {
-					canUseMcp: {
-						useDefault: false,
-						priority: 0,
-						value: true,
-					},
-				},
-			});
-			await roleService.assign(user.id, disabledRole.id);
-			await roleService.assign(user.id, enabledRole.id);
-			meta.policies = {};
-
-			const result = await roleService.getUserPolicies(user.id);
-
-			expect(result.canUseMcp).toBe(true);
-		});
-		// #endregion
 	});
 
 	describe('getUserBadgeRoles', () => {

@@ -84,9 +84,6 @@ const permissionSwitchesForAdmin = ref({} as Record<(typeof Misskey.permissions)
 
 if (props.initialPermissions) {
 	for (const kind of props.initialPermissions) {
-		// #region shrimpia プラグインなどからMCPスコープを要求されても、通常の発行画面では扱わない
-		if (kind.startsWith('mcp:')) continue;
-		// #endregion
 		permissionSwitches.value[kind] = true;
 	}
 } else {

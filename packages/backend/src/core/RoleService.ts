@@ -47,9 +47,6 @@ export type RolePolicies = {
 	canSearchNotes: boolean;
 	canSearchUsers: boolean;
 	canUseTranslator: boolean;
-	// #region shrimpia
-	canUseMcp: boolean;
-	// #endregion
 	canHideAds: boolean;
 	canCreateChannel: boolean;
 	driveCapacityMb: number;
@@ -92,9 +89,6 @@ export const DEFAULT_POLICIES: RolePolicies = {
 	canSearchNotes: false,
 	canSearchUsers: true,
 	canUseTranslator: true,
-	// #region shrimpia
-	canUseMcp: false,
-	// #endregion
 	canHideAds: false,
 	canCreateChannel: true,
 	driveCapacityMb: 100,
@@ -423,9 +417,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 			canSearchNotes: calc('canSearchNotes', vs => vs.some(v => v === true)),
 			canSearchUsers: calc('canSearchUsers', vs => vs.some(v => v === true)),
 			canUseTranslator: calc('canUseTranslator', vs => vs.some(v => v === true)),
-			// #region shrimpia
-			canUseMcp: calc('canUseMcp', vs => vs.some(v => v === true)),
-			// #endregion
 			canHideAds: calc('canHideAds', vs => vs.some(v => v === true)),
 			canCreateChannel: calc('canCreateChannel', vs => vs.some(v => v === true)),
 			driveCapacityMb: calc('driveCapacityMb', vs => Math.max(...vs)),
