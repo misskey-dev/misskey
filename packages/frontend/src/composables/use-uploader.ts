@@ -20,9 +20,8 @@ import { uploadFile, UploadAbortedError } from '@/utility/drive.js';
 import * as os from '@/os.js';
 import { isPreviewable, getType } from '@/utility/lightbox.js';
 import { ensureSignin } from '@/i.js';
-import VideoOpfsWriter from '@/workers/video-opfs-writer?worker';
-import type { VideoOpfsResponse } from '@/types/video-opfs-writer.js';
-import type { StreamTargetChunk } from 'mediabunny';
+import { moveMoovToStart } from '@/utility/mp4-fast-start.js';
+import { cleanupStaleVideoOpfsFiles, createVideoOpfsWriter, removeVideoOpfsFile } from '@/utility/video-opfs.js';
 
 export type UploaderFeatures = {
 	imageEditing?: boolean;
@@ -48,9 +47,6 @@ const VIDEO_COMPRESSION_SUPPORTED_TYPES = [ // TODO
 	'video/quicktime',
 	'video/x-matroska',
 ];
-
-// worker/video-opfs-writer.ts と合わせること
-const VIDEO_COMPRESSION_FOLDER_NAME = 'video-compression-temp';
 
 const IMAGE_PREPROCESS_NEEDED_TYPES = [
 	...IMAGE_EDITING_SUPPORTED_TYPES,
@@ -81,7 +77,8 @@ export type UploaderItem = {
 	compressionLevel: 0 | 1 | 2 | 3;
 	compressedSize?: number | null;
 	preprocessedFile?: Blob | null;
-	preprocessOpfsFileName?: string;
+	/** preprocessedFileの実体があるOPFS上の一時ファイル名 */
+	preprocessOpfsFileName?: string | null;
 	file: File;
 	objectUrl: string;
 	watermarkPreset: WatermarkPreset | null;
@@ -118,28 +115,6 @@ function getCompressionSettings(level: 0 | 1 | 2 | 3) {
 	}
 }
 
-let folderHandle: FileSystemDirectoryHandle | null = null;
-
-async function getOpfsFolderHandle(): Promise<FileSystemDirectoryHandle> {
-	if (folderHandle == null) {
-		const handle = await navigator.storage.getDirectory();
-		folderHandle = await handle.getDirectoryHandle(VIDEO_COMPRESSION_FOLDER_NAME, { create: true });
-	}
-	return folderHandle;
-}
-
-async function getOpfsFileHandle(fileName: string, options?: FileSystemGetFileOptions): Promise<FileSystemFileHandle> {
-	const folderHandle = await getOpfsFolderHandle();
-	return folderHandle.getFileHandle(fileName, options);
-}
-
-export async function clearOpfsTempFiles() {
-	const rootHandle = await navigator.storage.getDirectory();
-	await rootHandle.removeEntry(VIDEO_COMPRESSION_FOLDER_NAME, { recursive: true }).catch(() => {
-		// ignore
-	});
-}
-
 export function useUploader(options: {
 	folderId?: string | null;
 	multiple?: boolean;
@@ -159,6 +134,8 @@ export function useUploader(options: {
 	});
 
 	const items = ref<UploaderItem[]>([]);
+
+	cleanupStaleVideoOpfsFiles();
 
 	function isSensitiveForced(): boolean {
 		return $i.alwaysMarkNsfw === true || $i.policies.alwaysMarkNsfw === true;
@@ -218,15 +195,15 @@ export function useUploader(options: {
 		item.thumbnail = THUMBNAIL_SUPPORTED_TYPES.includes(file.type) ? newObjectUrl : null;
 	}
 
-	async function removeItem(item: UploaderItem) {
-		revokeItemObjectUrls(item);
-		if (item.preprocessOpfsFileName != null) {
-			const folderHandle = await getOpfsFolderHandle();
-			await folderHandle.removeEntry(item.preprocessOpfsFileName).catch((err) => {
-				if (_DEV_) console.warn('Failed to remove OPFS temp file', err);
-			});
-		}
-		items.value.splice(items.value.indexOf(item), 1);
+	function removeItem(item: UploaderItem) {
+		// upload()などでオブジェクトが差し替えられていることがあるのでidで探す
+		const index = items.value.findIndex(x => x.id === item.id);
+		if (index === -1) return;
+
+		const [removed] = items.value.splice(index, 1);
+		removed.abortPreprocess?.();
+		revokeItemObjectUrls(removed);
+		if (removed.preprocessOpfsFileName != null) removeVideoOpfsFile(removed.preprocessOpfsFileName);
 	}
 
 	function getMenu(item: UploaderItem): MenuItem[] {
@@ -794,91 +771,65 @@ export function useUploader(options: {
 	}
 
 	async function preprocessForVideo(item: UploaderItem): Promise<void> {
-		let preprocessedFile: Blob | File = item.file;
-		const needsCompress = item.compressionLevel !== 0 && VIDEO_COMPRESSION_SUPPORTED_TYPES.includes(preprocessedFile.type);
+		const needsCompress = item.compressionLevel !== 0 && VIDEO_COMPRESSION_SUPPORTED_TYPES.includes(item.file.type);
+		const result = needsCompress ? await compressVideo(item) : null;
 
-		if (needsCompress) {
-			const mediabunny = await import('mediabunny');
-			const source = new mediabunny.BlobSource(preprocessedFile);
-			const input = new mediabunny.Input({
-				source,
-				formats: mediabunny.ALL_FORMATS,
+		// ここから先は中断されないよう同期的に行う
+		const oldOpfsFileName = item.preprocessOpfsFileName;
+		const preprocessedFile = result?.file ?? item.file;
+
+		item.compressedSize = result?.file.size ?? null;
+		item.suffix = result != null ? '.mp4' : '';
+		item.preprocessOpfsFileName = result?.opfsFileName ?? null;
+		updateItemObjectUrls(item, preprocessedFile);
+		item.preprocessedFile = markRaw(preprocessedFile);
+
+		if (oldOpfsFileName != null) removeVideoOpfsFile(oldOpfsFileName);
+	}
+
+	async function compressVideo(item: UploaderItem): Promise<{ file: Blob; opfsFileName: string | null; }> {
+		// 変換の開始前 (準備中) でも中断できるように、最初に登録しておく
+		const abortController = new AbortController();
+		const { signal } = abortController;
+		item.abortPreprocess = () => {
+			item.abortPreprocess = null;
+			abortController.abort();
+		};
+
+		const mediabunny = await import('mediabunny');
+
+		const input = new mediabunny.Input({
+			source: new mediabunny.BlobSource(item.file),
+			formats: mediabunny.ALL_FORMATS,
+		});
+
+		const opfsWriter = await createVideoOpfsWriter().catch(err => {
+			console.warn('OPFS is not available. Falling back to in-memory conversion', err);
+			return null;
+		});
+
+		let succeeded = false;
+
+		try {
+			signal.throwIfAborted();
+
+			let ftypSize = 0;
+			let moov: { data: Uint8Array; position: number; } | null = null;
+
+			const bufferTarget = new mediabunny.BufferTarget();
+			const output = new mediabunny.Output({
+				target: opfsWriter != null ? new mediabunny.StreamTarget(opfsWriter.writable, { chunked: true }) : bufferTarget,
+				format: new mediabunny.Mp4OutputFormat({
+					onFtyp: (data) => { ftypSize = data.byteLength; },
+					onMoov: (data, position) => { moov = { data, position }; },
+				}),
 			});
-
-			let output: InstanceType<typeof mediabunny.Output>;
-			let opfsError: null | string = null;
-
-			// OPFS Worker初期化
-			let worker: Worker;
-			try {
-				worker = new VideoOpfsWriter();
-				const fileName = `${item.id}.mp4`;
-				// Worker初期化
-				const opfsPromise = new Promise((resolve) => {
-					worker.addEventListener('message', (ev) => {
-						const data = ev.data as VideoOpfsResponse;
-						if (data.type === 'init') {
-							if (data.success) {
-								item.preprocessOpfsFileName = fileName;
-								resolve(true);
-							} else {
-								opfsError = data.error ?? null;
-								resolve(false);
-							}
-						}
-					});
-					worker.postMessage({ type: 'init', fileName });
-				});
-				const result = await opfsPromise;
-				if (result) {
-					// StreamTarget生成
-					// WritableStreamを生成し、write/closeでWorkerにpostMessage
-					const writable = new WritableStream<StreamTargetChunk>({
-						write(chunk) {
-							return new Promise<void>((resolve, reject) => {
-								worker.onmessage = (e) => {
-									if (e.data.type === 'write' && e.data.success) {
-										resolve();
-									} else if (e.data.type === 'write') {
-										reject(e.data.error);
-									}
-								};
-								worker.postMessage({ type: 'write', chunk });
-							});
-						},
-						close() {
-							return new Promise<void>((resolve, reject) => {
-								worker.onmessage = (e) => {
-									if (e.data.type === 'close' && e.data.success) {
-										resolve();
-									} else if (e.data.type === 'close') {
-										reject(e.data.error);
-									}
-								};
-								worker.postMessage({ type: 'close' });
-							});
-						},
-					});
-
-					output = new mediabunny.Output({
-						target: new mediabunny.StreamTarget(writable, {}),
-						format: new mediabunny.Mp4OutputFormat(),
-					});
-				} else {
-					throw new Error(opfsError || 'OPFS not available');
-				}
-			} catch (err) {
-				// フォールバック: BufferTarget
-				output = new mediabunny.Output({
-					target: new mediabunny.BufferTarget(),
-					format: new mediabunny.Mp4OutputFormat(),
-				});
-			}
 
 			const currentConversion = await mediabunny.Conversion.init({
 				input,
 				output,
 				video: {
+					//width: 320, // Height will be deduced automatically to retain aspect ratio
 					bitrate: item.compressionLevel === 1 ? mediabunny.QUALITY_VERY_HIGH : item.compressionLevel === 2 ? mediabunny.QUALITY_MEDIUM : mediabunny.QUALITY_VERY_LOW,
 				},
 				audio: {
@@ -888,62 +839,55 @@ export function useUploader(options: {
 				},
 			});
 
-			currentConversion.onProgress = newProgress => item.preprocessProgress = newProgress;
+			signal.throwIfAborted();
+			signal.addEventListener('abort', () => {
+				currentConversion.cancel().catch(err => {
+					console.error('Failed to cancel video conversion', err);
+				});
+			}, { once: true });
 
-			item.abortPreprocess = () => {
-				item.abortPreprocess = null;
-				currentConversion.cancel();
-				item.preprocessing = false;
-				item.preprocessProgress = null;
-			};
+			currentConversion.onProgress = newProgress => item.preprocessProgress = newProgress;
 
 			await currentConversion.execute();
 
-			item.abortPreprocess = null;
-
-			if (output.target instanceof mediabunny.BufferTarget) {
-				preprocessedFile = new Blob([output.target.buffer!], { type: output.format.mimeType });
-				item.compressedSize = output.target.buffer!.byteLength;
+			let file: Blob;
+			if (opfsWriter != null) {
+				await opfsWriter.release();
+				file = await opfsWriter.getFile(output.format.mimeType);
+				if (moov != null) file = moveMoovToStart(file, ftypSize, moov);
 			} else {
-				// OPFSの場合
-				const fileHandle = await getOpfsFileHandle(item.preprocessOpfsFileName!);
-				if (fileHandle == null) {
-					throw new Error('Failed to get file handle from OPFS');
-				}
-				preprocessedFile = await fileHandle.getFile();
-				item.compressedSize = preprocessedFile.size;
+				file = new Blob([bufferTarget.buffer!], { type: output.format.mimeType });
 			}
-			item.suffix = '.mp4';
-		} else {
-			item.compressedSize = null;
-			item.suffix = '';
+
+			signal.throwIfAborted();
+			succeeded = true;
+			return { file, opfsFileName: opfsWriter?.fileName ?? null };
+		} finally {
+			item.abortPreprocess = null;
+			input.dispose();
+
+			// 失敗・中断時は書きかけのファイルを残さない (ロックを解放してからでないと削除できない)
+			if (opfsWriter != null && !succeeded) {
+				await opfsWriter.release();
+				await removeVideoOpfsFile(opfsWriter.fileName);
+			}
 		}
-
-		updateItemObjectUrls(item, preprocessedFile);
-		item.preprocessedFile = markRaw(preprocessedFile);
-	}
-
-	async function dispose() {
-		await Promise.all(items.value.map(async (item) => {
-			if (item.thumbnail != null) URL.revokeObjectURL(item.thumbnail);
-			if (item.preprocessOpfsFileName != null) {
-				const folderHandle = await getOpfsFolderHandle();
-				await folderHandle.removeEntry(item.preprocessOpfsFileName).catch((err) => {
-					if (_DEV_) console.warn('Failed to remove OPFS temp file', err);
-				});
-			}
-		}));
-
-		reset();
 	}
 
 	function reset() {
+		// 使用中のファイルは削除できないので、先に処理を止める
+		abortAll();
+
 		for (const item of items.value) {
 			revokeItemObjectUrls(item);
+			if (item.preprocessOpfsFileName != null) removeVideoOpfsFile(item.preprocessOpfsFileName);
 		}
 
-		abortAll();
 		items.value = [];
+	}
+
+	function dispose() {
+		reset();
 	}
 
 	onUnmounted(() => {

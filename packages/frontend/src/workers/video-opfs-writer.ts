@@ -8,49 +8,53 @@
 
 import type { VideoOpfsRequest, VideoOpfsResponse } from '../types/video-opfs-writer.js';
 
-// composables/use-uploader.ts と合わせること
-const VIDEO_COMPRESSION_FOLDER_NAME = 'video-compression-temp';
-
 let syncHandle: FileSystemSyncAccessHandle | null = null;
-let position = 0;
 
 function post(msg: VideoOpfsResponse) {
 	self.postMessage(msg);
 }
 
-self.onmessage = async (ev) => {
-	const data = ev.data as VideoOpfsRequest;
-	if (data.type === 'init') {
-		// OPFSファイルのSyncAccessHandleを初期化
-		const { fileName } = data;
-		try {
-			const rootHandle = await navigator.storage.getDirectory();
-			const handle = await rootHandle.getDirectoryHandle(VIDEO_COMPRESSION_FOLDER_NAME, { create: true });
-			const fileHandle = await handle.getFileHandle(fileName, { create: true });
-			syncHandle = await fileHandle.createSyncAccessHandle();
-			position = 0;
-			post({ type: 'init', success: true });
-		} catch (err) {
-			post({ type: 'init', success: false, error: err instanceof Error ? err.message : null });
+async function init(folderName: string, fileName: string) {
+	const rootHandle = await navigator.storage.getDirectory();
+	const folderHandle = await rootHandle.getDirectoryHandle(folderName, { create: true });
+	const fileHandle = await folderHandle.getFileHandle(fileName, { create: true });
+	syncHandle = await fileHandle.createSyncAccessHandle();
+}
+
+function write(data: Uint8Array, position: number) {
+	if (syncHandle == null) throw new Error('File is not opened');
+
+	// 容量不足などで一部しか書き込まれないことがあるので、書き込めたバイト数を必ず確認する
+	let offset = 0;
+	while (offset < data.byteLength) {
+		const written = syncHandle.write(data.subarray(offset), { at: position + offset });
+		if (written <= 0) throw new Error('Failed to write to OPFS');
+		offset += written;
+	}
+}
+
+function close() {
+	if (syncHandle == null) return;
+	const handle = syncHandle;
+	syncHandle = null;
+	try {
+		handle.flush();
+	} finally {
+		// closeしないとファイルがロックされたままになり、削除できなくなる
+		handle.close();
+	}
+}
+
+self.onmessage = async (ev: MessageEvent<VideoOpfsRequest>) => {
+	const data = ev.data;
+	try {
+		switch (data.type) {
+			case 'init': await init(data.folderName, data.fileName); break;
+			case 'write': write(data.chunk.data, data.chunk.position); break;
+			case 'close': close(); break;
 		}
-	} else if (data.type === 'write') {
-		// チャンク書き込み（同期）
-		try {
-			syncHandle.write(data.chunk.data, { at: data.chunk.position });
-			position += data.chunk.data.byteLength;
-			post({ type: 'write', success: true });
-		} catch (err) {
-			post({ type: 'write', success: false, error: err instanceof Error ? err.message : null });
-		}
-	} else if (data.type === 'close') {
-		// 書き込み終了
-		try {
-			syncHandle.close();
-			syncHandle = null;
-			position = 0;
-			post({ type: 'close', success: true });
-		} catch (err) {
-			post({ type: 'close', success: false, error: err instanceof Error ? err.message : null });
-		}
+		post({ success: true });
+	} catch (err) {
+		post({ success: false, error: err instanceof Error ? err.message : String(err) });
 	}
 };
