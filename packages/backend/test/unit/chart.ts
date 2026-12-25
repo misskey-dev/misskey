@@ -6,9 +6,10 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
-import { jest } from '@jest/globals';
-import * as lolex from '@sinonjs/fake-timers';
+import { describe, beforeEach, afterEach, afterAll, test, vi } from 'vitest';
+import type { Mocked } from 'vitest';
 import { DataSource } from 'typeorm';
+import * as Redis from 'ioredis';
 import TestChart from '@/core/chart/charts/test.js';
 import TestGroupedChart from '@/core/chart/charts/test-grouped.js';
 import TestUniqueChart from '@/core/chart/charts/test-unique.js';
@@ -18,22 +19,21 @@ import { entity as TestGroupedChartEntity } from '@/core/chart/charts/entities/t
 import { entity as TestUniqueChartEntity } from '@/core/chart/charts/entities/test-unique.js';
 import { entity as TestIntersectionChartEntity } from '@/core/chart/charts/entities/test-intersection.js';
 import { loadConfig } from '@/config.js';
-import type { AppLockService } from '@/core/AppLockService.js';
 import Logger from '@/logger.js';
 
 describe('Chart', () => {
 	const config = loadConfig();
-	const appLockService = {
-		getChartInsertLock: () => () => Promise.resolve(() => {}),
-	} as unknown as jest.Mocked<AppLockService>;
 
 	let db: DataSource | undefined;
+	let redisClient = {
+		set: () => Promise.resolve('OK'),
+		get: () => Promise.resolve(null),
+	} as unknown as Mocked<Redis.Redis>;
 
 	let testChart: TestChart;
 	let testGroupedChart: TestGroupedChart;
 	let testUniqueChart: TestUniqueChart;
 	let testIntersectionChart: TestIntersectionChart;
-	let clock: lolex.InstalledClock;
 
 	beforeEach(async () => {
 		if (db) db.destroy();
@@ -64,19 +64,16 @@ describe('Chart', () => {
 		await db.initialize();
 
 		const logger = new Logger('chart'); // TODO: モックにする
-		testChart = new TestChart(db, appLockService, logger);
-		testGroupedChart = new TestGroupedChart(db, appLockService, logger);
-		testUniqueChart = new TestUniqueChart(db, appLockService, logger);
-		testIntersectionChart = new TestIntersectionChart(db, appLockService, logger);
+		testChart = new TestChart(db, redisClient, logger);
+		testGroupedChart = new TestGroupedChart(db, redisClient, logger);
+		testUniqueChart = new TestUniqueChart(db, redisClient, logger);
+		testIntersectionChart = new TestIntersectionChart(db, redisClient, logger);
 
-		clock = lolex.install({
-			now: new Date(Date.UTC(2000, 0, 1, 0, 0, 0)),
-			shouldClearNativeTimers: true,
-		});
+		vi.useFakeTimers({ now: new Date(Date.UTC(2000, 0, 1, 0, 0, 0)) });
 	});
 
 	afterEach(() => {
-		clock.uninstall();
+		vi.useRealTimers();
 	});
 
 	afterAll(async () => {
@@ -208,7 +205,7 @@ describe('Chart', () => {
 		await testChart.increment();
 		await testChart.save();
 
-		clock.tick('01:00:00');
+		vi.advanceTimersByTime(1000 * 60 * 60);
 
 		await testChart.increment();
 		await testChart.save();
@@ -238,7 +235,7 @@ describe('Chart', () => {
 	test('Can updates at different times without save', async () => {
 		await testChart.increment();
 
-		clock.tick('01:00:00');
+		vi.advanceTimersByTime(1000 * 60 * 60);
 
 		await testChart.increment();
 		await testChart.save();
@@ -268,7 +265,7 @@ describe('Chart', () => {
 		await testChart.increment();
 		await testChart.save();
 
-		clock.tick('02:00:00');
+		vi.advanceTimersByTime(1000 * 60 * 60 * 2);
 
 		await testChart.increment();
 		await testChart.save();
@@ -298,7 +295,7 @@ describe('Chart', () => {
 		await testChart.increment();
 		await testChart.save();
 
-		clock.tick('05:00:00');
+		vi.advanceTimersByTime(1000 * 60 * 60 * 5);
 
 		const chartHours = await testChart.getChart('hour', 3, null);
 		const chartDays = await testChart.getChart('day', 3, null);
@@ -326,7 +323,7 @@ describe('Chart', () => {
 		await testChart.increment();
 		await testChart.save();
 
-		clock.tick('05:00:00');
+		vi.advanceTimersByTime(1000 * 60 * 60 * 5);
 
 		await testChart.increment();
 		await testChart.save();
@@ -355,7 +352,7 @@ describe('Chart', () => {
 		await testChart.increment();
 		await testChart.save();
 
-		clock.tick('01:00:00');
+		vi.advanceTimersByTime(1000 * 60 * 60);
 
 		await testChart.increment();
 		await testChart.save();
@@ -381,12 +378,12 @@ describe('Chart', () => {
 	});
 
 	test('Can specify offset (floor time)', async () => {
-		clock.tick('00:30:00');
+		vi.advanceTimersByTime(1000 * 60 * 30);
 
 		await testChart.increment();
 		await testChart.save();
 
-		clock.tick('01:30:00');
+		vi.advanceTimersByTime(1000 * 60 * 90);
 
 		await testChart.increment();
 		await testChart.save();
@@ -552,7 +549,7 @@ describe('Chart', () => {
 			await testChart.increment();
 			await testChart.save();
 
-			clock.tick('01:00:00');
+			vi.advanceTimersByTime(1000 * 60 * 60);
 
 			testChart.total = 100;
 

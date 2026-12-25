@@ -4,7 +4,6 @@
  */
 
 import * as os from 'node:os';
-import si from 'systeminformation';
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import * as Redis from 'ioredis';
@@ -112,9 +111,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 	) {
 		super(meta, paramDef, async () => {
-			const memStats = await si.mem();
-			const fsStats = await si.fsSize();
-			const netInterface = await si.networkInterfaceDefault();
+			const { mem } = await import('systeminformation/mem');
+			const { fsSize } = await import('systeminformation/fs-size');
+			const { networkInterfaceDefault } = await import('systeminformation/network-interface-default');
+
+			const memStats = await mem();
+			const fsStats = await fsSize();
+			const netInterface = await networkInterfaceDefault();
 
 			const redisServerInfo = await this.redisClient.info('Server');
 			const m = redisServerInfo.match(new RegExp('^redis_version:(.*)', 'm'));

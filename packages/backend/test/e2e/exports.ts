@@ -6,6 +6,7 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
+import { afterAll, beforeAll, beforeEach, describe, test, vi } from 'vitest';
 import { api, port, post, signup, startJobQueue } from '../utils.js';
 import type { INestApplicationContext } from '@nestjs/common';
 import type * as misskey from 'misskey-js';
@@ -15,21 +16,21 @@ describe('export-clips', () => {
 	let alice: misskey.entities.SignupResponse;
 	let bob: misskey.entities.SignupResponse;
 
-	// XXX: Any better way to get the result?
-	async function pollFirstDriveFile() {
-		while (true) {
+	async function waitForFirstDriveFile(): Promise<any> {
+		const files = await vi.waitFor(async () => {
 			const files = (await api('drive/files', {}, alice)).body;
-			if (!files.length) {
-				await new Promise(r => setTimeout(r, 100));
-				continue;
-			}
-			if (files.length > 1) {
-				throw new Error('Too many files?');
-			}
-			const file = (await api('drive/files/show', { fileId: files[0].id }, alice)).body;
-			const res = await fetch(new URL(new URL(file.url).pathname, `http://127.0.0.1:${port}`));
-			return await res.json();
+			assert.ok(files.length > 0, 'Exported file has not been created');
+			return files;
+		}, { timeout: 1000 * 30, interval: 100 });
+
+		// リトライしても解消しないので、waitForの外で即座に失敗させる
+		if (files.length > 1) {
+			throw new Error('Too many files?');
 		}
+
+		const file = (await api('drive/files/show', { fileId: files[0].id }, alice)).body;
+		const res = await fetch(new URL(new URL(file.url).pathname, `http://127.0.0.1:${port}`));
+		return await res.json();
 	}
 
 	beforeAll(async () => {
@@ -70,7 +71,7 @@ describe('export-clips', () => {
 		const res2 = await api('i/export-clips', {}, alice);
 		assert.strictEqual(res2.status, 204);
 
-		const exported = await pollFirstDriveFile();
+		const exported = await waitForFirstDriveFile();
 		assert.strictEqual(exported[0].name, 'foo');
 		assert.strictEqual(exported[0].description, 'bar');
 		assert.strictEqual(exported[0].clipNotes.length, 0);
@@ -106,7 +107,7 @@ describe('export-clips', () => {
 		const res3 = await api('i/export-clips', {}, alice);
 		assert.strictEqual(res3.status, 204);
 
-		const exported = await pollFirstDriveFile();
+		const exported = await waitForFirstDriveFile();
 		assert.strictEqual(exported[0].name, 'foo');
 		assert.strictEqual(exported[0].description, 'bar');
 		assert.strictEqual(exported[0].clipNotes.length, 2);
@@ -159,7 +160,7 @@ describe('export-clips', () => {
 			assert.strictEqual(res.status, 204);
 		}
 
-		const exported = await pollFirstDriveFile();
+		const exported = await waitForFirstDriveFile();
 		assert.strictEqual(exported[0].name, 'kawaii');
 		assert.strictEqual(exported[0].clipNotes.length, 1);
 		assert.strictEqual(exported[0].clipNotes[0].note.text, 'baz1');
@@ -168,7 +169,7 @@ describe('export-clips', () => {
 		assert.strictEqual(exported[1].clipNotes[0].note.text, 'baz2');
 	});
 
-	test('Clipping other user\'s note', async () => {
+	test('Clipping other user\'s note (followers only notes are excluded when not following, specified notes are included when specified)', async () => {
 		const res = await api('clips/create', {
 			name: 'kawaii',
 			description: 'kawaii',
@@ -181,16 +182,63 @@ describe('export-clips', () => {
 			visibility: 'followers',
 		});
 
-		const res2 = await api('clips/add-note', {
-			clipId: clip.id,
-			noteId: note.id,
-		}, alice);
-		assert.strictEqual(res2.status, 204);
+		// フォローしていなくても宛先に指定されていれば見れる
+		const specifiedNote = await post(bob, {
+			text: 'specified baz',
+			visibility: 'specified',
+			visibleUserIds: [alice.id],
+		});
+
+		for (const noteId of [note.id, specifiedNote.id]) {
+			const res2 = await api('clips/add-note', {
+				clipId: clip.id,
+				noteId,
+			}, alice);
+			assert.strictEqual(res2.status, 204);
+		}
 
 		const res3 = await api('i/export-clips', {}, alice);
 		assert.strictEqual(res3.status, 204);
 
-		const exported = await pollFirstDriveFile();
+		const exported = await waitForFirstDriveFile();
+		assert.strictEqual(exported[0].clipNotes.length, 1);
+		assert.strictEqual(exported[0].clipNotes[0].note.text, 'specified baz');
+	});
+
+	test('Clipping other user\'s note (followers only notes are included when following, specified notes merely mentioning are excluded)', async () => {
+		// Alice follows Bob
+		await api('following/create', { userId: bob.id }, alice);
+
+		const res = await api('clips/create', {
+			name: 'kawaii',
+			description: 'kawaii',
+		}, alice);
+		assert.strictEqual(res.status, 200);
+		const clip = res.body;
+
+		const note = await post(bob, {
+			text: 'baz',
+			visibility: 'followers',
+		});
+
+		// フォローしていても、本文でメンションされているだけで宛先に指定されていなければ見れない
+		const specifiedNote = await post(bob, {
+			text: '@alice specified baz',
+			visibility: 'specified',
+		});
+
+		for (const noteId of [note.id, specifiedNote.id]) {
+			const res2 = await api('clips/add-note', {
+				clipId: clip.id,
+				noteId,
+			}, alice);
+			assert.strictEqual(res2.status, 204);
+		}
+
+		const res3 = await api('i/export-clips', {}, alice);
+		assert.strictEqual(res3.status, 204);
+
+		const exported = await waitForFirstDriveFile();
 		assert.strictEqual(exported[0].name, 'kawaii');
 		assert.strictEqual(exported[0].clipNotes.length, 1);
 		assert.strictEqual(exported[0].clipNotes[0].note.text, 'baz');

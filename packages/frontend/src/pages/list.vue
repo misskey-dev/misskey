@@ -31,7 +31,8 @@ import { watch, computed, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { userPage } from '@/filters/user.js';
+import { fetchUsersByIds } from '@/utility/fetch-users-by-ids.js';
+import { userPage } from '@@/js/user.js';
 import { i18n } from '@/i18n.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -52,9 +53,7 @@ function fetchList(): void {
 	}).then(_list => {
 		list.value = _list;
 		if (_list.userIds == null || _list.userIds.length === 0) return;
-		misskeyApi('users/show', {
-			userIds: _list.userIds,
-		}).then(_users => {
+		fetchUsersByIds(_list.userIds).then(_users => {
 			users.value = _users;
 		});
 	}).catch(err => {

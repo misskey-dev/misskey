@@ -6,7 +6,8 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
-import { IncomingMessage } from 'http';
+import { describe, beforeAll, test, vi } from 'vitest';
+import { IncomingMessage } from 'node:http';
 import {
 	api,
 	connectStream,
@@ -171,6 +172,52 @@ describe('API', () => {
 			status: 403,
 			code: 'ROLE_PERMISSION_DENIED',
 			id: 'c3d38592-54c0-429d-be96-5636b0431a61',
+		});
+	});
+
+	describe('削除処理中のユーザー', () => {
+		let deletedUser: misskey.entities.SignupResponse;
+
+		beforeAll(async () => {
+			deletedUser = await signup();
+			await api('i/delete-account', { password: 'test' }, deletedUser);
+		});
+
+		test('認証が必要なAPIを呼び出せない', async () => {
+			// 削除状態は内部イベント経由でキャッシュに反映されるため、反映されるまでポーリングする
+			await vi.waitFor(() => failedApiCall({
+				endpoint: 'i',
+				parameters: {},
+				user: deletedUser,
+			}, {
+				status: 403,
+				code: 'USER_IS_DELETED',
+				id: 'e5b3b9f0-2b8f-4b9f-9c1f-8c5c1b2e1b1a',
+			}));
+		});
+
+		test('認証が不要なAPIもユーザーとしては呼び出せない', async () => {
+			await vi.waitFor(() => failedApiCall({
+				endpoint: 'meta',
+				parameters: {},
+				user: deletedUser,
+			}, {
+				status: 403,
+				code: 'USER_IS_DELETED',
+				id: 'e5b3b9f0-2b8f-4b9f-9c1f-8c5c1b2e1b1a',
+			}));
+		});
+
+		test('ストリーミングに接続できない', async () => {
+			await vi.waitFor(async () => {
+				// キャッシュへの反映前に接続できてしまった場合は、閉じてから再試行する
+				const err = await connectStream(deletedUser, 'homeTimeline', () => { }).then(ws => {
+					ws.close();
+					return null;
+				}, (err: IncomingMessage) => err);
+				assert.ok(err);
+				assert.strictEqual(err.statusCode, 403);
+			});
 		});
 	});
 

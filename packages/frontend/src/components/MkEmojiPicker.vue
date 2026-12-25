@@ -86,14 +86,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</section>
 		</div>
-		<div v-once class="group">
+		<div class="group">
 			<header class="_acrylic">{{ i18n.ts.customEmojis }}</header>
 			<XSection
 				v-for="child in customEmojiFolderRoot.children"
 				:key="`custom:${child.value}`"
+				v-memo="[child, i18n.ts.other]"
 				:initialShown="false"
 				:emojis="computed(() => customEmojis.filter(e => filterCategory(e, child.value)).map(e => `:${e.name}:`))"
-				:disabledEmojis="computed(() => customEmojis.filter(e => filterCategory(e, child.value)).filter(e => !canReact(e)).map(e => `:${e.name}:`))"
+				:canReact="canReactToEmoji"
 				:hasChildSection="child.children.length !== 0"
 				:customEmojiTree="child.children"
 				@chosen="chosen"
@@ -189,9 +190,15 @@ const searchResultCustom = ref<Misskey.entities.EmojiSimple[]>([]);
 const searchResultUnicode = ref<UnicodeEmojiDef[]>([]);
 const tab = ref<'index' | 'custom' | 'unicode' | 'tags'>('index');
 
-const customEmojiFolderRoot: CustomEmojiFolderTree = { value: '', category: '', children: [] };
+const customEmojiFolderRoot = computed(() => {
+	const root: CustomEmojiFolderTree = { value: '', category: '', children: [] };
+	for (const category of customEmojiCategories.value) {
+		parseAndMergeCategories(category ?? '', root);
+	}
+	return root;
+});
 
-function parseAndMergeCategories(input: string, root: CustomEmojiFolderTree): CustomEmojiFolderTree {
+function parseAndMergeCategories(input: string, root: CustomEmojiFolderTree) {
 	const parts = input.split('/').map(p => p.trim());
 	let currentNode: CustomEmojiFolderTree = root;
 
@@ -206,17 +213,7 @@ function parseAndMergeCategories(input: string, root: CustomEmojiFolderTree): Cu
 
 		currentNode = existingNode;
 	}
-
-	return currentNode;
 }
-
-customEmojiCategories.value.forEach(ec => {
-	if (ec !== null) {
-		parseAndMergeCategories(ec, customEmojiFolderRoot);
-	}
-});
-
-parseAndMergeCategories('', customEmojiFolderRoot);
 
 watch(q, () => {
 	if (emojisEl.value) emojisEl.value.scrollTop = 0;
@@ -379,6 +376,10 @@ function canReact(emoji: Misskey.entities.EmojiSimple | UnicodeEmojiDef | string
 	return !props.targetNote || checkReactionPermissions($i!, props.targetNote, emoji);
 }
 
+function canReactToEmoji(emoji: string): boolean {
+	return canReact(getDef(emoji));
+}
+
 function filterCategory(emoji: Misskey.entities.EmojiSimple, category: string): boolean {
 	return category === '' ? (emoji.category === 'null' || !emoji.category) : emoji.category === category;
 }
@@ -412,13 +413,13 @@ function getDef(emoji: string): string | Misskey.entities.EmojiSimple | UnicodeE
 }
 
 /** @see MkEmojiPicker.section.vue */
-function computeButtonTitle(ev: MouseEvent): void {
+function computeButtonTitle(ev: PointerEvent): void {
 	const elm = ev.target as HTMLElement;
 	const emoji = elm.dataset.emoji as string;
 	elm.title = getEmojiName(emoji);
 }
 
-function chosen(emoji: string | Misskey.entities.EmojiSimple | UnicodeEmojiDef, ev?: MouseEvent) {
+function chosen(emoji: string | Misskey.entities.EmojiSimple | UnicodeEmojiDef, ev?: PointerEvent) {
 	const el = ev && (ev.currentTarget ?? ev.target) as HTMLElement | null | undefined;
 	if (el && prefer.s.animation) {
 		const rect = el.getBoundingClientRect();

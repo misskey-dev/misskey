@@ -5,9 +5,9 @@
 
 import { URL } from 'node:url';
 import { Inject, Injectable } from '@nestjs/common';
-import { JSDOM } from 'jsdom';
 import tinycolor from 'tinycolor2';
 import * as Redis from 'ioredis';
+import { getElementsByTagName } from 'domutils';
 import type { MiInstance } from '@/models/Instance.js';
 import type Logger from '@/logger.js';
 import { DI } from '@/di-symbols.js';
@@ -15,7 +15,8 @@ import { LoggerService } from '@/core/LoggerService.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { bindThis } from '@/decorators.js';
 import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
-import type { DOMWindow } from 'jsdom';
+import { findMetaContent, parseUntrustedHtmlStream } from '@/misc/parse-untrusted-html.js';
+import type { Document } from 'domhandler';
 
 type NodeInfo = {
 	openRegistrations?: unknown;
@@ -59,7 +60,7 @@ export class FetchInstanceMetadataService {
 		return await this.redisClient.set(
 			`fetchInstanceMetadata:mutex:v2:${host}`, '1',
 			'EX', 30, // 30秒したら自動でロック解除 https://github.com/misskey-dev/misskey/issues/13506#issuecomment-1975375395
-			'GET' // 古い値を返す（なかったらnull）
+			'GET', // 古い値を返す（なかったらnull）
 		);
 	}
 
@@ -186,10 +187,18 @@ export class FetchInstanceMetadataService {
 
 		const url = 'https://' + instance.host;
 
-		const html = await this.httpRequestService.getHtml(url);
+		const res = await this.httpRequestService.send(url, {
+			method: 'GET',
+			headers: {
+				Accept: 'text/html, */*',
+			},
+			timeout: 5000,
+		});
 
-		const { window } = new JSDOM(html);
-		const doc = window.document;
+		// 使う要素 (link, meta) は head にあるので、head を読み終えたらボディの残りは読まない
+		const doc = await parseUntrustedHtmlStream(res.body ?? [], {
+			stopAfter: element => element.name === 'head',
+		});
 
 		return doc;
 	}
@@ -211,7 +220,7 @@ export class FetchInstanceMetadataService {
 
 		if (doc) {
 			// https://github.com/misskey-dev/misskey/pull/8220#issuecomment-1025104043
-			const href = Array.from(doc.getElementsByTagName('link')).reverse().find(link => link.relList.contains('icon'))?.href;
+			const href = getElementsByTagName('link', doc).reverse().find(link => link.attribs.rel === 'icon')?.attribs.href;
 
 			if (href) {
 				return (new URL(href, url)).href;
@@ -242,13 +251,13 @@ export class FetchInstanceMetadataService {
 			const url = 'https://' + instance.host;
 
 			// https://github.com/misskey-dev/misskey/pull/8220#issuecomment-1025104043
-			const links = Array.from(doc.getElementsByTagName('link')).reverse();
+			const links = getElementsByTagName('link', doc).reverse();
 			// https://github.com/misskey-dev/misskey/pull/8220/files/0ec4eba22a914e31b86874f12448f88b3e58dd5a#r796487559
 			const href =
 				[
-					links.find(link => link.relList.contains('apple-touch-icon-precomposed'))?.href,
-					links.find(link => link.relList.contains('apple-touch-icon'))?.href,
-					links.find(link => link.relList.contains('icon'))?.href,
+					links.find(link => link.attribs.rel?.split(/\s+/).includes('apple-touch-icon-precomposed'))?.attribs.href,
+					links.find(link => link.attribs.rel?.split(/\s+/).includes('apple-touch-icon'))?.attribs.href,
+					links.find(link => link.attribs.rel?.split(/\s+/).includes('icon'))?.attribs.href,
 				]
 					.find(href => href);
 
@@ -262,7 +271,7 @@ export class FetchInstanceMetadataService {
 
 	@bindThis
 	private async getThemeColor(info: NodeInfo | null, doc: Document | null, manifest: Record<string, any> | null): Promise<string | null> {
-		const themeColor = info?.metadata?.themeColor ?? doc?.querySelector('meta[name="theme-color"]')?.getAttribute('content') ?? manifest?.theme_color;
+		const themeColor = info?.metadata?.themeColor ?? (doc ? findMetaContent(doc, 'name', 'theme-color') : undefined) ?? manifest?.theme_color;
 
 		if (themeColor) {
 			const color = new tinycolor(themeColor);
@@ -283,7 +292,7 @@ export class FetchInstanceMetadataService {
 		}
 
 		if (doc) {
-			const og = doc.querySelector('meta[property="og:title"]')?.getAttribute('content');
+			const og = findMetaContent(doc, 'property', 'og:title');
 
 			if (og) {
 				return og;
@@ -308,12 +317,12 @@ export class FetchInstanceMetadataService {
 		}
 
 		if (doc) {
-			const meta = doc.querySelector('meta[name="description"]')?.getAttribute('content');
+			const meta = findMetaContent(doc, 'name', 'description');
 			if (meta) {
 				return meta;
 			}
 
-			const og = doc.querySelector('meta[property="og:description"]')?.getAttribute('content');
+			const og = findMetaContent(doc, 'property', 'og:description');
 			if (og) {
 				return og;
 			}

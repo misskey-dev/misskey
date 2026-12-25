@@ -6,12 +6,15 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
+import { describe, beforeAll, afterAll, test, expect, vi } from 'vitest';
 // node-fetch only supports it's own Blob yet
 // https://github.com/node-fetch/node-fetch/pull/1664
-import { Blob } from 'node-fetch';
-import { api, castAsError, initTestDb, post, signup, simpleGet, uploadFile } from '../utils.js';
+import { Blob, FormData } from 'node-fetch';
+import { api, castAsError, initTestDb, post, relativeFetch, role, signup, simpleGet, uploadFile } from '../utils.js';
 import type * as misskey from 'misskey-js';
 import { MiUser } from '@/models/_.js';
+
+const waitForPushToTlOptions = { timeout: 3000, interval: 25 };
 
 describe('Endpoints', () => {
 	let alice: misskey.entities.SignupResponse;
@@ -67,6 +70,45 @@ describe('Endpoints', () => {
 		});
 	});
 
+	describe('signup-pending', () => {
+		beforeAll(async () => {
+			await api('admin/update-meta', {
+				emailRequiredForSignup: true,
+				enableActiveEmailValidation: false,
+			}, alice);
+		});
+
+		afterAll(async () => {
+			await api('admin/update-meta', {
+				emailRequiredForSignup: false,
+				enableActiveEmailValidation: true,
+			}, alice);
+		});
+
+		test('codeが文字列でない本文では他人の仮登録からアカウントが作成されない', async () => {
+			const pending = await api('signup', {
+				username: 'signuppendingvictim',
+				password: 'test',
+				emailAddress: 'signuppendingvictim@example.com',
+			});
+			assert.strictEqual(pending.status, 204);
+
+			const resEmpty = await relativeFetch('api/signup-pending', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({}),
+			});
+			assert.strictEqual(resEmpty.status, 400);
+
+			const resNull = await relativeFetch('api/signup-pending', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ code: null }),
+			});
+			assert.strictEqual(resNull.status, 400);
+		});
+	});
+
 	describe('signin-flow', () => {
 		test('間違ったパスワードでサインインできない', async () => {
 			const res = await api('signin-flow', {
@@ -96,6 +138,18 @@ describe('Endpoints', () => {
 			});
 
 			assert.strictEqual(res.status, 200);
+		});
+
+		test('削除処理中のユーザーはサインインできない', async () => {
+			const user = await signup({ username: 'deletedsignin', password: 'deletedsignin' });
+			await api('i/delete-account', { password: 'deletedsignin' }, user);
+
+			const res = await api('signin-flow', {
+				username: 'deletedsignin',
+				password: 'deletedsignin',
+			});
+
+			assert.strictEqual(res.status, 404);
 		});
 	});
 
@@ -581,12 +635,47 @@ describe('Endpoints', () => {
 	});
 
 	describe('drive/files/create', () => {
+		const assignRole = async (userId: string, policies: Record<string, unknown>) => {
+			const createdRole = await role(alice, {}, policies);
+
+			const assign = await api('admin/roles/assign', {
+				userId,
+				roleId: createdRole.id,
+			}, alice);
+
+			assert.strictEqual(assign.status, 204);
+
+			return createdRole;
+		};
+
+		const cleanupRole = async (userId: string, roleId: string) => {
+			await api('admin/roles/unassign', {
+				userId,
+				roleId,
+			}, alice);
+
+			await api('admin/roles/delete', {
+				roleId,
+			}, alice);
+		};
+
 		test('ファイルを作成できる', async () => {
 			const res = await uploadFile(alice);
 
 			assert.strictEqual(res.status, 200);
 			assert.strictEqual(typeof res.body === 'object' && !Array.isArray(res.body), true);
 			assert.strictEqual(res.body!.name, '192.jpg');
+		});
+
+		test('ファイルの後にだけ認証トークンがある場合は拒否する', async () => {
+			const body = new FormData();
+			body.append('file', new Blob(['test']), 'test.txt');
+			body.append('i', alice.token);
+
+			const res = await relativeFetch('api/drive/files/create', { method: 'POST', body });
+
+			assert.strictEqual(res.status, 401);
+			assert.strictEqual(castAsError(await res.json() as Record<string, unknown>).error.code, 'CREDENTIAL_REQUIRED');
 		});
 
 		test('ファイルに名前を付けられる', async () => {
@@ -659,6 +748,104 @@ describe('Endpoints', () => {
 				assert.strictEqual(webpublicType, 'image/webp');
 			});
 		}
+
+		test('uploadableFileTypes が */* なら任意のファイルをアップロードできる', async () => {
+			const createdRole = await assignRole(bob.id, {
+				uploadableFileTypes: {
+					useDefault: false,
+					priority: 1,
+					value: ['*/*'],
+				},
+			});
+
+			try {
+				const res = await uploadFile(bob, {
+					blob: new Blob([new Uint8Array(10)]),
+				});
+
+				assert.strictEqual(res.status, 200);
+			} finally {
+				await cleanupRole(bob.id, createdRole.id);
+			}
+		});
+
+		test('uploadableFileTypes に含まれない MIME type は拒否される', async () => {
+			const createdRole = await assignRole(bob.id, {
+				uploadableFileTypes: {
+					useDefault: false,
+					priority: 1,
+					value: ['image/png'],
+				},
+			});
+
+			try {
+				const res = await uploadFile(bob, { path: '192.jpg' });
+
+				assert.strictEqual(res.status, 400);
+				assert.ok(res.body);
+				assert.strictEqual(castAsError(res.body).error.code, 'UNALLOWED_FILE_TYPE');
+			} finally {
+				await cleanupRole(bob.id, createdRole.id);
+			}
+		});
+
+		test('maxFileSizeMb 制限付きロールでも制限内ならアップロードできる', async () => {
+			const allowAllTypesRole = await assignRole(bob.id, {
+				uploadableFileTypes: {
+					useDefault: false,
+					priority: 1,
+					value: ['*/*'],
+				},
+			});
+			const tinyAttachmentRole = await assignRole(bob.id, {
+				maxFileSizeMb: {
+					useDefault: false,
+					priority: 1,
+					value: 10 / 1024 / 1024, // 10バイト
+				},
+			});
+
+			try {
+				const res = await uploadFile(bob, {
+					blob: new Blob([new Uint8Array(10)]),
+				});
+
+				assert.strictEqual(res.status, 200);
+			} finally {
+				await cleanupRole(bob.id, tinyAttachmentRole.id);
+				await cleanupRole(bob.id, allowAllTypesRole.id);
+			}
+		});
+
+		test('maxFileSizeMb 制限を超えると 413 になる', async () => {
+			const allowAllTypesRole = await assignRole(bob.id, {
+				uploadableFileTypes: {
+					useDefault: false,
+					priority: 1,
+					value: ['*/*'],
+				},
+			});
+			const tinyAttachmentRole = await assignRole(bob.id, {
+				maxFileSizeMb: {
+					useDefault: false,
+					priority: 1,
+					value: 10 / 1024 / 1024, // 10バイト
+				},
+			});
+
+			try {
+				const res = await uploadFile(bob, {
+					blob: new Blob([new Uint8Array(11)]),
+				});
+
+				assert.strictEqual(res.status, 413);
+				assert.ok(res.body);
+				assert.strictEqual(castAsError(res.body).error.code, 'MAX_FILE_SIZE_EXCEEDED');
+			} finally {
+				await cleanupRole(bob.id, tinyAttachmentRole.id);
+				await cleanupRole(bob.id, allowAllTypesRole.id);
+			}
+		});
 	});
 
 	describe('drive/files/update', () => {
@@ -1026,12 +1213,14 @@ describe('Endpoints', () => {
 				visibility: 'followers',
 			});
 
-			const res = await api('notes/timeline', {}, dave);
+			await vi.waitFor(async () => {
+				const res = await api('notes/timeline', {}, dave);
 
-			assert.strictEqual(res.status, 200);
-			assert.strictEqual(Array.isArray(res.body), true);
-			assert.strictEqual(res.body.length, 1);
-			assert.strictEqual(res.body[0].id, carolPost.id);
+				assert.strictEqual(res.status, 200);
+				assert.strictEqual(Array.isArray(res.body), true);
+				assert.strictEqual(res.body.length, 1);
+				assert.strictEqual(res.body[0].id, carolPost.id);
+			}, waitForPushToTlOptions);
 		});
 	});
 

@@ -8,7 +8,7 @@
 // (c) mei23
 // https://misskey.m544.net/notes/71899acdcc9859ec5708ac24
 
-import { customAlphabet } from 'nanoid';
+import { randomInt } from 'node:crypto';
 import { parseBigInt36 } from '@/misc/bigint.js';
 
 export const aidxRegExp = /^[0-9a-z]{16}$/;
@@ -19,7 +19,7 @@ const NODE_LENGTH = 4;
 const NOISE_LENGTH = 4;
 const AIDX_LENGTH = TIME_LENGTH + NODE_LENGTH + NOISE_LENGTH;
 
-const nodeId = customAlphabet('0123456789abcdefghijklmnopqrstuvwxyz', NODE_LENGTH)();
+const nodeId = randomInt(36 ** NODE_LENGTH).toString(36).padStart(NODE_LENGTH, '0'); // 0123456789abcdefghijklmnopqrstuvwxyz
 let counter = 0;
 
 function getTime(time: number): string {

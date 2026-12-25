@@ -8,6 +8,34 @@ import { id } from './util/id.js';
 import { MiUser } from './User.js';
 import { MiUserList } from './UserList.js';
 
+// アンテナはすべての新着ノートに対して評価されるため、キーワードやユーザーの指定数に上限を設ける
+export const ANTENNA_KEYWORD_GROUPS_MAX = 100;
+export const ANTENNA_KEYWORDS_PER_GROUP_MAX = 16;
+export const ANTENNA_KEYWORD_LENGTH_MAX = 128;
+export const ANTENNA_USERS_MAX = 1000;
+
+export const antennaKeywordsSchema = {
+	type: 'array',
+	maxItems: ANTENNA_KEYWORD_GROUPS_MAX,
+	items: {
+		type: 'array',
+		maxItems: ANTENNA_KEYWORDS_PER_GROUP_MAX,
+		items: {
+			type: 'string',
+			maxLength: ANTENNA_KEYWORD_LENGTH_MAX,
+		},
+	},
+} as const;
+
+export const antennaUsersSchema = {
+	type: 'array',
+	maxItems: ANTENNA_USERS_MAX,
+	items: {
+		type: 'string',
+		maxLength: 1024, // MiAntenna.users の各要素の長さ
+	},
+} as const;
+
 @Entity('antenna')
 export class MiAntenna {
 	@PrimaryColumn(id())
@@ -24,7 +52,7 @@ export class MiAntenna {
 	})
 	public userId: MiUser['id'];
 
-	@ManyToOne(type => MiUser, {
+	@ManyToOne(() => MiUser, {
 		onDelete: 'CASCADE',
 	})
 	@JoinColumn()
@@ -45,7 +73,7 @@ export class MiAntenna {
 	})
 	public userListId: MiUserList['id'] | null;
 
-	@ManyToOne(type => MiUserList, {
+	@ManyToOne(() => MiUserList, {
 		onDelete: 'CASCADE',
 	})
 	@JoinColumn()

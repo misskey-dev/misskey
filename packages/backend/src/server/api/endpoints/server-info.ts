@@ -4,7 +4,6 @@
  */
 
 import * as os from 'node:os';
-import si from 'systeminformation';
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { MiMeta } from '@/models/_.js';
@@ -93,8 +92,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				},
 			};
 
-			const memStats = await si.mem();
-			const fsStats = await si.fsSize();
+			const { mem } = await import('systeminformation/mem');
+			const { fsSize } = await import('systeminformation/fs-size');
+
+			const memStats = await mem();
+			const fsStats = await fsSize();
 
 			return {
 				machine: os.hostname(),

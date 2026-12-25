@@ -32,6 +32,7 @@ import type { FormWithDefault, GetFormResultType } from '@/utility/form.js';
 import MkContainer from '@/components/MkContainer.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { fetchUsersByIds } from '@/utility/fetch-users-by-ids.js';
 import { useInterval } from '@@/js/use-interval.js';
 import { i18n } from '@/i18n.js';
 import MkButton from '@/components/MkButton.vue';
@@ -41,6 +42,7 @@ const name = 'userList';
 const widgetPropsDef = {
 	showHeader: {
 		type: 'boolean',
+		label: i18n.ts._widgetOptions.showHeader,
 		default: true,
 	},
 	listId: {
@@ -91,9 +93,7 @@ const fetch = () => {
 		listId: widgetProps.listId,
 	}).then(_list => {
 		list.value = _list;
-		misskeyApi('users/show', {
-			userIds: list.value.userIds ?? [],
-		}).then(_users => {
+		fetchUsersByIds(list.value.userIds ?? []).then(_users => {
 			users.value = _users;
 			fetching.value = false;
 		});

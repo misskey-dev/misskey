@@ -6,6 +6,7 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
+import { describe, beforeAll, beforeEach, test } from 'vitest';
 import {
 	api,
 	failedApiCall,
@@ -19,6 +20,7 @@ import {
 } from '../utils.js';
 import type * as misskey from 'misskey-js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
+import { ANTENNA_KEYWORD_GROUPS_MAX, ANTENNA_KEYWORD_LENGTH_MAX, ANTENNA_KEYWORDS_PER_GROUP_MAX, ANTENNA_USERS_MAX } from '@/models/Antenna.js';
 
 const compareBy = <T extends { id: string }>(selector: (s: T) => string = (s: T): string => s.id) => (a: T, b: T): number => {
 	return selector(a).localeCompare(selector(b));
@@ -101,10 +103,8 @@ describe('アンテナ', () => {
 		await api('admin/suspend-user', { userId: userSuspended.id }, root);
 		userDeletedBySelf = await signup({ username: 'userDeletedBySelf', password: 'userDeletedBySelf' });
 		await post(userDeletedBySelf, { text: 'test' });
-		await api('i/delete-account', { password: 'userDeletedBySelf' }, userDeletedBySelf);
 		userDeletedByAdmin = await signup({ username: 'userDeletedByAdmin' });
 		await post(userDeletedByAdmin, { text: 'test' });
-		await api('admin/delete-account', { userId: userDeletedByAdmin.id }, root);
 		userFollowedByAlice = await signup({ username: 'userFollowedByAlice' });
 		await post(userFollowedByAlice, { text: 'test' });
 		await api('following/create', { userId: userFollowedByAlice.id }, alice);
@@ -249,6 +249,26 @@ describe('アンテナ', () => {
 			id: '53ee222e-1ddd-4f9a-92e5-9fb82ddb463a',
 		});
 	});
+
+	const antennaDenyPattern = [
+		{ label: 'keywordsの行数が上限+1', parameters: () => ({ keywords: Array.from({ length: ANTENNA_KEYWORD_GROUPS_MAX + 1 }, (_, i) => [`k${i}`]) }) },
+		{ label: 'keywordsの1行のキーワード数が上限+1', parameters: () => ({ keywords: [Array.from({ length: ANTENNA_KEYWORDS_PER_GROUP_MAX + 1 }, (_, i) => `k${i}`)] }) },
+		{ label: 'keywordsのキーワードが最大長+1', parameters: () => ({ keywords: [['x'.repeat(ANTENNA_KEYWORD_LENGTH_MAX + 1)]] }) },
+		{ label: 'excludeKeywordsの行数が上限+1', parameters: () => ({ excludeKeywords: Array.from({ length: ANTENNA_KEYWORD_GROUPS_MAX + 1 }, (_, i) => [`k${i}`]) }) },
+		{ label: 'excludeKeywordsの1行のキーワード数が上限+1', parameters: () => ({ excludeKeywords: [Array.from({ length: ANTENNA_KEYWORDS_PER_GROUP_MAX + 1 }, (_, i) => `k${i}`)] }) },
+		{ label: 'usersの数が上限+1', parameters: () => ({ src: 'users' as const, users: Array.from({ length: ANTENNA_USERS_MAX + 1 }, (_, i) => `@user${i}`) }) },
+	];
+	test.each(antennaDenyPattern)('の作成は$labelならできない', async ({ parameters }) => {
+		await failedApiCall({
+			endpoint: 'antennas/create',
+			parameters: { ...defaultParam, ...parameters() },
+			user: alice,
+		}, {
+			status: 400,
+			code: 'INVALID_PARAM',
+			id: '3d81ceae-475f-4600-b2a8-2bc116157532',
+		});
+	});
 	//#endregion
 	//#region 更新(antennas/update)
 
@@ -286,6 +306,18 @@ describe('アンテナ', () => {
 			status: 400,
 			code: 'EMPTY_KEYWORD',
 			id: '721aaff6-4e1b-4d88-8de6-877fae9f68c4',
+		});
+	});
+	test.each(antennaDenyPattern)('の変更は$labelならできない', async ({ parameters }) => {
+		const antenna = await successfulApiCall({ endpoint: 'antennas/create', parameters: defaultParam, user: alice });
+		await failedApiCall({
+			endpoint: 'antennas/update',
+			parameters: { ...defaultParam, antennaId: antenna.id, ...parameters() },
+			user: alice,
+		}, {
+			status: 400,
+			code: 'INVALID_PARAM',
+			id: '3d81ceae-475f-4600-b2a8-2bc116157532',
 		});
 	});
 
@@ -356,6 +388,81 @@ describe('アンテナ', () => {
 			});
 			const expected = [note];
 			assert.deepStrictEqual(response, expected);
+		});
+
+		test('から指定したノートだけ削除でき、ノート本体や他人のアンテナには影響しないこと。', async () => {
+			const keyword = 'キーワード';
+			const antenna = await successfulApiCall({
+				endpoint: 'antennas/create',
+				parameters: { ...defaultParam, keywords: [[keyword]] },
+				user: alice,
+			});
+			const otherAntenna = await successfulApiCall({
+				endpoint: 'antennas/create',
+				parameters: { ...defaultParam, keywords: [[keyword]] },
+				user: bob,
+			});
+			const remainingNote = await post(bob, { text: `test ${keyword} remaining` });
+			const removedNote = await post(bob, { text: `test ${keyword} removed` });
+
+			await successfulApiCall({
+				endpoint: 'antennas/remove-note',
+				parameters: { antennaId: antenna.id, noteId: removedNote.id },
+				user: alice,
+			});
+
+			const response = await successfulApiCall({
+				endpoint: 'antennas/notes',
+				parameters: { antennaId: antenna.id },
+				user: alice,
+			});
+			assert.deepStrictEqual(response, [remainingNote]);
+
+			const note = await successfulApiCall({
+				endpoint: 'notes/show',
+				parameters: { noteId: removedNote.id },
+				user: alice,
+			});
+			assert.deepStrictEqual(note, removedNote);
+
+			const otherResponse = await successfulApiCall({
+				endpoint: 'antennas/notes',
+				parameters: { antennaId: otherAntenna.id },
+				user: bob,
+			});
+			assert.deepStrictEqual(otherResponse, [removedNote, remainingNote]);
+		});
+
+		test('から存在しないノートを削除しても成功すること。', async () => {
+			const antenna = await successfulApiCall({
+				endpoint: 'antennas/create',
+				parameters: defaultParam,
+				user: alice,
+			});
+
+			await successfulApiCall({
+				endpoint: 'antennas/remove-note',
+				parameters: { antennaId: antenna.id, noteId: 'doesnotexist' },
+				user: alice,
+			});
+		});
+
+		test('から他人のアンテナを指定してノートを削除できないこと。', async () => {
+			const antenna = await successfulApiCall({
+				endpoint: 'antennas/create',
+				parameters: defaultParam,
+				user: alice,
+			});
+
+			await failedApiCall({
+				endpoint: 'antennas/remove-note',
+				parameters: { antennaId: antenna.id, noteId: alicePost.id },
+				user: bob,
+			}, {
+				status: 400,
+				code: 'NO_SUCH_ANTENNA',
+				id: '850926e0-fd3b-49b6-b69a-b28a5dbd82fe',
+			});
 		});
 
 		const keyword = 'キーワード';
@@ -451,11 +558,26 @@ describe('アンテナ', () => {
 				],
 			},
 			{
+				// 削除済ユーザーは投稿できないので、投稿してから削除する。
 				label: '削除ユーザーのノートも含まれる',
 				parameters: () => ({}),
 				posts: [
-					{ note: (): Promise<Note> => post(userDeletedBySelf, { text: `${keyword}` }), included: true },
-					{ note: (): Promise<Note> => post(userDeletedByAdmin, { text: `${keyword}` }), included: true },
+					{
+						note: async (): Promise<Note> => {
+							const note = await post(userDeletedBySelf, { text: `${keyword}` });
+							await successfulApiCall({ endpoint: 'i/delete-account', parameters: { password: 'userDeletedBySelf' }, user: userDeletedBySelf });
+							return note;
+						},
+						included: true,
+					},
+					{
+						note: async (): Promise<Note> => {
+							const note = await post(userDeletedByAdmin, { text: `${keyword}` });
+							await successfulApiCall({ endpoint: 'admin/delete-account', parameters: { userId: userDeletedByAdmin.id }, user: root });
+							return note;
+						},
+						included: true,
+					},
 				],
 			},
 			{

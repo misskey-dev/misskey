@@ -42,7 +42,12 @@ export default function(app: App) {
 export const federationWidgets = [
 	'federation',
 	'instanceCloud',
-];
+] as const;
+
+export const moderatorWidgets = [
+	'serverMetric',
+	'jobQueue',
+] as const satisfies readonly WidgetName[];
 
 export const widgets = [
 	'profile',
@@ -74,4 +79,6 @@ export const widgets = [
 	'chat',
 
 	...federationWidgets,
-];
+] as const;
+
+export type WidgetName = typeof widgets[number];

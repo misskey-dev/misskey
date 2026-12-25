@@ -8,6 +8,7 @@ import type { Repository } from "typeorm";
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
+import { describe, beforeAll, afterAll, test } from 'vitest';
 import { MiNote } from '@/models/Note.js';
 import { MAX_NOTE_TEXT_LENGTH } from '@/const.js';
 import { api, castAsError, initTestDb, post, role, signup, uploadFile, uploadUrl } from '../utils.js';
@@ -143,6 +144,26 @@ describe('Note', () => {
 		assert.strictEqual(res.body.createdNote.renoteId, alicePost.renoteId);
 		assert.ok(res.body.createdNote.renote);
 		assert.strictEqual(res.body.createdNote.renote.text, bobPost.text);
+	});
+
+	test('renote先は一定の深さまで含まれる', async () => {
+		const note0 = await post(bob, { text: 'test 0' });
+		const note1 = await post(alice, { text: 'test 1', renoteId: note0.id });
+		const note2 = await post(bob, { text: 'test 2', renoteId: note1.id });
+		const note3 = await post(alice, { text: 'test 3', renoteId: note2.id });
+		const renote = await post(bob, { renoteId: note3.id });
+
+		const res = await api('notes/show', { noteId: renote.id }, alice);
+		assert.strictEqual(res.status, 200);
+
+		const depth1 = res.body.renote;
+		assert.strictEqual(depth1?.id, note3.id);
+		const depth2 = depth1.renote;
+		assert.strictEqual(depth2?.id, note2.id);
+		const depth3 = depth2.renote;
+		assert.strictEqual(depth3?.id, note1.id);
+		assert.strictEqual(depth3.renoteId, note0.id);
+		assert.strictEqual(depth3.renote, undefined);
 	});
 
 	test('引用renoteで空白文字のみで構成されたtextにするとレスポンスがtext: nullになる', async () => {
@@ -778,6 +799,77 @@ describe('Note', () => {
 			}, tom);
 
 			assert.strictEqual(note1.status, 400);
+		});
+
+		test('禁止ワードに指定したドメインはURL中でパーセントエンコードされていてもエラーになる', async () => {
+			const prohibited = await api('admin/update-meta', {
+				prohibitedWords: [
+					'banned.example',
+				],
+			}, root);
+
+			assert.strictEqual(prohibited.status, 204);
+
+			await new Promise(x => setTimeout(x, 2));
+
+			const note1 = await api('notes/create', {
+				text: 'hoge https://%62anned.example/ huge',
+			}, alice);
+
+			assert.strictEqual(note1.status, 400);
+			assert.strictEqual(castAsError(note1.body).error.code, 'CONTAINS_PROHIBITED_WORDS');
+
+			const note2 = await api('notes/create', {
+				text: 'hoge <https://ｂａｎｎｅｄ．example/> huge',
+			}, alice);
+
+			assert.strictEqual(note2.status, 400);
+			assert.strictEqual(castAsError(note2.body).error.code, 'CONTAINS_PROHIBITED_WORDS');
+		});
+
+		test('禁止ワードはURLのパス以降でパーセントエンコードされていてもエラーになる', async () => {
+			const prohibited = await api('admin/update-meta', {
+				prohibitedWords: [
+					'禁止パス',
+				],
+			}, root);
+
+			assert.strictEqual(prohibited.status, 204);
+
+			await new Promise(x => setTimeout(x, 2));
+
+			const note1 = await api('notes/create', {
+				text: 'hoge https://example.com/%E7%A6%81%E6%AD%A2%E3%83%91%E3%82%B9 huge',
+			}, alice);
+
+			assert.strictEqual(note1.status, 400);
+			assert.strictEqual(castAsError(note1.body).error.code, 'CONTAINS_PROHIBITED_WORDS');
+
+			const note2 = await api('notes/create', {
+				text: 'hoge https://example.com/?q=%E7%A6%81%E6%AD%A2%E3%83%91%E3%82%B9 huge',
+			}, alice);
+
+			assert.strictEqual(note2.status, 400);
+			assert.strictEqual(castAsError(note2.body).error.code, 'CONTAINS_PROHIBITED_WORDS');
+		});
+
+		test('センシティブワードに指定したドメインはURL中でパーセントエンコードされていてもhomeになる', async () => {
+			const sensitive = await api('admin/update-meta', {
+				sensitiveWords: [
+					'sensitive.example',
+				],
+			}, root);
+
+			assert.strictEqual(sensitive.status, 204);
+
+			await new Promise(x => setTimeout(x, 2));
+
+			const note1 = await api('notes/create', {
+				text: 'hoge https://%73ensitive.example/ huge',
+			}, alice);
+
+			assert.strictEqual(note1.status, 200);
+			assert.strictEqual(note1.body.createdNote.visibility, 'home');
 		});
 
 		test('メンションの数が上限を超えるとエラーになる', async () => {

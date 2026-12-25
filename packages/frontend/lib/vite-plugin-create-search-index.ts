@@ -13,12 +13,13 @@ import {
 	type LogOptions,
 	normalizePath,
 	type Plugin,
-	type PluginOption
+	type PluginOption,
 } from 'vite';
 import fs from 'node:fs';
-import { glob } from 'glob';
 import JSON5 from 'json5';
-import MagicString, { SourceMap } from 'magic-string';
+import { RolldownMagicString } from 'rolldown';
+import { exactRegex, prefixRegex } from 'rolldown/filter';
+import type { TransformResult } from 'rolldown';
 import path from 'node:path'
 import { hash, toBase62 } from '../vite.config';
 import { minimatch } from 'minimatch';
@@ -64,7 +65,7 @@ interface MarkerRelation {
 let logger = {
 	info: (msg: string, options?: LogOptions) => { },
 	warn: (msg: string, options?: LogOptions) => { },
-	error: (msg: string, options?: LogErrorOptions | unknown) => { },
+	error: (msg: string, options?: LogErrorOptions) => { },
 };
 let loggerInitialized = false;
 
@@ -461,9 +462,18 @@ function propertyAccessProxy(path: string[]): AccessProxy {
 
 const i18nProxy = propertyAccessProxy(['i18n']);
 
-export function collectFileMarkers(id: string, code: string): SearchIndexItem[] {
+export function collectFileMarkers(id: string, code: string | RolldownMagicString | undefined): SearchIndexItem[] {
 	try {
-		const { descriptor, errors } = vueSfcParse(code, {
+		let codeStr: string;
+		if (typeof code === 'string') {
+			codeStr = code;
+		} else if (code != null) {
+			codeStr = code.toString();
+		} else {
+			throw new Error(`Code is undefined for file ${id}`);
+		}
+
+		const { descriptor, errors } = vueSfcParse(codeStr, {
 			filename: id,
 		});
 
@@ -474,7 +484,8 @@ export function collectFileMarkers(id: string, code: string): SearchIndexItem[] 
 
 		return extractUsageInfoFromTemplateAst(descriptor.template?.ast, id);
 	} catch (error) {
-		logger.error(`Error analyzing file ${id}:`, error);
+		let _error = error instanceof Error ? error : new Error(String(error));
+		logger.error(`Error analyzing file ${id}:`, { error: _error });
 	}
 
 	return [];
@@ -482,10 +493,7 @@ export function collectFileMarkers(id: string, code: string): SearchIndexItem[] 
 
 // endregion
 
-type TransformedCode = {
-	code: string,
-	map: SourceMap,
-};
+type TransformedCode = Exclude<TransformResult, string>;
 
 export class MarkerIdAssigner {
 	// key: file id
@@ -510,13 +518,12 @@ export class MarkerIdAssigner {
 	}
 
 	#processImpl(id: string, code: string): TransformedCode {
-		const s = new MagicString(code); // magic-string のインスタンスを作成
+		const s = new RolldownMagicString(code); // magic-string のインスタンスを作成
 
 		const parsed = vueSfcParse(code, { filename: id });
 		if (!parsed.descriptor.template) {
 			return {
-				code,
-				map: s.generateMap({ source: id, includeContent: true }),
+				code, // テンプレートがない場合は元のコードを返す
 			};
 		}
 		const ast = parsed.descriptor.template.ast; // テンプレート AST を取得
@@ -524,8 +531,7 @@ export class MarkerIdAssigner {
 
 		if (!ast) {
 			return {
-				code: s.toString(), // 変更後のコードを返す
-				map: s.generateMap({ source: id, includeContent: true }), // ソースマップも生成 (sourceMap: true が必要)
+				code,
 			};
 		}
 
@@ -612,7 +618,6 @@ export class MarkerIdAssigner {
 
 		return {
 			code: s.toString(), // 変更後のコードを返す
-			map: s.generateMap({ source: id, includeContent: true }), // ソースマップも生成 (sourceMap: true が必要)
 		};
 	}
 
@@ -643,7 +648,7 @@ export class MarkerIdAssigner {
 	}
 }
 
-// Rollup プラグインとして export
+// Vite プラグインとして export
 export default function pluginCreateSearchIndex(options: Options): PluginOption {
 	const assigner = new MarkerIdAssigner();
 	return [
@@ -669,16 +674,15 @@ function createSearchIndex(options: Options, assigner: MarkerIdAssigner): Plugin
 			assigner.onInvalidate(id);
 		},
 
-		async transform(code, id) {
-			if (!id.endsWith('.vue')) {
-				return;
-			}
+		transform: {
+			filter: { id: /\.vue$/ },
+			async handler(code, id) {
+				if (!isTargetFile(id)) {
+					return;
+				}
 
-			if (!isTargetFile(id)) {
-				return;
-			}
-
-			return assigner.processFile(id, code);
+				return assigner.processFile(id, code);
+			},
 		},
 	};
 }
@@ -710,43 +714,49 @@ export function pluginCreateSearchIndexVirtualModule(options: Options, asigner: 
 		// hotUpdate hook を vite:vue よりもあとに実行したいため enforce: post
 		enforce: 'post',
 
-		async resolveId(id) {
-			if (id == allSearchIndexFile) {
-				return '\0' + allSearchIndexFile;
-			}
+		resolveId: {
+			filter: { id: [exactRegex(allSearchIndexFile), prefixRegex(searchIndexPrefix)] },
+			async handler(id) {
+				if (id == allSearchIndexFile) {
+					return '\0' + allSearchIndexFile;
+				}
 
-			const searchIndexFilePath = parseSearchIndexFileId(id);
-			if (searchIndexFilePath != null) {
-				return id;
-			}
-			return undefined;
+				const searchIndexFilePath = parseSearchIndexFileId(id);
+				if (searchIndexFilePath != null) {
+					return id;
+				}
+				return undefined;
+			},
 		},
 
-		async load(id) {
-			if (id == '\0' + allSearchIndexFile) {
-				const files = await Promise.all(options.targetFilePaths.map(async (filePathPattern) => await glob(filePathPattern))).then(paths => paths.flat());
-				let generatedFile = '';
-				let arrayElements = '';
-				for (let file of files) {
-					const normalizedRelative = normalizePath(file);
-					const absoluteId = normalizePath(path.join(process.cwd(), normalizedRelative)) + searchIndexSuffix;
-					const variableName = normalizedRelative.replace(/[\/.-]/g, '_');
-					generatedFile += `import { searchIndexes as ${variableName} } from '${searchIndexPrefix}${absoluteId}';\n`;
-					arrayElements += `  ...${variableName},\n`;
+		load: {
+			filter: { id: [exactRegex('\0' + allSearchIndexFile), prefixRegex(searchIndexPrefix)] },
+			async handler(id) {
+				if (id == '\0' + allSearchIndexFile) {
+					const files = options.targetFilePaths.map((filePathPattern) => fs.globSync(filePathPattern)).flat();
+					let generatedFile = '';
+					let arrayElements = '';
+					for (let file of files) {
+						const normalizedRelative = normalizePath(file);
+						const absoluteId = normalizePath(path.join(process.cwd(), normalizedRelative)) + searchIndexSuffix;
+						const variableName = normalizedRelative.replace(/[\/.-]/g, '_');
+						generatedFile += `import { searchIndexes as ${variableName} } from '${searchIndexPrefix}${absoluteId}';\n`;
+						arrayElements += `  ...${variableName},\n`;
+					}
+					generatedFile += `export let searchIndexes = [\n${arrayElements}];\n`;
+					return generatedFile;
 				}
-				generatedFile += `export let searchIndexes = [\n${arrayElements}];\n`;
-				return generatedFile;
-			}
 
-			const searchIndexFilePath = parseSearchIndexFileId(id);
-			if (searchIndexFilePath != null) {
-				// call load to update the index file when the file is changed
-				this.addWatchFile(searchIndexFilePath);
+				const searchIndexFilePath = parseSearchIndexFileId(id);
+				if (searchIndexFilePath != null) {
+					// call load to update the index file when the file is changed
+					this.addWatchFile(searchIndexFilePath);
 
-				const code = await asigner.getOrLoad(searchIndexFilePath);
-				return generateJavaScriptCode(collectFileMarkers(searchIndexFilePath, code));
-			}
-			return null;
+					const code = await asigner.getOrLoad(searchIndexFilePath);
+					return generateJavaScriptCode(collectFileMarkers(searchIndexFilePath, code));
+				}
+				return null;
+			},
 		},
 
 		hotUpdate(this: { environment: { moduleGraph: EnvironmentModuleGraph } }, { file, modules }) {
