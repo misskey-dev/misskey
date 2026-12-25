@@ -235,7 +235,7 @@ const uploader = useUploader({
 	multiple: true,
 });
 
-onUnmounted(() => {
+onBeforeUnmount(() => {
 	uploader.dispose();
 });
 
@@ -947,11 +947,6 @@ function isAnnoying(text: string): boolean {
 
 async function uploadFiles() {
 	await uploader.upload();
-
-	for (const uploadedItem of uploader.items.value.filter(x => x.uploaded != null)) {
-		files.value.push(uploadedItem.uploaded!);
-		uploader.removeItem(uploadedItem);
-	}
 }
 
 async function post(ev?: PointerEvent) {
