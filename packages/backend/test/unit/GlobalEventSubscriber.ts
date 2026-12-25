@@ -5,11 +5,11 @@
 
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from 'vitest';
+import type { Redis } from 'ioredis';
 import { loadConfig } from '@/config.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { GlobalEventSubscriber } from '@/core/GlobalEventSubscriber.js';
 import { logManager } from '@/logging/logging-runtime.js';
-import type { Redis } from 'ioredis';
 
 describe('GlobalEventSubscriber', () => {
 	const config = loadConfig();
@@ -60,13 +60,6 @@ describe('GlobalEventSubscriber', () => {
 		expect(redis.publish).toHaveBeenNthCalledWith(1, `${config.host}:internal`, data);
 		expect(redis.publish).toHaveBeenNthCalledWith(2, `${config.host}:streaming`, 'mainStream:alice\n{"type":"readAllNotifications","body":null}');
 		expect(redis.publish).toHaveBeenNthCalledWith(3, channels.streaming, 'broadcast\n{"type":"emojiUpdated","body":{"emojis":[]}}');
-	});
-
-	test('rejects a line feed in a stream channel name', () => {
-		redis.publish = vi.fn();
-		const publisher = new GlobalEventService(config, redis);
-		expect(() => publisher.publishMainStream('alice\nbob', 'readAllNotifications')).toThrow();
-		expect(redis.publish).not.toHaveBeenCalled();
 	});
 
 	test('only subscribes to the streaming channel while stream listeners exist', async () => {

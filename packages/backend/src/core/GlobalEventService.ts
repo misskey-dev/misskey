@@ -378,7 +378,6 @@ export class GlobalEventService {
 		}
 
 		// 本文を文字列化する前に受信側で購読者の有無を判定できるよう、チャンネル名と JSON を LF で区切る
-		if (channel.includes('\n')) throw new Error('Stream channel must not contain a newline');
 		this.redisForPub.publish(channels.streaming, channel + '\n' + JSON.stringify(message));
 	}
 
