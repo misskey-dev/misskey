@@ -50,6 +50,16 @@ export class MiAd {
 	})
 	public imageUrl: string;
 
+	@Column('integer', {
+		nullable: true,
+	})
+	public imageWidth: number | null;
+
+	@Column('integer', {
+		nullable: true,
+	})
+	public imageHeight: number | null;
+
 	@Column('varchar', {
 		length: 8192, nullable: false,
 	})

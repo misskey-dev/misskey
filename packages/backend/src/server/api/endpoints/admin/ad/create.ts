@@ -35,10 +35,16 @@ export const paramDef = {
 		expiresAt: { type: 'integer' },
 		startsAt: { type: 'integer' },
 		imageUrl: { type: 'string', minLength: 1 },
+		imageWidth: { type: 'integer', minimum: 1, maximum: 8192, nullable: true },
+		imageHeight: { type: 'integer', minimum: 1, maximum: 8192, nullable: true },
 		dayOfWeek: { type: 'integer' },
 		isSensitive: { type: 'boolean' },
 	},
 	required: ['url', 'memo', 'place', 'priority', 'ratio', 'expiresAt', 'startsAt', 'imageUrl', 'dayOfWeek'],
+	dependencies: {
+		imageWidth: ['imageHeight'],
+		imageHeight: ['imageWidth'],
+	},
 } as const;
 
 @Injectable()
@@ -51,6 +57,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private moderationLogService: ModerationLogService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
+			const hasImageSize = ps.imageWidth != null && ps.imageHeight != null;
 			const ad = await this.adsRepository.insertOne({
 				id: this.idService.gen(),
 				expiresAt: new Date(ps.expiresAt),
@@ -59,6 +66,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				isSensitive: ps.isSensitive,
 				url: ps.url,
 				imageUrl: ps.imageUrl,
+				imageWidth: hasImageSize ? ps.imageWidth : null,
+				imageHeight: hasImageSize ? ps.imageHeight : null,
 				priority: ps.priority,
 				ratio: ps.ratio,
 				place: ps.place,
@@ -78,6 +87,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				isSensitive: ad.isSensitive,
 				url: ad.url,
 				imageUrl: ad.imageUrl,
+				imageWidth: ad.imageWidth,
+				imageHeight: ad.imageHeight,
 				priority: ad.priority,
 				ratio: ad.ratio,
 				place: ad.place,

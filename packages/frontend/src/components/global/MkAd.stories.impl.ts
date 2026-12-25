@@ -74,6 +74,8 @@ const common = {
 			url: '#test',
 			place: '',
 			imageUrl: '',
+			imageWidth: null,
+			imageHeight: null,
 			dayOfWeek: 7,
 			isSensitive: false,
 		},

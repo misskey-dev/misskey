@@ -190,6 +190,14 @@ export const packedMetaLiteSchema = {
 						optional: false, nullable: false,
 						format: 'url',
 					},
+					imageWidth: {
+						type: 'integer',
+						optional: false, nullable: true,
+					},
+					imageHeight: {
+						type: 'integer',
+						optional: false, nullable: true,
+					},
 					dayOfWeek: {
 						type: 'integer',
 						optional: false, nullable: false,

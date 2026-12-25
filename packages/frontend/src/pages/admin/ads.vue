@@ -12,13 +12,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 		<div>
 			<div v-for="ad in ads" class="_panel _gaps_m" :class="$style.ad">
-				<MkAd v-if="ad.url" :key="ad.id" :specify="ad"/>
+				<MkAd v-if="ad.url && ad.imageUrl" :key="`${ad.id}:${ad.imageUrl}`" :specify="ad" @imageLoaded="setImageSize(ad, $event)"/>
 
 				<MkInput v-model="ad.url" type="url">
 					<template #label>URL</template>
 				</MkInput>
 
-				<MkInput v-model="ad.imageUrl" type="url">
+				<MkInput v-model="ad.imageUrl" type="url" @update:modelValue="setImageSize(ad)">
 					<template #label>{{ i18n.ts.imageUrl }}</template>
 				</MkInput>
 
@@ -68,7 +68,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkTextarea>
 
 				<div class="_buttons">
-					<MkButton inline primary style="margin-right: 12px;" @click="save(ad)">
+					<MkButton inline primary style="margin-right: 12px;" :wait="saving.has(ad)" @click="save(ad)">
 						<i
 							class="ti ti-device-floppy"
 						></i> {{ i18n.ts.save }}
@@ -88,7 +88,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, computed } from 'vue';
+import { ref, computed, reactive } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
@@ -109,6 +109,7 @@ type Ad = Misskey.entities.Ad & {
 };
 
 const ads = ref<Ad[]>([]);
+const saving = reactive(new WeakSet<Misskey.entities.Ad>());
 
 // ISO形式はTZがUTCになってしまうので、TZ分ずらして時間を初期化
 const localTime = new Date();
@@ -126,22 +127,6 @@ const {
 	initialValue: 'all',
 });
 let publishing: boolean | null = null;
-
-misskeyApi('admin/ad/list', { publishing: publishing }).then(adsResponse => {
-	if (adsResponse != null) {
-		ads.value = adsResponse.map(r => {
-			const exdate = new Date(r.expiresAt);
-			const stdate = new Date(r.startsAt);
-			exdate.setMilliseconds(exdate.getMilliseconds() - localTimeDiff);
-			stdate.setMilliseconds(stdate.getMilliseconds() - localTimeDiff);
-			return {
-				...(r as Ad),
-				expiresAt: exdate.toISOString().slice(0, 16),
-				startsAt: stdate.toISOString().slice(0, 16),
-			};
-		});
-	}
-});
 
 const filterItems = (v: typeof filterType.value) => {
 	if (v === 'publishing') {
@@ -169,11 +154,18 @@ function add() {
 		ratio: 1,
 		url: '',
 		imageUrl: '',
+		imageWidth: null,
+		imageHeight: null,
 		expiresAt: new Date().toISOString(),
 		startsAt: new Date().toISOString(),
 		dayOfWeek: 0,
 		isSensitive: false,
 	});
+}
+
+function setImageSize(ad: Misskey.entities.Ad, image?: HTMLImageElement) {
+	ad.imageWidth = image?.naturalWidth || null;
+	ad.imageHeight = image?.naturalHeight || null;
 }
 
 function remove(ad: Misskey.entities.Ad) {
@@ -192,40 +184,34 @@ function remove(ad: Misskey.entities.Ad) {
 	});
 }
 
-function save(ad: Misskey.entities.Ad) {
-	if (ad.id === '') {
-		misskeyApi('admin/ad/create', {
-			...ad,
-			expiresAt: new Date(ad.expiresAt).getTime(),
-			startsAt: new Date(ad.startsAt).getTime(),
-		}).then(() => {
-			os.alert({
-				type: 'success',
-				text: i18n.ts.saved,
-			});
-			refresh();
-		}).catch(err => {
-			os.alert({
-				type: 'error',
-				text: err,
-			});
+async function save(ad: Misskey.entities.Ad) {
+	const draft = { ...ad };
+	saving.add(ad);
+	try {
+		if (draft.imageUrl && (draft.imageWidth == null || draft.imageHeight == null)) {
+			const image = new Image();
+			image.src = draft.imageUrl;
+			await Promise.race([
+				image.decode().catch(() => {}),
+				new Promise<void>(resolve => window.setTimeout(resolve, 3000)),
+			]);
+			setImageSize(draft, image);
+		}
+
+		await misskeyApi(draft.id === '' ? 'admin/ad/create' : 'admin/ad/update', {
+			...draft,
+			expiresAt: new Date(draft.expiresAt).getTime(),
+			startsAt: new Date(draft.startsAt).getTime(),
 		});
-	} else {
-		misskeyApi('admin/ad/update', {
-			...ad,
-			expiresAt: new Date(ad.expiresAt).getTime(),
-			startsAt: new Date(ad.startsAt).getTime(),
-		}).then(() => {
-			os.alert({
-				type: 'success',
-				text: i18n.ts.saved,
-			});
-		}).catch(err => {
-			os.alert({
-				type: 'error',
-				text: err,
-			});
+		os.alert({ type: 'success', text: i18n.ts.saved });
+		if (draft.id === '') refresh();
+	} catch (err) {
+		os.alert({
+			type: 'error',
+			text: err != null && typeof err === 'object' && 'message' in err ? String(err.message) : String(err),
 		});
+	} finally {
+		saving.delete(ad);
 	}
 }
 

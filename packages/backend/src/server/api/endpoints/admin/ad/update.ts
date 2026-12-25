@@ -33,6 +33,8 @@ export const paramDef = {
 		memo: { type: 'string' },
 		url: { type: 'string', minLength: 1 },
 		imageUrl: { type: 'string', minLength: 1 },
+		imageWidth: { type: 'integer', minimum: 1, maximum: 8192, nullable: true },
+		imageHeight: { type: 'integer', minimum: 1, maximum: 8192, nullable: true },
 		place: { type: 'string' },
 		priority: { type: 'string' },
 		ratio: { type: 'integer' },
@@ -42,6 +44,10 @@ export const paramDef = {
 		isSensitive: { type: 'boolean' },
 	},
 	required: ['id'],
+	dependencies: {
+		imageWidth: ['imageHeight'],
+		imageHeight: ['imageWidth'],
+	},
 } as const;
 
 @Injectable()
@@ -57,6 +63,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (ad == null) throw new ApiError(meta.errors.noSuchAd);
 
+			// サイズ未指定の更新では、画像URLが変わったときだけ以前のサイズを破棄
+			const imageChanged = ps.imageUrl != null && ps.imageUrl !== ad.imageUrl;
+			const hasImageSize = ps.imageWidth != null && ps.imageHeight != null;
+			const fallback = imageChanged || ps.imageWidth === null || ps.imageHeight === null ? null : undefined;
+
 			await this.adsRepository.update(ad.id, {
 				url: ps.url,
 				place: ps.place,
@@ -64,6 +75,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				ratio: ps.ratio,
 				memo: ps.memo,
 				imageUrl: ps.imageUrl,
+				imageWidth: hasImageSize ? ps.imageWidth : fallback,
+				imageHeight: hasImageSize ? ps.imageHeight : fallback,
 				expiresAt: ps.expiresAt ? new Date(ps.expiresAt) : undefined,
 				startsAt: ps.startsAt ? new Date(ps.startsAt) : undefined,
 				dayOfWeek: ps.dayOfWeek,
