@@ -77,12 +77,17 @@ describe('Endpoints', () => {
 			assert.strictEqual(res.status, 400);
 		});
 
-		test('幅と高さの片方だけを指定した登録・更新を拒否する', async () => {
-			const invalid = await api('admin/ad/create', { ...ad, imageHeight: 80 }, alice);
-			assert.strictEqual(invalid.status, 400);
-			const created = await api('admin/ad/create', ad, alice);
-			const updated = await api('admin/ad/update', { id: created.body.id, imageWidth: 600 }, alice);
-			assert.strictEqual(updated.status, 400);
+		test('幅と高さが揃わない場合は実寸を未登録として扱う', async () => {
+			const created = await api('admin/ad/create', { ...ad, imageHeight: 80 }, alice);
+			assert.strictEqual(created.status, 200);
+			expect(created.body).toMatchObject(unknownSize);
+
+			const { id } = created.body;
+			await api('admin/ad/update', { id, ...size }, alice);
+			const updated = await api('admin/ad/update', { id, imageWidth: 600 }, alice);
+			assert.strictEqual(updated.status, 204);
+			const list = await api('admin/ad/list', {}, alice);
+			expect(list.body.find(item => item.id === id)).toMatchObject(unknownSize);
 		});
 	});
 

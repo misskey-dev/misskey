@@ -44,10 +44,6 @@ export const paramDef = {
 		isSensitive: { type: 'boolean' },
 	},
 	required: ['id'],
-	dependencies: {
-		imageWidth: ['imageHeight'],
-		imageHeight: ['imageWidth'],
-	},
 } as const;
 
 @Injectable()
@@ -63,10 +59,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (ad == null) throw new ApiError(meta.errors.noSuchAd);
 
-			// サイズ未指定の更新では、画像URLが変わったときだけ以前のサイズを破棄
+			// 画像URLが変わらず、幅と高さが両方省略された場合だけ以前のサイズを保持する
 			const imageChanged = ps.imageUrl != null && ps.imageUrl !== ad.imageUrl;
 			const hasImageSize = ps.imageWidth != null && ps.imageHeight != null;
-			const fallback = imageChanged || ps.imageWidth === null || ps.imageHeight === null ? null : undefined;
+			const fallback = imageChanged || ps.imageWidth !== undefined || ps.imageHeight !== undefined ? null : undefined;
 
 			await this.adsRepository.update(ad.id, {
 				url: ps.url,

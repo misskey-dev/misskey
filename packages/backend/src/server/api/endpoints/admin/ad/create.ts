@@ -41,10 +41,6 @@ export const paramDef = {
 		isSensitive: { type: 'boolean' },
 	},
 	required: ['url', 'memo', 'place', 'priority', 'ratio', 'expiresAt', 'startsAt', 'imageUrl', 'dayOfWeek'],
-	dependencies: {
-		imageWidth: ['imageHeight'],
-		imageHeight: ['imageWidth'],
-	},
 } as const;
 
 @Injectable()
