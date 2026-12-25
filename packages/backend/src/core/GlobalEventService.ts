@@ -371,10 +371,14 @@ export class GlobalEventService {
 			{ type: type, body: null } :
 			{ type: type, body: value };
 
-		this.redisForPub.publish(this.config.host, JSON.stringify({
-			channel: channel,
-			message: message,
-		}));
+		const channels = this.config.redisEventChannels;
+		if (channel === 'internal') {
+			this.redisForPub.publish(channels.internal, JSON.stringify({ channel, message }));
+			return;
+		}
+
+		// 本文を文字列化する前に受信側で購読者の有無を判定できるよう、チャンネル名と JSON を LF で区切る
+		this.redisForPub.publish(channels.streaming, channel + '\n' + JSON.stringify(message));
 	}
 
 	@bindThis
