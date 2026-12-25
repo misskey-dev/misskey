@@ -653,10 +653,53 @@ export function useUploader(options: {
 		}
 	}
 
-	async function preprocess(item: UploaderItem): Promise<void> {
+	// アイテムごとの、最後に要求された前処理
+	const latestPreprocesses = new Map<UploaderItem['id'], { promise: Promise<void>; }>();
+
+	/**
+	 * 前処理を行う。
+	 * 圧縮レベルのメニューは選択しても閉じないなど、前処理中に再度呼ばれることがあるため、
+	 * 実行中の前処理は中断し、その後始末が終わってから最後に要求されたものだけを実行する
+	 */
+	function preprocess(item: UploaderItem): Promise<void> {
+		const previous = latestPreprocesses.get(item.id);
+		item.abortPreprocess?.();
+
+		// 前の前処理の終了を待っている間も中断できるように、最初に登録しておく
+		const abortController = new AbortController();
+		if (VIDEO_PREPROCESS_NEEDED_TYPES.includes(item.file.type)) {
+			item.abortPreprocess = () => {
+				item.abortPreprocess = null;
+				abortController.abort();
+			};
+		}
+
 		item.preprocessing = true;
 		item.preprocessProgress = null;
 
+		const current = { promise: Promise.resolve() };
+		const isLatest = () => latestPreprocesses.get(item.id) === current;
+		latestPreprocesses.set(item.id, current);
+
+		current.promise = (async () => {
+			await previous?.promise;
+
+			if (isLatest() && !abortController.signal.aborted) {
+				await executePreprocess(item, abortController.signal);
+			}
+
+			// 待っている間に新しい要求が来ていた場合、状態の更新はそちらに任せる
+			if (!isLatest()) return;
+			latestPreprocesses.delete(item.id);
+			item.abortPreprocess = null;
+			item.preprocessing = false;
+			item.preprocessProgress = null;
+		})();
+
+		return current.promise;
+	}
+
+	async function executePreprocess(item: UploaderItem, signal: AbortSignal): Promise<void> {
 		if (IMAGE_PREPROCESS_NEEDED_TYPES.includes(item.file.type)) {
 			try {
 				await preprocessForImage(item);
@@ -669,16 +712,14 @@ export function useUploader(options: {
 
 		if (VIDEO_PREPROCESS_NEEDED_TYPES.includes(item.file.type)) {
 			try {
-				await preprocessForVideo(item);
+				await preprocessForVideo(item, signal);
 			} catch (err) {
-				console.error('Failed to preprocess video', err);
+				// 中断は正常系
+				if (!signal.aborted) console.error('Failed to preprocess video', err);
 
 				// nop
 			}
 		}
-
-		item.preprocessing = false;
-		item.preprocessProgress = null;
 	}
 
 	async function preprocessForImage(item: UploaderItem): Promise<void> {
@@ -771,11 +812,15 @@ export function useUploader(options: {
 		item.preprocessedFile = markRaw(preprocessedFile);
 	}
 
-	async function preprocessForVideo(item: UploaderItem): Promise<void> {
-		const needsCompress = item.compressionLevel !== 0 && VIDEO_COMPRESSION_SUPPORTED_TYPES.includes(item.file.type);
-		const result = needsCompress ? await compressVideo(item) : null;
+	async function preprocessForVideo(item: UploaderItem, signal: AbortSignal): Promise<void> {
+		setVideoPreprocessResult(item, null);
 
-		// ここから先は中断されないよう同期的に行う
+		if (item.compressionLevel !== 0 && VIDEO_COMPRESSION_SUPPORTED_TYPES.includes(item.file.type)) {
+			setVideoPreprocessResult(item, await compressVideo(item, signal));
+		}
+	}
+
+	function setVideoPreprocessResult(item: UploaderItem, result: { file: Blob; opfsFileName: string | null; } | null) {
 		const oldOpfsFileName = item.preprocessOpfsFileName;
 		const preprocessedFile = result?.file ?? item.file;
 
@@ -788,15 +833,7 @@ export function useUploader(options: {
 		if (oldOpfsFileName != null) removeVideoOpfsFile(oldOpfsFileName);
 	}
 
-	async function compressVideo(item: UploaderItem): Promise<{ file: Blob; opfsFileName: string | null; }> {
-		// 変換の開始前 (準備中) でも中断できるように、最初に登録しておく
-		const abortController = new AbortController();
-		const { signal } = abortController;
-		item.abortPreprocess = () => {
-			item.abortPreprocess = null;
-			abortController.abort();
-		};
-
+	async function compressVideo(item: UploaderItem, signal: AbortSignal): Promise<{ file: Blob; opfsFileName: string | null; }> {
 		const mediabunny = await import('mediabunny');
 
 		const input = new mediabunny.Input({
@@ -859,7 +896,9 @@ export function useUploader(options: {
 				});
 			}, { once: true });
 
-			currentConversion.onProgress = newProgress => item.preprocessProgress = newProgress;
+			currentConversion.onProgress = newProgress => {
+				if (!signal.aborted) item.preprocessProgress = newProgress;
+			};
 
 			await currentConversion.execute();
 
@@ -876,7 +915,6 @@ export function useUploader(options: {
 			succeeded = true;
 			return { file, opfsFileName: opfsWriter?.fileName ?? null };
 		} finally {
-			item.abortPreprocess = null;
 			input.dispose();
 
 			// 失敗・中断時は書きかけのファイルを残さない (ロックを解放してからでないと削除できない)
