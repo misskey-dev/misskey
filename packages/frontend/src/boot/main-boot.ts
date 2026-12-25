@@ -31,6 +31,8 @@ import { unisonReload } from '@/utility/unison-reload.js';
 import { isBirthday } from '@/utility/is-birthday.js';
 import { runWhenIdle } from '@/utility/preloadable.js';
 import { preloadMkPostForm } from '@/utility/component-loaders/MkPostForm.js';
+import { preloadMkEmojiPickerDialog } from '@/utility/component-loaders/MkEmojiPickerDialog.js';
+import { preloadNotification } from '@/utility/component-loaders/notification.js';
 
 export async function mainBoot() {
 	const { isClientUpdated, lastVersion } = await common(async () => {
@@ -69,7 +71,12 @@ export async function mainBoot() {
 		return createApp(rootComponent);
 	});
 
-	runWhenIdle(preloadMkPostForm);
+	runWhenIdle(async () => {
+		// 使用頻度の高いものから順に読み込む
+		await preloadMkPostForm();
+		await preloadMkEmojiPickerDialog();
+		await preloadNotification();
+	});
 
 	reactionPicker.init();
 	emojiPicker.init();
