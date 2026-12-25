@@ -9,6 +9,7 @@ import { backendDevServerPlugin } from './lib/backend-dev-server.ts';
 import { bullmqEsmPlugin } from './lib/bullmq-esm.ts';
 import { endpointRegistryPlugin } from './lib/endpoint-registry.ts';
 import { esmShimPlugin } from './lib/esm-shim.ts';
+import { rxjsEsmPlugin } from './lib/rxjs-esm.ts';
 import { thirdPartyNoticesPlugin } from './lib/third-party-notices.ts';
 import { typeormPostgresPlugin } from './lib/typeorm-postgres.ts';
 
@@ -114,6 +115,7 @@ export default defineConfig((args) => {
 				(isWatchMode ? backendDevServerPlugin() : undefined),
 				(isWatchMode ? undefined : awsSdkEsmPlugin()),
 				(isWatchMode ? undefined : bullmqEsmPlugin()),
+				(isWatchMode ? undefined : rxjsEsmPlugin()),
 				(isWatchMode ? undefined : typeormPostgresPlugin()),
 				(isWatchMode ? undefined : thirdPartyNoticesPlugin()),
 			],
