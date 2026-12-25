@@ -11,6 +11,7 @@ import { endpointRegistryPlugin } from './lib/endpoint-registry.ts';
 import { esmShimPlugin } from './lib/esm-shim.ts';
 import { thirdPartyNoticesPlugin } from './lib/third-party-notices.ts';
 import { typeormPostgresPlugin } from './lib/typeorm-postgres.ts';
+import { webAuthnEsmPlugin } from './lib/webauthn-esm.ts';
 
 const openApiEntry = './src/server/api/openapi/gen-spec.ts';
 
@@ -115,6 +116,7 @@ export default defineConfig((args) => {
 				(isWatchMode ? undefined : awsSdkEsmPlugin()),
 				(isWatchMode ? undefined : bullmqEsmPlugin()),
 				(isWatchMode ? undefined : typeormPostgresPlugin()),
+				(isWatchMode ? undefined : webAuthnEsmPlugin()),
 				(isWatchMode ? undefined : thirdPartyNoticesPlugin()),
 			],
 			transform: {
