@@ -9,6 +9,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { WebSocket } from 'ws';
+import { GlobalEventSubscriber } from '@/core/GlobalEventSubscriber.js';
 import { RoleService } from '@/core/RoleService.js';
 import { DI } from '@/di-symbols.js';
 import type { JsonObject } from '@/misc/json-value.js';
@@ -28,7 +29,7 @@ describe('Connection.connectChannel', () => {
 
 	beforeAll(async () => {
 		app = await Test.createTestingModule({
-			providers: [Connection, RoleService, HashtagChannel, { provide: DI.meta, useValue: { rootUserId: 'root' } }],
+			providers: [Connection, RoleService, GlobalEventSubscriber, HashtagChannel, { provide: DI.meta, useValue: { rootUserId: 'root' } }],
 		}).useMocker(() => mock()).compile();
 	});
 

@@ -5,32 +5,29 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import * as Redis from 'ioredis';
 import { DI } from '@/di-symbols.js';
 import { MiMeta } from '@/models/Meta.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { bindThis } from '@/decorators.js';
-import type { GlobalEvents } from '@/core/GlobalEventService.js';
+import { GlobalEventSubscriber, type InternalEvent } from '@/core/GlobalEventSubscriber.js';
 import { FeaturedService } from '@/core/FeaturedService.js';
+import type { DeepReadonly } from '@/types.js';
 import type { OnApplicationShutdown } from '@nestjs/common';
 
 @Injectable()
 export class MetaService implements OnApplicationShutdown {
-	private cache: MiMeta | undefined;
+	private readonly unsubscribe: () => void;
+	private cache: DeepReadonly<MiMeta> | undefined;
 	private intervalId: NodeJS.Timeout;
 
 	constructor(
-		@Inject(DI.redisForSub)
-		private redisForSub: Redis.Redis,
-
 		@Inject(DI.db)
 		private db: DataSource,
 
 		private featuredService: FeaturedService,
 		private globalEventService: GlobalEventService,
+		globalEventSubscriber: GlobalEventSubscriber,
 	) {
-		//this.onMessage = this.onMessage.bind(this);
-
 		if (process.env.NODE_ENV !== 'test') {
 			this.intervalId = setInterval(() => {
 				this.fetch(true).then(meta => {
@@ -40,31 +37,29 @@ export class MetaService implements OnApplicationShutdown {
 			}, 1000 * 60 * 5);
 		}
 
-		this.redisForSub.on('message', this.onMessage);
+		this.unsubscribe = globalEventSubscriber.subscribeInternal(this.onInternalEvent);
 	}
 
 	@bindThis
-	private async onMessage(_: string, data: string): Promise<void> {
-		const obj = JSON.parse(data);
-
-		if (obj.channel === 'internal') {
-			const { type, body } = obj.message as GlobalEvents['internal']['payload'];
-			switch (type) {
-				case 'metaUpdated': {
-					this.cache = { // TODO: このあたりのデシリアライズ処理は各modelファイル内に関数としてexportしたい
-						...(body.after),
-						rootUser: null, // joinなカラムは通常取ってこないので
-					};
-					break;
-				}
-				default:
-					break;
+	private onInternalEvent({ type, body }: InternalEvent): void {
+		switch (type) {
+			case 'metaUpdated': {
+				this.cache = { // TODO: このあたりのデシリアライズ処理は各modelファイル内に関数としてexportしたい
+					...(body.after),
+					rootUser: null, // joinなカラムは通常取ってこないので
+				};
+				break;
 			}
+			default:
+				break;
 		}
 	}
 
+	// fetch(true) は必ずDBから取得するため、Redis由来の共有データを返さない
+	public async fetch(noCache: true): Promise<MiMeta>;
+	public async fetch(noCache?: boolean): Promise<DeepReadonly<MiMeta>>;
 	@bindThis
-	public async fetch(noCache = false): Promise<MiMeta> {
+	public async fetch(noCache = false): Promise<DeepReadonly<MiMeta>> {
 		if (!noCache && this.cache) return this.cache;
 
 		return await this.db.transaction(async transactionalEntityManager => {
@@ -152,7 +147,7 @@ export class MetaService implements OnApplicationShutdown {
 	@bindThis
 	public dispose(): void {
 		clearInterval(this.intervalId);
-		this.redisForSub.off('message', this.onMessage);
+		this.unsubscribe();
 	}
 
 	@bindThis

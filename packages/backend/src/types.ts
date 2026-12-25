@@ -404,6 +404,10 @@ export type ModerationLogPayloads = {
 	};
 };
 
+export type DeepReadonly<T> = T extends Date ? T : T extends object ? {
+	readonly [K in keyof T]: DeepReadonly<T[K]>;
+} : T;
+
 export type Serialized<T> = {
 	[K in keyof T]:
 	T[K] extends Date
