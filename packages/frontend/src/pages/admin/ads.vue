@@ -109,13 +109,14 @@ type Ad = Misskey.entities.Ad & {
 };
 
 const ads = ref<Ad[]>([]);
-const saving = reactive(new Set<string | Misskey.entities.Ad>());
+const saving = reactive(new Map<string | Ad, Ad>());
+const savedSinceRefresh = new Map<string, Ad>();
 
-function getSaveKey(ad: Misskey.entities.Ad) {
+function getSaveKey(ad: Ad) {
 	return ad.id === '' ? ad : ad.id;
 }
 
-function isSaving(ad: Misskey.entities.Ad) {
+function isSaving(ad: Ad) {
 	return saving.has(getSaveKey(ad));
 }
 
@@ -177,7 +178,7 @@ function setImageSize(ad: Misskey.entities.Ad, image?: HTMLImageElement) {
 	ad.imageHeight = image?.naturalHeight || null;
 }
 
-function remove(ad: Misskey.entities.Ad) {
+function remove(ad: Ad) {
 	if (isSaving(ad)) return;
 
 	os.confirm({
@@ -195,12 +196,12 @@ function remove(ad: Misskey.entities.Ad) {
 	});
 }
 
-async function save(ad: Misskey.entities.Ad) {
+async function save(ad: Ad) {
 	const key = getSaveKey(ad);
 	if (saving.has(key)) return;
 
 	const draft = { ...ad };
-	saving.add(key);
+	saving.set(key, ad);
 	try {
 		if (draft.imageUrl && (draft.imageWidth == null || draft.imageHeight == null)) {
 			const image = new Image();
@@ -223,6 +224,7 @@ async function save(ad: Misskey.entities.Ad) {
 			refresh();
 		} else {
 			await misskeyApi('admin/ad/update', params);
+			savedSinceRefresh.set(ad.id, ad);
 		}
 		os.alert({ type: 'success', text: i18n.ts.saved });
 	} catch (err) {
@@ -235,38 +237,35 @@ async function save(ad: Misskey.entities.Ad) {
 	}
 }
 
+function toEditableAd(r: Misskey.entities.Ad): Ad {
+	const local = saving.get(r.id) ?? savedSinceRefresh.get(r.id);
+	if (local != null) return local;
+
+	const exdate = new Date(r.expiresAt);
+	const stdate = new Date(r.startsAt);
+	exdate.setMilliseconds(exdate.getMilliseconds() - localTimeDiff);
+	stdate.setMilliseconds(stdate.getMilliseconds() - localTimeDiff);
+	return {
+		...(r as Ad),
+		expiresAt: exdate.toISOString().slice(0, 16),
+		startsAt: stdate.toISOString().slice(0, 16),
+	};
+}
+
 function more() {
+	const refreshId = latestRefreshId;
 	misskeyApi('admin/ad/list', { untilId: ads.value.reduce((acc, ad) => ad.id !== '' ? ad : acc).id, publishing: publishing }).then(adsResponse => {
-		if (adsResponse == null) return;
-		ads.value = ads.value.concat(adsResponse.map(r => {
-			const exdate = new Date(r.expiresAt);
-			const stdate = new Date(r.startsAt);
-			exdate.setMilliseconds(exdate.getMilliseconds() - localTimeDiff);
-			stdate.setMilliseconds(stdate.getMilliseconds() - localTimeDiff);
-			return {
-				...(r as Ad),
-				expiresAt: exdate.toISOString().slice(0, 16),
-				startsAt: stdate.toISOString().slice(0, 16),
-			};
-		}));
+		if (refreshId !== latestRefreshId || adsResponse == null) return;
+		ads.value = ads.value.concat(adsResponse.map(toEditableAd));
 	});
 }
 
 function refresh() {
 	const refreshId = ++latestRefreshId;
+	savedSinceRefresh.clear();
 	misskeyApi('admin/ad/list', { publishing: publishing }).then(adsResponse => {
 		if (refreshId !== latestRefreshId || adsResponse == null) return;
-		ads.value = adsResponse.map(r => {
-			const exdate = new Date(r.expiresAt);
-			const stdate = new Date(r.startsAt);
-			exdate.setMilliseconds(exdate.getMilliseconds() - localTimeDiff);
-			stdate.setMilliseconds(stdate.getMilliseconds() - localTimeDiff);
-			return {
-				...(r as Ad),
-				expiresAt: exdate.toISOString().slice(0, 16),
-				startsAt: stdate.toISOString().slice(0, 16),
-			};
-		});
+		ads.value = adsResponse.map(toEditableAd);
 	});
 }
 
