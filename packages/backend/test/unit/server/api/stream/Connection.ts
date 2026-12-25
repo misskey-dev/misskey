@@ -29,7 +29,13 @@ describe('Connection.connectChannel', () => {
 
 	beforeAll(async () => {
 		app = await Test.createTestingModule({
-			providers: [Connection, RoleService, GlobalEventSubscriber, HashtagChannel, { provide: DI.meta, useValue: { rootUserId: 'root' } }],
+			providers: [
+				Connection,
+				RoleService,
+				HashtagChannel,
+				{ provide: GlobalEventSubscriber, useValue: { subscribeInternal: () => vi.fn() } },
+				{ provide: DI.meta, useValue: { rootUserId: 'root' } },
+			],
 		}).useMocker(() => mock()).compile();
 	});
 
