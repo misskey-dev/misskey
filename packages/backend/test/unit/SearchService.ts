@@ -554,7 +554,7 @@ describe('SearchService', () => {
 				},
 				meilisearch: {
 					host: '127.0.0.1',
-					port: '57712',
+					port: process.env.MK_TEST_MEILISEARCH_PORT ?? '57712',
 					apiKey: '',
 					index: 'test-search-service',
 					scope: 'global',
