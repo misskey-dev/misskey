@@ -68,12 +68,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkTextarea>
 
 				<div class="_buttons">
-					<MkButton inline primary style="margin-right: 12px;" :wait="saving.has(ad)" @click="save(ad)">
+					<MkButton inline primary style="margin-right: 12px;" :wait="isSaving(ad)" @click="save(ad)">
 						<i
 							class="ti ti-device-floppy"
 						></i> {{ i18n.ts.save }}
 					</MkButton>
-					<MkButton inline danger @click="remove(ad)">
+					<MkButton inline danger :disabled="isSaving(ad)" @click="remove(ad)">
 						<i class="ti ti-trash"></i> {{ i18n.ts.remove }}
 					</MkButton>
 				</div>
@@ -109,7 +109,15 @@ type Ad = Misskey.entities.Ad & {
 };
 
 const ads = ref<Ad[]>([]);
-const saving = reactive(new WeakSet<Misskey.entities.Ad>());
+const saving = reactive(new Set<string | Misskey.entities.Ad>());
+
+function getSaveKey(ad: Misskey.entities.Ad) {
+	return ad.id === '' ? ad : ad.id;
+}
+
+function isSaving(ad: Misskey.entities.Ad) {
+	return saving.has(getSaveKey(ad));
+}
 
 // ISO形式はTZがUTCになってしまうので、TZ分ずらして時間を初期化
 const localTime = new Date();
@@ -127,6 +135,7 @@ const {
 	initialValue: 'all',
 });
 let publishing: boolean | null = null;
+let latestRefreshId = 0;
 
 const filterItems = (v: typeof filterType.value) => {
 	if (v === 'publishing') {
@@ -169,11 +178,13 @@ function setImageSize(ad: Misskey.entities.Ad, image?: HTMLImageElement) {
 }
 
 function remove(ad: Misskey.entities.Ad) {
+	if (isSaving(ad)) return;
+
 	os.confirm({
 		type: 'warning',
 		text: i18n.tsx.removeAreYouSure({ x: ad.url }),
 	}).then(({ canceled }) => {
-		if (canceled) return;
+		if (canceled || isSaving(ad)) return;
 		ads.value = ads.value.filter(x => x !== ad);
 		if (ad.id === '') return;
 		os.apiWithDialog('admin/ad/delete', {
@@ -185,8 +196,11 @@ function remove(ad: Misskey.entities.Ad) {
 }
 
 async function save(ad: Misskey.entities.Ad) {
+	const key = getSaveKey(ad);
+	if (saving.has(key)) return;
+
 	const draft = { ...ad };
-	saving.add(ad);
+	saving.add(key);
 	try {
 		if (draft.imageUrl && (draft.imageWidth == null || draft.imageHeight == null)) {
 			const image = new Image();
@@ -198,20 +212,26 @@ async function save(ad: Misskey.entities.Ad) {
 			setImageSize(draft, image);
 		}
 
-		await misskeyApi(draft.id === '' ? 'admin/ad/create' : 'admin/ad/update', {
+		const params = {
 			...draft,
 			expiresAt: new Date(draft.expiresAt).getTime(),
 			startsAt: new Date(draft.startsAt).getTime(),
-		});
+		};
+		if (draft.id === '') {
+			const created = await misskeyApi('admin/ad/create', params);
+			ad.id = created.id;
+			refresh();
+		} else {
+			await misskeyApi('admin/ad/update', params);
+		}
 		os.alert({ type: 'success', text: i18n.ts.saved });
-		if (draft.id === '') refresh();
 	} catch (err) {
 		os.alert({
 			type: 'error',
 			text: err != null && typeof err === 'object' && 'message' in err ? String(err.message) : String(err),
 		});
 	} finally {
-		saving.delete(ad);
+		saving.delete(key);
 	}
 }
 
@@ -233,8 +253,9 @@ function more() {
 }
 
 function refresh() {
+	const refreshId = ++latestRefreshId;
 	misskeyApi('admin/ad/list', { publishing: publishing }).then(adsResponse => {
-		if (adsResponse == null) return;
+		if (refreshId !== latestRefreshId || adsResponse == null) return;
 		ads.value = adsResponse.map(r => {
 			const exdate = new Date(r.expiresAt);
 			const stdate = new Date(r.startsAt);
