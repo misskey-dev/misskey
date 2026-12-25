@@ -5,15 +5,16 @@
 
 import Redis from 'ioredis';
 import pg from 'pg';
+import { readIntegerEnv } from 'diagnostics-shared/env';
 
 /**
  * 計測ラウンド間で状態を持ち越さないよう、テスト用DBを作り直しRedisを空にする。
- * 接続先はCIのテスト用サービス (.github/misskey/test.yml) と揃えてある。
+ * CI ではサービスコンテナの割り当てポート、ローカルではテスト用 Compose のポートを使う。
  */
 export async function resetState() {
 	const postgres = new pg.Client({
 		host: '127.0.0.1',
-		port: 54312,
+		port: readIntegerEnv('MK_TEST_POSTGRES_PORT', 54312, 1),
 		database: 'postgres',
 		user: 'postgres',
 	});
@@ -26,7 +27,7 @@ export async function resetState() {
 		await postgres.end();
 	}
 
-	const redis = new Redis({ host: '127.0.0.1', port: 56312 });
+	const redis = new Redis({ host: '127.0.0.1', port: readIntegerEnv('MK_TEST_REDIS_PORT', 56312, 1) });
 	try {
 		await redis.flushall();
 	} finally {
