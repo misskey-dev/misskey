@@ -662,6 +662,8 @@ import type {
 	UsersUpdateMemoRequest,
 	V2AdminEmojiListRequest,
 	V2AdminEmojiListResponse,
+	V2ClipsMyFavoritesRequest,
+	V2ClipsMyFavoritesResponse,
 	VerifyEmailRequest,
 } from './entities.js';
 
@@ -1102,6 +1104,7 @@ export type Endpoints = {
 	'users/show': { req: UsersShowRequest; res: UsersShowResponse };
 	'users/update-memo': { req: UsersUpdateMemoRequest; res: EmptyResponse };
 	'v2/admin/emoji/list': { req: V2AdminEmojiListRequest; res: V2AdminEmojiListResponse };
+	'v2/clips/my-favorites': { req: V2ClipsMyFavoritesRequest; res: V2ClipsMyFavoritesResponse };
 	'verify-email': { req: VerifyEmailRequest; res: EmptyResponse };
 };
 
