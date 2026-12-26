@@ -133,6 +133,7 @@ import MkPollEditor from '@/components/MkPollEditor.vue';
 import MkNoteSimple from '@/components/MkNoteSimple.vue';
 import { erase, unique } from '@/utility/array.js';
 import { extractMentions } from '@/utility/extract-mentions.js';
+import { fetchUsersByIds } from '@/utility/fetch-users-by-ids.js';
 import { formatTimeString } from '@/utility/format-time-string.js';
 import { Autocomplete } from '@/utility/autocomplete.js';
 import * as os from '@/os.js';
@@ -401,11 +402,7 @@ if (replyTargetNote.value && ['home', 'followers', 'specified'].includes(replyTa
 
 	if (visibility.value === 'specified') {
 		if (replyTargetNote.value.visibleUserIds) {
-			misskeyApi('users/show', {
-				userIds: replyTargetNote.value.visibleUserIds.filter(uid => uid !== $i.id && uid !== replyTargetNote.value?.userId),
-			}).then(users => {
-				users.forEach(u => pushVisibleUser(u));
-			});
+			restoreVisibleUsers(replyTargetNote.value.visibleUserIds.filter(uid => uid !== $i.id && uid !== replyTargetNote.value?.userId));
 		}
 
 		if (replyTargetNote.value.userId !== $i.id) {
@@ -694,6 +691,11 @@ function pushVisibleUser(user: Misskey.entities.UserLite) {
 	if (!visibleUsers.value.some(u => u.username === user.username && u.host === user.host)) {
 		visibleUsers.value.push(user);
 	}
+}
+
+async function restoreVisibleUsers(userIds: string[]) {
+	const users = await fetchUsersByIds(userIds);
+	users.forEach(pushVisibleUser);
 }
 
 function addVisibleUser() {
@@ -1284,9 +1286,7 @@ async function openAccountMenu(ev: PointerEvent) {
 				}
 				visibleUsers.value = [];
 				if (draft.visibleUserIds != null && draft.visibleUserIds.length > 0) {
-					misskeyApi('users/show', { userIds: draft.visibleUserIds }).then(users => {
-						users.forEach(u => pushVisibleUser(u));
-					});
+					restoreVisibleUsers(draft.visibleUserIds);
 				}
 				quoteId.value = draft.renoteId ?? null;
 				renoteTargetNote.value = draft.renote;
@@ -1427,9 +1427,7 @@ onMounted(() => {
 					poll.value = draft.data.poll;
 				}
 				if (draft.data.visibleUserIds) {
-					misskeyApi('users/show', { userIds: draft.data.visibleUserIds }).then(users => {
-						users.forEach(u => pushVisibleUser(u));
-					});
+					restoreVisibleUsers(draft.data.visibleUserIds);
 				}
 				quoteId.value = draft.data.quoteId;
 				reactionAcceptance.value = draft.data.reactionAcceptance;
@@ -1455,9 +1453,7 @@ onMounted(() => {
 				};
 			}
 			if (init.visibleUserIds) {
-				misskeyApi('users/show', { userIds: init.visibleUserIds }).then(users => {
-					users.forEach(u => pushVisibleUser(u));
-				});
+				restoreVisibleUsers(init.visibleUserIds);
 			}
 			quoteId.value = renoteTargetNote.value ? renoteTargetNote.value.id : null;
 			reactionAcceptance.value = init.reactionAcceptance;
