@@ -12,6 +12,8 @@ import { ClipEntityService } from '@/core/entities/ClipEntityService.js';
 export const meta = {
 	tags: ['account', 'clip'],
 
+	description: 'Deprecated: Use `v2/clips/my-favorites` instead.',
+
 	requireCredential: true,
 
 	kind: 'read:clip-favorite',

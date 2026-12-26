@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div v-else-if="tab === 'favorites'">
 			<MkPagination v-slot="{ items }" :paginator="favoritesPaginator" class="_gaps" withControl>
-				<MkClipPreview v-for="item in items" :key="item.id" :clip="item" :noUserInfo="true"/>
+				<MkClipPreview v-for="item in items" :key="item.id" :clip="item.clip" :noUserInfo="true"/>
 			</MkPagination>
 		</div>
 	</div>
@@ -42,9 +42,7 @@ const tab = ref('my');
 const paginator = markRaw(new Paginator('clips/list', {
 }));
 
-const favoritesPaginator = markRaw(new Paginator('clips/my-favorites', {
-	// ページネーションに対応していない
-	noPaging: true,
+const favoritesPaginator = markRaw(new Paginator('v2/clips/my-favorites', {
 }));
 
 async function create() {
