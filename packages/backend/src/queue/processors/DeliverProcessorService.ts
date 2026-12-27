@@ -7,6 +7,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import * as Bull from 'bullmq';
 import { EntityNotFoundError, Not } from 'typeorm';
 import { DI } from '@/di-symbols.js';
+import { MiUserKeypair } from '@/models/_.js';
 import type { InstancesRepository, MiMeta } from '@/models/_.js';
 import type Logger from '@/logger.js';
 import { ApRequestService } from '@/core/activitypub/ApRequestService.js';
@@ -114,7 +115,7 @@ export class DeliverProcessorService {
 		} catch (res) {
 			// 送信元ユーザー(のキーペア)が既に物理削除されている場合、リトライしても成功しないため配送停止する
 			// 相手サーバーの不調ではないため、統計にも反映しない
-			if (res instanceof EntityNotFoundError) {
+			if (res instanceof EntityNotFoundError && res.entityClass === MiUserKeypair) {
 				throw new Bull.UnrecoverableError(`user keypair not found: ${job.data.user.id}`);
 			}
 

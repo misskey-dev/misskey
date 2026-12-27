@@ -7,10 +7,10 @@ import { describe, expect, test, vi } from 'vitest';
 import * as Bull from 'bullmq';
 import { EntityNotFoundError } from 'typeorm';
 import { DeliverProcessorService } from '@/queue/processors/DeliverProcessorService.js';
-import { MiUserKeypair } from '@/models/_.js';
+import { MiUser, MiUserKeypair } from '@/models/_.js';
 
 describe('DeliverProcessorService', () => {
-	test('does not retry when the actor keypair no longer exists', async () => {
+	function setup(error: unknown) {
 		const instance = { id: 'i', host: 'example.com', isNotResponding: false, notRespondingSince: null, suspensionState: 'none' };
 		const federatedInstanceService = {
 			fetch: vi.fn(async () => instance),
@@ -24,7 +24,7 @@ describe('DeliverProcessorService', () => {
 		};
 		const apRequestService = {
 			signedPost: vi.fn(async () => {
-				throw new EntityNotFoundError(MiUserKeypair, { userId: 'deleted' });
+				throw error;
 			}),
 		};
 		const chart = { deliverFail: vi.fn(), deliverSucc: vi.fn(), deliverd: vi.fn(), requestSent: vi.fn() };
@@ -53,6 +53,33 @@ describe('DeliverProcessorService', () => {
 			},
 		} as unknown as Bull.Job<any>;
 
-		await expect(service.process(job)).rejects.toBeInstanceOf(Bull.UnrecoverableError);
+		return { service, job, chart };
+	}
+
+	test('does not retry when the actor keypair no longer exists', async () => {
+		const { service, job, chart } = setup(new EntityNotFoundError(MiUserKeypair, { userId: 'deleted' }));
+
+		const result = service.process(job);
+		await expect(result).rejects.toBeInstanceOf(Bull.UnrecoverableError);
+		await expect(result).rejects.toThrow('user keypair not found: deleted');
+		expect(chart.deliverFail).not.toHaveBeenCalled();
+		expect(chart.deliverd).not.toHaveBeenCalled();
+	});
+
+	test('keeps the retryable path for a missing entity other than the keypair', async () => {
+		const { service, job, chart } = setup(new EntityNotFoundError(MiUser, { id: 'x' }));
+
+		const result = service.process(job);
+		await expect(result).rejects.not.toBeInstanceOf(Bull.UnrecoverableError);
+		await expect(result).rejects.toBeInstanceOf(EntityNotFoundError);
+		expect(chart.deliverFail).toHaveBeenCalled();
+	});
+
+	test('keeps the retryable path for generic errors', async () => {
+		const { service, job, chart } = setup(new Error('boom'));
+
+		const result = service.process(job);
+		await expect(result).rejects.not.toBeInstanceOf(Bull.UnrecoverableError);
+		expect(chart.deliverFail).toHaveBeenCalled();
 	});
 });
