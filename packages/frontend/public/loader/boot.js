@@ -53,19 +53,20 @@
 
 	// 言語が確定次第、DOMContentLoaded を待つ間に起動に必要なモジュールを取得しておく
 	const files = [];
+	
 	if (CLIENT_ENTRY) {
 		files.push(CLIENT_ENTRY);
 	}
+
 	if (CLIENT_MODULE_PRELOADS && Array.isArray(CLIENT_MODULE_PRELOADS)) {
 		files.push(...CLIENT_MODULE_PRELOADS);
 	}
-	if (files.length > 0) {
-		for (const file of files) {
-			const link = document.createElement('link');
-			link.rel = 'modulepreload';
-			link.href = scriptUrl(file);
-			document.head.appendChild(link);
-		}
+
+	for (const file of files) {
+		const link = document.createElement('link');
+		link.rel = 'modulepreload';
+		link.href = scriptUrl(file);
+		document.head.appendChild(link);
 	}
 
 	async function importAppScript() {
