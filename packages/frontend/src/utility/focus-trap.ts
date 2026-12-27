@@ -10,6 +10,10 @@ type FocusTrapOptions = {
 };
 
 const focusTrapElements = new Map<HTMLElement, number>();
+// Elements made inert by each trap. Release only re-inerts elements that a remaining trap
+// owns, so elements added to the DOM later by third-party scripts (e.g. CAPTCHA challenges)
+// are not left inert.
+const inertOwners = new Map<HTMLElement, Set<HTMLElement>>();
 const ignoreElements = [
 	'script',
 	'style',
@@ -38,8 +42,15 @@ function getHighestZIndexElement(): { el: HTMLElement; zIndex: number; } | null 
 	};
 }
 
-function releaseFocusTrap(el: HTMLElement): void {
-	focusTrapElements.delete(el);
+function isOwnedByRemainingTrap(siblingEl: HTMLElement): boolean {
+	return Array.from(inertOwners.values()).some((owned) => owned.has(siblingEl));
+}
+
+function releaseFocusTrap(el: HTMLElement, isRoot = true): void {
+	if (isRoot) {
+		focusTrapElements.delete(el);
+		inertOwners.delete(el);
+	}
 	if (el.inert === true) {
 		el.inert = false;
 	}
@@ -63,6 +74,7 @@ function releaseFocusTrap(el: HTMLElement): void {
 				highestZIndexElement != null &&
 				siblingEl !== highestZIndexElement.el &&
 				!siblingEl.contains(highestZIndexElement.el) &&
+				isOwnedByRemainingTrap(siblingEl) &&
 				!ignoreElements.includes(siblingEl.tagName.toLowerCase())
 			) {
 				siblingEl.inert = true;
@@ -70,11 +82,11 @@ function releaseFocusTrap(el: HTMLElement): void {
 				siblingEl.inert = false;
 			}
 		});
-		releaseFocusTrap(el.parentElement);
+		releaseFocusTrap(el.parentElement, false);
 	}
 }
 
-function applyFocusTrap(el: HTMLElement, hasInteractionWithOtherFocusTrappedEls: boolean): void {
+function applyFocusTrap(el: HTMLElement, hasInteractionWithOtherFocusTrappedEls: boolean, owner: HTMLElement): void {
 	if (el.inert === true) {
 		el.inert = false;
 	}
@@ -92,9 +104,15 @@ function applyFocusTrap(el: HTMLElement, hasInteractionWithOtherFocusTrappedEls:
 				!ignoreElements.includes(siblingEl.tagName.toLowerCase())
 			) {
 				siblingEl.inert = true;
+				let owned = inertOwners.get(owner);
+				if (owned == null) {
+					owned = new Set();
+					inertOwners.set(owner, owned);
+				}
+				owned.add(siblingEl);
 			}
 		});
-		applyFocusTrap(el.parentElement, hasInteractionWithOtherFocusTrappedEls);
+		applyFocusTrap(el.parentElement, hasInteractionWithOtherFocusTrappedEls, owner);
 	}
 }
 
@@ -104,9 +122,9 @@ export function focusTrap(el: HTMLElement, { zIndex, hasInteractionWithOtherFocu
 	if (highestZIndexElement != null && zIndex < highestZIndexElement.zIndex) {
 		// Keep the lower layer registered so it can become active when the higher layer is released.
 		focusTrapElements.set(el, zIndex);
-		applyFocusTrap(highestZIndexElement.el, hasInteractionWithOtherFocusTrappedEls);
+		applyFocusTrap(highestZIndexElement.el, hasInteractionWithOtherFocusTrappedEls, highestZIndexElement.el);
 	} else {
-		applyFocusTrap(el, hasInteractionWithOtherFocusTrappedEls);
+		applyFocusTrap(el, hasInteractionWithOtherFocusTrappedEls, el);
 		focusTrapElements.set(el, zIndex);
 	}
 
