@@ -41,17 +41,17 @@ pnpm --filter backend test -- packages/backend/test/unit/activitypub.ts
 pnpm --filter backend test:e2e -- packages/backend/test/e2e/nodeinfo.ts
 ```
 
-### Adding backend unit tests
+### バックエンドのユニットテストを追加する
 
-New unit test files run serially by default. Add a file to `parallel` in
-[`vitest.config.unit.ts`](../../packages/backend/vitest.config.unit.ts) only if it can run
-independently of shared services and fixtures. Tests that import `GlobalModule`
-can recreate the shared PostgreSQL schema and must run serially.
+新しいユニットテストファイルは、既定では直列に実行されます。
+共有サービスや共通のテストデータに依存せず、単独で実行できるファイルだけを
+[`vitest.config.unit.ts`](../../packages/backend/vitest.config.unit.ts) の `parallel` に追加してください。
+`GlobalModule` をインポートするテストは、共有の PostgreSQL スキーマを再作成することがあるため、必ず直列で実行してください。
 
-If a suite needs a fresh Nest module per test, it can reuse the schema within
-one file. See [RoleService](../../packages/backend/test/unit/RoleService.ts) for
-how to override `DI.db` and remove all data created by each test. Put shared
-helpers in `test/prelude` because Vitest collects every TypeScript file in `test/unit`.
+テストごとに Nest モジュールを作り直す場合も、同じファイル内ではスキーマを再利用できます。
+`DI.db` を上書きし、各テストで作成したデータをすべて削除する方法は、[RoleService のテスト](../../packages/backend/test/unit/RoleService.ts)を参照してください。
+
+Vitest は `test/unit` 配下のすべての TypeScript ファイルをテストとして収集するため、共通のヘルパーは `test/prelude` に置いてください。
 
 ### Running Multiple-server E2E Tests
 See [`/packages/backend/test-federation/README.md`](/packages/backend/test-federation/README.md).
