@@ -8,7 +8,6 @@ import type { Plugin } from 'rolldown';
  * PostgreSQLバックエンド（インライン化されたSQLを含む）がすべてバンドルされてしまう。
  */
 export function bullmqEsmPlugin(): Plugin {
-	const postgresEntryRegex = /[\\/]node_modules[\\/]bullmq[\\/]dist[\\/]esm[\\/]postgres[\\/]index\.js$/;
 	let postgresStubbed = false;
 
 	return {
@@ -16,14 +15,18 @@ export function bullmqEsmPlugin(): Plugin {
 		buildStart() {
 			postgresStubbed = false;
 		},
-		async resolveId(source, importer, options) {
-			if (source !== 'bullmq') return null;
-			return this.resolve('bullmq/dist/esm/index.js', importer, { ...options, skipSelf: true });
+		resolveId: {
+			filter: { id: /^bullmq$/ },
+			async handler(source, importer, options) {
+				return this.resolve('bullmq/dist/esm/index.js', importer, { ...options, skipSelf: true });
+			},
 		},
-		load(id) {
-			if (!postgresEntryRegex.test(id)) return null;
-			postgresStubbed = true;
-			return 'export {};';
+		load: {
+			filter: { id: /[\\/]node_modules[\\/]bullmq[\\/]dist[\\/]esm[\\/]postgres[\\/]index\.js$/ },
+			handler() {
+				postgresStubbed = true;
+				return 'export {};';
+			},
 		},
 		buildEnd(error) {
 			if (error == null && !postgresStubbed) {

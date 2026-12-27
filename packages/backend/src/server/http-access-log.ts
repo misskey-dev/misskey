@@ -4,10 +4,17 @@
  */
 
 import { Buffer } from 'node:buffer';
-import type { FastifyInstance } from 'fastify';
 import { logManager } from '@/logging/logging-runtime.js';
 import type { LogManager } from '@/logging/LogManager.js';
 import type { LogTraceContext } from '@/logging/types.js';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+
+declare module 'fastify' {
+	interface FastifyContextConfig {
+		/** 共通ルートでも登録済みのルート名を記録する。生のURLやパラメータは返さない */
+		getAccessLogRoute?: (request: FastifyRequest) => string | undefined;
+	}
+}
 
 type AccessRequestState = {
 	traceContext?: LogTraceContext;
@@ -164,9 +171,10 @@ export function registerHttpAccessLog(fastify: FastifyInstance, manager: LogMana
 	// 応答完了時にFastifyの値を集め、LogManagerへAccess logを渡します。
 	fastify.addHook('onResponse', (request, reply, done) => {
 		const state = states.get(request);
+		const { config, url } = request.routeOptions;
 		const input = {
 			method: request.method,
-			route: request.routeOptions.url ?? null,
+			route: config.getAccessLogRoute?.(request) ?? url ?? null,
 			statusCode: reply.statusCode,
 			durationMs: reply.elapsedTime,
 			responseSizeBytes: getResponseSize(reply.getHeader('content-length')),

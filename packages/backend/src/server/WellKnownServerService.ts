@@ -6,7 +6,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { IsNull } from 'typeorm';
 import { vary } from 'vary';
-import fastifyAccepts from '@fastify/accepts';
 import { DI } from '@/di-symbols.js';
 import type { MiMeta, UsersRepository } from '@/models/_.js';
 import type { Config } from '@/config.js';
@@ -16,6 +15,7 @@ import * as Acct from '@/misc/acct.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { bindThis } from '@/decorators.js';
 import { NodeinfoServerService } from './NodeinfoServerService.js';
+import { negotiateMediaType } from './negotiate-media-type.js';
 import { OAuth2ProviderService } from './oauth/OAuth2ProviderService.js';
 import type { FindOptionsWhere } from 'typeorm';
 import type { FastifyInstance, FastifyPluginOptions } from 'fastify';
@@ -53,8 +53,6 @@ export class WellKnownServerService {
 		const webFingerPath = '/.well-known/webfinger';
 		const jrd = 'application/jrd+json';
 		const xrd = 'application/xrd+xml';
-
-		fastify.register(fastifyAccepts);
 
 		fastify.addHook('onRequest', (request, reply, done) => {
 			reply.header('Access-Control-Allow-Headers', 'Accept');
@@ -181,7 +179,7 @@ export class WellKnownServerService {
 			vary(reply.raw, 'Accept');
 			reply.header('Cache-Control', 'public, max-age=180');
 
-			if (request.accepts().type([jrd, xrd]) === xrd) {
+			if (negotiateMediaType(request.raw, [jrd, xrd]) === xrd) {
 				reply.type(xrd);
 				return XRD(
 					{ element: 'Subject', value: subject },
