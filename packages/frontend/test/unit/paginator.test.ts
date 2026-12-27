@@ -5,7 +5,7 @@
 
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import { afterEach, expect, test, vi } from 'vitest';
-import { computed, ref } from 'vue';
+import { computed, h, nextTick, ref } from 'vue';
 import type { DirectiveBinding } from 'vue';
 import type { MisskeyEntity } from '@/utility/paginator.js';
 import MkPagination from '@/components/MkPagination.vue';
@@ -36,6 +36,47 @@ function page(id: string): MisskeyEntity[] {
 afterEach(() => {
 	cleanup();
 	api.mockReset();
+});
+
+test('overlapping polls keep new notes at the top of the keyed timeline', async () => {
+	const ids = Array.from({ length: 30 }, (_, i) => String(30 - i).padStart(2, '0'));
+	const poll = Promise.withResolvers<MisskeyEntity[]>();
+	api.mockResolvedValueOnce(ids.flatMap(page)).mockReturnValueOnce(poll.promise)
+		.mockResolvedValueOnce([...page('31'), ...page('32')]).mockResolvedValueOnce(page('33'));
+	const paginator = new Paginator('notes/timeline', { limit: 30, useShallowRef: true });
+	await paginator.init();
+	const view = render({
+		render: () => h('ul', paginator.items.value.map(item => h('li', { key: item.id }, item.id))),
+	});
+
+	// Posting a note triggers another fetch while the periodic poll is still in flight.
+	const pending = paginator.fetchNewer({ toQueue: true });
+	await paginator.fetchNewer({ toQueue: true });
+	poll.resolve(page('31'));
+	await pending;
+	expect.soft(paginator.queuedAheadItemsCount.value).toBe(2);
+	paginator.releaseQueue();
+	await nextTick();
+
+	// Trimming the tail on the next update forces Vue to reconcile the keyed rows.
+	await paginator.fetchNewer({ toQueue: true });
+	paginator.releaseQueue();
+	await nextTick();
+	expect(view.getAllByRole('listitem').map(el => el.textContent)).toEqual(['33', '32', '31', ...ids.slice(0, -3)]);
+	expect(paginator.queuedAheadItemsCount.value).toBe(0);
+});
+
+test('replayed stream events neither duplicate nor reorder queued notes', async () => {
+	api.mockResolvedValueOnce(page('02'));
+	const paginator = new Paginator('notes/timeline', {});
+	await paginator.init();
+	const current = paginator.items.value[0];
+	for (const id of ['03', '04', '03', '02']) {
+		paginator.enqueue({ ...current, id });
+	}
+	expect(paginator.queuedAheadItemsCount.value).toBe(2);
+	paginator.releaseQueue();
+	expect(paginator.items.value.map(item => item.id)).toEqual(['04', '03', '02']);
 });
 
 test.each(['newest', 'oldest'] as const)('MkPagination ignores a queued appearance callback after 429 and resumes after a manual retry (%s first)', async (order) => {
