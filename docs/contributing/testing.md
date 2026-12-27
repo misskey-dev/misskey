@@ -43,10 +43,11 @@ pnpm --filter backend test:e2e -- packages/backend/test/e2e/nodeinfo.ts
 
 ### バックエンドのユニットテストを追加する
 
-新しいユニットテストファイルは、既定では直列に実行されます。
-共有サービスや共通のテストデータに依存せず、単独で実行できるファイルだけを
-[`vitest.config.unit.ts`](../../packages/backend/vitest.config.unit.ts) の `parallel` に追加してください。
+ユニットテストは既定で直列に実行されます。共有サービスや共通のテストデータに依存せず、他のファイルと並列に実行できる場合は、ファイル名を `*.parallel.test.ts` にしてください。
+たとえば、`test/unit/ExampleService.ts` を `test/unit/ExampleService.parallel.test.ts` に変更すると、[Vitest の設定](../../packages/backend/vitest.config.unit.ts)を編集せずに並列実行できます。
+
 `GlobalModule` をインポートするテストは、共有の PostgreSQL スキーマを再作成することがあるため、必ず直列で実行してください。
+並列実行していたテストにこのような依存を追加した場合は、ファイル名から `.parallel` を外してください。
 
 テストごとに Nest モジュールを作り直す場合も、同じファイル内ではスキーマを再利用できます。
 `DI.db` を上書きし、各テストで作成したデータをすべて削除する方法は、[RoleService のテスト](../../packages/backend/test/unit/RoleService.ts)を参照してください。
