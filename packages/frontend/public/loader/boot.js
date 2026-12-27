@@ -52,13 +52,23 @@
 	const scriptUrl = file => `/vite/${file.replace(/^scripts\//, lang + '/')}`;
 
 	// 言語が確定次第、DOMContentLoaded を待つ間に起動に必要なモジュールを取得しておく
+	const files = [];
+
 	if (CLIENT_ENTRY) {
-		for (const file of [CLIENT_ENTRY, ...CLIENT_MODULE_PRELOADS]) {
-			const link = document.createElement('link');
-			link.rel = 'modulepreload';
-			link.href = scriptUrl(file);
-			document.head.appendChild(link);
-		}
+		files.push(CLIENT_ENTRY);
+	}
+
+	// Misskeyのバージョン更新直後などこの変数が定義されていない可能性もあるので
+	// 存在チェックを入れる（CLIENT_MODULE_PRELOADS が無くても起動自体はできる）
+	if (typeof CLIENT_MODULE_PRELOADS !== 'undefined' && Array.isArray(CLIENT_MODULE_PRELOADS)) {
+		files.push(...CLIENT_MODULE_PRELOADS);
+	}
+
+	for (const file of files) {
+		const link = document.createElement('link');
+		link.rel = 'modulepreload';
+		link.href = scriptUrl(file);
+		document.head.appendChild(link);
 	}
 
 	async function importAppScript() {
