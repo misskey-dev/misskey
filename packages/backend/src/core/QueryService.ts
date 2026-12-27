@@ -61,14 +61,14 @@ export class QueryService {
 		} else if (untilId) {
 			q.andWhere(`${q.alias}.${targetColumn} < :untilId`, { untilId: untilId });
 			q.orderBy(`${q.alias}.${targetColumn}`, 'DESC');
-		} else if (sinceDate && untilDate) {
+		} else if (sinceDate != null && untilDate != null) {
 			q.andWhere(`${q.alias}.${targetColumn} > :sinceId`, { sinceId: this.idService.gen(sinceDate) });
 			q.andWhere(`${q.alias}.${targetColumn} < :untilId`, { untilId: this.idService.gen(untilDate) });
 			q.orderBy(`${q.alias}.${targetColumn}`, 'DESC');
-		} else if (sinceDate) {
+		} else if (sinceDate != null) {
 			q.andWhere(`${q.alias}.${targetColumn} > :sinceId`, { sinceId: this.idService.gen(sinceDate) });
 			q.orderBy(`${q.alias}.${targetColumn}`, 'ASC');
-		} else if (untilDate) {
+		} else if (untilDate != null) {
 			q.andWhere(`${q.alias}.${targetColumn} < :untilId`, { untilId: this.idService.gen(untilDate) });
 			q.orderBy(`${q.alias}.${targetColumn}`, 'DESC');
 		} else {

@@ -725,10 +725,29 @@ describe('クリップ', () => {
 			assert.deepStrictEqual(page2.map(x => x.clipId), [clipB.id]);
 		});
 
+		test('はuntilDateが0のとき空を返す。', async () => {
+			await favorite({ clipId: aliceClip.id });
+
+			// untilDate: 0 はエポック時点の日時境界として扱われる（日時条件なしにはならない）
+			const favorited = await myFavorites({ untilDate: 0 });
+			assert.deepStrictEqual(favorited, []);
+		});
+
+		test('はsinceDateが0のとき全件を古い順で返す。', async () => {
+			const clipB = await create();
+			await favorite({ clipId: aliceClip.id });
+			await favorite({ clipId: clipB.id });
+
+			// sinceDate: 0 はエポック時点の日時境界として扱われ、sinceDateのみの場合は昇順で返る
+			const favorited = await myFavorites({ sinceDate: 0 });
+			assert.deepStrictEqual(favorited.map(x => x.clipId), [aliceClip.id, clipB.id]);
+		});
+
 		test('は11を超えて取得できる。', async () => {
+			// alice は beforeEach で aliceClip を1件作成済みなので、所有上限 (clipLimit = 10) を超えないよう追加は9件にする
 			const clips = [
 				aliceClip,
-				...await createMany({}, 10, alice),
+				...await createMany({}, 9, alice),
 				...await createMany({ isPublic: true }, 10, bob),
 			];
 			for (const clip of clips) {
