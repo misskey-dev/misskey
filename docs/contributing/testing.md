@@ -41,6 +41,18 @@ pnpm --filter backend test -- packages/backend/test/unit/activitypub.ts
 pnpm --filter backend test:e2e -- packages/backend/test/e2e/nodeinfo.ts
 ```
 
+### Adding backend unit tests
+
+New unit test files run serially by default. Add a file to `parallel` in
+[`vitest.config.unit.ts`](../../packages/backend/vitest.config.unit.ts) only if it can run
+independently of shared services and fixtures. Tests that import `GlobalModule`
+can recreate the shared PostgreSQL schema and must run serially.
+
+If a suite needs a fresh Nest module per test, it can reuse the schema within
+one file. See [RoleService](../../packages/backend/test/unit/RoleService.ts) for
+how to override `DI.db` and remove all data created by each test. Put shared
+helpers in `test/prelude` because Vitest collects every TypeScript file in `test/unit`.
+
 ### Running Multiple-server E2E Tests
 See [`/packages/backend/test-federation/README.md`](/packages/backend/test-federation/README.md).
 

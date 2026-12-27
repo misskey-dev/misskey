@@ -40,6 +40,7 @@
 	"compileOnSave": false,
 	"include": [
 		"./**/*.ts",
+		"../vitest.config.unit.ts",
 		"../src/**/*.test.ts",
 		"../src/@types/**/*.ts"
 	]
