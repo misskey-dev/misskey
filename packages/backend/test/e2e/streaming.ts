@@ -6,7 +6,7 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
-import { describe, beforeAll, test } from 'vitest';
+import { describe, beforeAll, afterAll, test } from 'vitest';
 import { WebSocket } from 'ws';
 import { api, connectStream, createAppToken, initTestDb, port, post, signup, waitFire } from '../utils.js';
 import type * as misskey from 'misskey-js';
@@ -47,8 +47,14 @@ describe('Streaming', () => {
 		let takumiNote: misskey.entities.Note;
 		let list: any;
 
+		let connection: Awaited<ReturnType<typeof initTestDb>> | undefined;
+
+		afterAll(async () => {
+			await connection?.destroy();
+		});
+
 		beforeAll(async () => {
-			const connection = await initTestDb(true);
+			connection = await initTestDb(true);
 			Followings = connection.getRepository(MiFollowing);
 
 			ayano = await signup({ username: 'ayano' });

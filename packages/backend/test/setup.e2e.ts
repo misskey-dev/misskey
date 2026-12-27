@@ -4,12 +4,11 @@
  */
 
 import { beforeAll } from 'vitest';
-import { initTestDb, sendEnvResetRequest } from './utils.js';
+import { sendEnvResetRequest } from './utils.js';
 
 beforeAll(async () => {
-	// 前ファイルのNestJSアプリをdispose(env-reset)した後にスキーマをdrop & 再作成する。
-	// 逆順だと、前ファイルの最後のテストが投げっぱなしにした非同期処理(cacheServiceのrefresh等)が
-	// dispose前のdrop中に発火し、Unhandled Rejection (relation does not exist) でクラッシュしうる。
+	if (process.env.NODE_ENV !== 'test') throw new Error('NODE_ENV is not a test');
+
+	// /env-reset が前のアプリを破棄してから、新しいアプリの GlobalModule でスキーマを再作成する。
 	await sendEnvResetRequest();
-	await initTestDb(false);
 });
