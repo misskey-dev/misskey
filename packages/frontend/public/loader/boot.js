@@ -53,7 +53,7 @@
 
 	// 言語が確定次第、DOMContentLoaded を待つ間に起動に必要なモジュールを取得しておく
 	const files = [];
-	
+
 	if (CLIENT_ENTRY) {
 		files.push(CLIENT_ENTRY);
 	}
