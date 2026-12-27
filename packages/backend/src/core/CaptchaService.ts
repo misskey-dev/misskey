@@ -4,7 +4,7 @@
  */
 
 import { Injectable } from '@nestjs/common';
-import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { discardResponseBody, HttpRequestService } from '@/core/HttpRequestService.js';
 import { bindThis } from '@/decorators.js';
 import { MetaService } from '@/core/MetaService.js';
 import { MiMeta } from '@/models/Meta.js';
@@ -99,6 +99,7 @@ export class CaptchaService {
 		}, { throwErrorWhenResponseNotOk: false });
 
 		if (!res.ok) {
+			discardResponseBody(res);
 			throw new Error(`${res.status}`);
 		}
 
@@ -158,6 +159,7 @@ export class CaptchaService {
 		}, { throwErrorWhenResponseNotOk: false });
 
 		if (result.status !== 200) {
+			discardResponseBody(result);
 			throw new CaptchaError(captchaErrorCodes.requestFailed, 'mcaptcha-failed: mcaptcha didn\'t return 200 OK');
 		}
 

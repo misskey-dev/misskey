@@ -15,6 +15,7 @@ export class AdminChannel extends Channel {
 	public readonly chName = 'admin';
 	public static shouldShare = true;
 	public static requireCredential = true as const;
+	public static requireModerator = true;
 	public static kind = 'read:admin:stream';
 
 	constructor(

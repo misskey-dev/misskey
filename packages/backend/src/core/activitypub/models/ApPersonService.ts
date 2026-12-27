@@ -11,8 +11,10 @@ import { DI } from '@/di-symbols.js';
 import type { FollowingsRepository, InstancesRepository, MiMeta, UserProfilesRepository, UserPublickeysRepository, UsersRepository } from '@/models/_.js';
 import type { Config } from '@/config.js';
 import type { MiLocalUser, MiRemoteUser } from '@/models/User.js';
-import { MiUser } from '@/models/User.js';
+import { MiUser, fieldNameSchema, fieldValueSchema } from '@/models/User.js';
 import { truncate } from '@/misc/truncate.js';
+import { sliceCodePoints, sliceCodeUnits } from '@/misc/slice-code-points.js';
+import { MAX_USER_EMOJIS } from '@/const.js';
 import type { CacheService } from '@/core/CacheService.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
 import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
@@ -20,7 +22,7 @@ import type Logger from '@/logger.js';
 import type { MiNote } from '@/models/Note.js';
 import type { IdService } from '@/core/IdService.js';
 import type { MfmService } from '@/core/MfmService.js';
-import { toArray } from '@/misc/prelude/array.js';
+import { toArray, toSingle } from '@/misc/prelude/array.js';
 import type { GlobalEventService } from '@/core/GlobalEventService.js';
 import type { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
 import type { FetchInstanceMetadataService } from '@/core/FetchInstanceMetadataService.js';
@@ -38,7 +40,7 @@ import { RoleService } from '@/core/RoleService.js';
 import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
 import type { AccountMoveService } from '@/core/AccountMoveService.js';
 import { checkHttps } from '@/misc/check-https.js';
-import { getApId, getApType, getOneApHrefNullable, isActor, isCollection, isCollectionOrOrderedCollection, isPropertyValue } from '../type.js';
+import { getApId, getApType, getOneApHrefNullable, isActor, isCollection, isCollectionOrOrderedCollection, isEmoji, isPropertyValue } from '../type.js';
 import { extractApHashtags } from './tag.js';
 import type { OnModuleInit } from '@nestjs/common';
 import type { ApNoteService } from './ApNoteService.js';
@@ -51,6 +53,12 @@ import type { IActor, ICollection, IObject, IOrderedCollection } from '../type.j
 
 const nameLength = 128;
 const summaryLength = 2048;
+const MAX_REMOTE_PROFILE_FIELDS = 16;
+const MAX_REMOTE_PROFILE_FIELD_VALUE_HTML_LENGTH = 8192;
+/** ピン留めとして取り込むノートの最大数 */
+const MAX_FEATURED_NOTES = 5;
+/** featured コレクションのうち、解決を試みるアイテムの最大数 */
+const MAX_FEATURED_ITEMS_TO_RESOLVE = 10;
 
 type Field = Record<'name' | 'value', string>;
 
@@ -180,6 +188,14 @@ export class ApPersonService implements OnModuleInit {
 			}
 		}
 
+		if (x.featured != null) {
+			const featuredUri = typeof x.featured === 'string' ? x.featured : x.featured.id;
+			if (!(typeof featuredUri === 'string' && featuredUri.length > 0 && this.isSameHost(featuredUri, expectHost))) {
+				this.logger.warn(`invalid Actor: ignoring featured with different host, expected host: ${expectHost}, actual URL: ${featuredUri}`);
+				x.featured = undefined;
+			}
+		}
+
 		if (!(typeof x.preferredUsername === 'string' && x.preferredUsername.length > 0 && x.preferredUsername.length <= 128 && /^\w([\w-.]*\w)?$/.test(x.preferredUsername))) {
 			throw new Error('invalid Actor: wrong username');
 		}
@@ -220,6 +236,15 @@ export class ApPersonService implements OnModuleInit {
 		}
 
 		return x;
+	}
+
+	@bindThis
+	private isSameHost(url: string, expectHost: string): boolean {
+		try {
+			return this.utilityService.punyHost(url) === expectHost;
+		} catch {
+			return false;
+		}
 	}
 
 	/**
@@ -356,7 +381,7 @@ export class ApPersonService implements OnModuleInit {
 		let user: MiRemoteUser | null = null;
 
 		//#region カスタム絵文字取得
-		const emojis = await this.apNoteService.extractEmojis(person.tag ?? [], host)
+		const emojis = await this.apNoteService.extractEmojis(this.limitEmojiTags(person.tag), host)
 			.then(_emojis => _emojis.map(emoji => emoji.name))
 			.catch(err => {
 				this.logger.error('error occurred while fetching user emojis', { stack: err });
@@ -389,9 +414,9 @@ export class ApPersonService implements OnModuleInit {
 					tags,
 					isBot,
 					isCat: (person as any).isCat === true,
-					requireSigninToViewContents: (person as any).requireSigninToViewContents === true,
-					makeNotesFollowersOnlyBefore: (person as any).makeNotesFollowersOnlyBefore ?? null,
-					makeNotesHiddenBefore: (person as any).makeNotesHiddenBefore ?? null,
+					requireSigninToViewContents: person._misskey_requireSigninToViewContents === true,
+					makeNotesFollowersOnlyBefore: person._misskey_makeNotesFollowersOnlyBefore ?? null,
+					makeNotesHiddenBefore: person._misskey_makeNotesHiddenBefore ?? null,
 					emojis,
 				})) as MiRemoteUser;
 
@@ -509,7 +534,7 @@ export class ApPersonService implements OnModuleInit {
 		this.logger.info(`Updating the Person: ${person.id}`);
 
 		// カスタム絵文字取得
-		const emojis = await this.apNoteService.extractEmojis(person.tag ?? [], exist.host).catch(e => {
+		const emojis = await this.apNoteService.extractEmojis(this.limitEmojiTags(person.tag), exist.host).catch(e => {
 			this.logger.info(`extractEmojis: ${e}`);
 			return [];
 		});
@@ -566,6 +591,9 @@ export class ApPersonService implements OnModuleInit {
 			tags,
 			isBot: getApType(object) === 'Service' || getApType(object) === 'Application',
 			isCat: (person as any).isCat === true,
+			requireSigninToViewContents: person._misskey_requireSigninToViewContents === true,
+			makeNotesFollowersOnlyBefore: person._misskey_makeNotesFollowersOnlyBefore ?? null,
+			makeNotesHiddenBefore: person._misskey_makeNotesHiddenBefore ?? null,
 			isLocked: person.manuallyApprovesFollowers,
 			movedToUri: person.movedTo ?? null,
 			alsoKnownAs: person.alsoKnownAs ? toArray(person.alsoKnownAs) : null,
@@ -688,15 +716,35 @@ export class ApPersonService implements OnModuleInit {
 		const fields: Field[] = [];
 
 		if (Array.isArray(attachments)) {
-			for (const attachment of attachments.filter(isPropertyValue)) {
+			for (const attachment of attachments) {
+				if (fields.length === MAX_REMOTE_PROFILE_FIELDS) break;
+				if (!isPropertyValue(attachment)) continue;
 				fields.push({
-					name: attachment.name,
-					value: this.mfmService.fromHtml(attachment.value),
+					name: sliceCodePoints(attachment.name, fieldNameSchema.maxLength),
+					value: sliceCodePoints(this.mfmService.fromHtml(sliceCodeUnits(attachment.value, MAX_REMOTE_PROFILE_FIELD_VALUE_HTML_LENGTH)), fieldValueSchema.maxLength),
 				});
 			}
 		}
 
 		return fields;
+	}
+
+	@bindThis
+	private limitEmojiTags(tags: IObject | IObject[] | undefined): IObject[] {
+		const names = new Set<string>();
+		const result: IObject[] = [];
+		for (const tag of toArray(tags)) {
+			if (result.length >= MAX_USER_EMOJIS) break;
+			// extractEmojis と同じ検査を通るものだけを対象にする
+			if (getApType(tag) !== 'Emoji' || tag.icon == null || !isEmoji(tag) || typeof tag.name !== 'string') continue;
+			const url = toSingle(tag.icon)?.url;
+			if (typeof url !== 'string' || !checkHttps(url)) continue;
+			const name = tag.name.replaceAll(':', '');
+			if (names.has(name)) continue;
+			names.add(name);
+			result.push(tag);
+		}
+		return result;
 	}
 
 	@bindThis
@@ -707,6 +755,14 @@ export class ApPersonService implements OnModuleInit {
 
 		this.logger.info(`Updating the featured: ${user.uri}`);
 
+		const actorHost = this.utilityService.punyHost(user.uri);
+
+		// featured コレクションはアクターと同じホストにあるものだけを受け付ける
+		if (!this.isSameHost(user.featured, actorHost)) {
+			this.logger.warn(`Skipping the featured with different host: ${user.featured} (actor: ${user.uri})`);
+			return;
+		}
+
 		const _resolver = resolver ?? await this.apResolverService.createResolver();
 
 		// Resolve to (Ordered)Collection Object
@@ -714,14 +770,27 @@ export class ApPersonService implements OnModuleInit {
 		if (!isCollectionOrOrderedCollection(collection)) throw new Error('Object is not Collection or OrderedCollection');
 
 		// Resolve to Object(may be Note) arrays
-		const unresolvedItems = isCollection(collection) ? collection.items : collection.orderedItems;
-		const items = await Promise.all(toArray(unresolvedItems).map(x => _resolver.resolve(x)));
+		// 解決前に件数を制限し、アクターと同じホストのアイテムだけを一件ずつ解決する
+		const unresolvedItems = toArray(isCollection(collection) ? collection.items : collection.orderedItems)
+			.slice(0, MAX_FEATURED_ITEMS_TO_RESOLVE);
+		const items: IObject[] = [];
+		for (const unresolvedItem of unresolvedItems) {
+			if (items.length >= MAX_FEATURED_NOTES) break;
+
+			const itemUri = typeof unresolvedItem === 'string' ? unresolvedItem : unresolvedItem.id;
+			if (typeof itemUri !== 'string' || !this.isSameHost(itemUri, actorHost)) {
+				this.logger.warn(`Skipping the featured item with different host: ${itemUri} (actor: ${user.uri})`);
+				continue;
+			}
+
+			const item = await _resolver.resolve(unresolvedItem);
+			if (getApType(item) !== 'Note') continue;	// TODO: Noteでなくてもいいかも
+			items.push(item);
+		}
 
 		// Resolve and regist Notes
 		const limit = promiseLimit<MiNote | null>(2);
 		const featuredNotes = await Promise.all(items
-			.filter(item => getApType(item) === 'Note')	// TODO: Noteでなくてもいいかも
-			.slice(0, 5)
 			.map(item => limit(() => this.apNoteService.resolveNote(item, {
 				resolver: _resolver,
 				sentFrom: new URL(user.uri),

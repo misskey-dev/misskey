@@ -86,14 +86,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</section>
 		</div>
-		<div v-memo="[customEmojiFolderRoot]" class="group">
+		<div class="group">
 			<header class="_acrylic">{{ i18n.ts.customEmojis }}</header>
 			<XSection
 				v-for="child in customEmojiFolderRoot.children"
 				:key="`custom:${child.value}`"
+				v-memo="[child, i18n.ts.other]"
 				:initialShown="false"
 				:emojis="computed(() => customEmojis.filter(e => filterCategory(e, child.value)).map(e => `:${e.name}:`))"
-				:disabledEmojis="computed(() => customEmojis.filter(e => filterCategory(e, child.value)).filter(e => !canReact(e)).map(e => `:${e.name}:`))"
+				:canReact="canReactToEmoji"
 				:hasChildSection="child.children.length !== 0"
 				:customEmojiTree="child.children"
 				@chosen="chosen"
@@ -189,7 +190,15 @@ const searchResultCustom = ref<Misskey.entities.EmojiSimple[]>([]);
 const searchResultUnicode = ref<UnicodeEmojiDef[]>([]);
 const tab = ref<'index' | 'custom' | 'unicode' | 'tags'>('index');
 
-function parseAndMergeCategories(input: string, root: CustomEmojiFolderTree): CustomEmojiFolderTree {
+const customEmojiFolderRoot = computed(() => {
+	const root: CustomEmojiFolderTree = { value: '', category: '', children: [] };
+	for (const category of customEmojiCategories.value) {
+		parseAndMergeCategories(category ?? '', root);
+	}
+	return root;
+});
+
+function parseAndMergeCategories(input: string, root: CustomEmojiFolderTree) {
 	const parts = input.split('/').map(p => p.trim());
 	let currentNode: CustomEmojiFolderTree = root;
 
@@ -204,23 +213,7 @@ function parseAndMergeCategories(input: string, root: CustomEmojiFolderTree): Cu
 
 		currentNode = existingNode;
 	}
-
-	return currentNode;
 }
-
-const customEmojiFolderRoot = computed(() => {
-	const root: CustomEmojiFolderTree = { value: '', category: '', children: [] };
-
-	customEmojiCategories.value.forEach(ec => {
-		if (ec !== null) {
-			parseAndMergeCategories(ec, root);
-		}
-	});
-
-	parseAndMergeCategories('', root);
-
-	return root;
-});
 
 watch([q, customEmojis], (_, [oldQ]) => {
 	if (q.value !== oldQ && emojisEl.value) emojisEl.value.scrollTop = 0;
@@ -382,6 +375,10 @@ watch([q, customEmojis], (_, [oldQ]) => {
 
 function canReact(emoji: Misskey.entities.EmojiSimple | UnicodeEmojiDef | string): boolean {
 	return !props.targetNote || checkReactionPermissions($i!, props.targetNote, emoji);
+}
+
+function canReactToEmoji(emoji: string): boolean {
+	return canReact(getDef(emoji));
 }
 
 function filterCategory(emoji: Misskey.entities.EmojiSimple, category: string): boolean {

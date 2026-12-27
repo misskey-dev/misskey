@@ -67,11 +67,11 @@ export class InboxProcessorService implements OnApplicationShutdown {
 		const signature = job.data.signature;	// HTTP-signature
 		let activity = job.data.activity;
 
-		//#region Log
-		const info = Object.assign({}, activity);
-		delete info['@context'];
-		this.logger.debug(JSON.stringify(info, null, 2));
-		//#endregion
+		if (this.logger.isLevelEnabled('debug')) {
+			const info = Object.assign({}, activity);
+			delete info['@context'];
+			this.logger.debug(JSON.stringify(info, null, 2));
+		}
 
 		const host = this.utilityService.toPuny(new URL(signature.keyId).hostname);
 
@@ -175,11 +175,11 @@ export class InboxProcessorService implements OnApplicationShutdown {
 					throw new Bull.UnrecoverableError(`skip: ${error}`);
 				}
 
-				//#region Log
-				const compactedInfo = Object.assign({}, activity);
-				delete compactedInfo['@context'];
-				this.logger.debug(`compacted: ${JSON.stringify(compactedInfo, null, 2)}`);
-				//#endregion
+				if (this.logger.isLevelEnabled('debug')) {
+					const compactedInfo = Object.assign({}, activity);
+					delete compactedInfo['@context'];
+					this.logger.debug(`compacted: ${JSON.stringify(compactedInfo, null, 2)}`);
+				}
 
 				activity.signature = ldSignature;
 

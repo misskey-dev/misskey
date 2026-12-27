@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { describe, test, assert, afterEach } from 'vitest';
+import { describe, test, assert, afterEach, vi } from 'vitest';
 import { render, cleanup, type RenderResult } from '@testing-library/vue';
 import type { SummalyResult } from '@misskey-dev/summaly';
 import { components } from '@/components/index.js';
@@ -21,14 +21,10 @@ describe('MkUrlPreview', () => {
 			};
 		}
 
-		fetchMock.mockOnceIf((req) => {
-			const url = new URL(req.url);
-			return url.pathname === '/url';
-		}, () => {
-			return {
-				status: 200,
-				body: JSON.stringify(summary),
-			};
+		vi.spyOn(window, 'fetch').mockImplementation(async (input) => {
+			const { pathname } = new URL(input instanceof Request ? input.url : input, window.location.href);
+			if (pathname !== '/url') throw new Error(`Unexpected request: ${pathname}`);
+			return Response.json(summary);
 		});
 
 		const result = render(MkUrlPreview, {
@@ -58,8 +54,8 @@ describe('MkUrlPreview', () => {
 	};
 
 	afterEach(() => {
-		fetchMock.resetMocks();
 		cleanup();
+		vi.restoreAllMocks();
 	});
 
 	test('Should render the description', async () => {

@@ -668,13 +668,25 @@ export class UserEntityService implements OnModuleInit {
 	): Promise<Packed<S>[]> {
 		// -- IDのみの要素を補完して完全なエンティティ一覧を作る
 
-		const _users = users.filter((user): user is MiUser => typeof user !== 'string');
-		if (_users.length !== users.length) {
-			_users.push(
-				...await this.usersRepository.findBy({
-					id: In(users.filter((user): user is string => typeof user === 'string')),
-				}),
-			);
+		// DBからの取得結果は順序が保証されないため、引数で渡された順序に並べ直す
+		const idsToFetch = new Set(users.filter((user): user is string => typeof user === 'string'));
+		const fetchedUsers = idsToFetch.size > 0
+			? new Map((await this.usersRepository.findBy({ id: In([...idsToFetch]) })).map(u => [u.id, u]))
+			: new Map<MiUser['id'], MiUser>();
+
+		const _users: MiUser[] = [];
+		for (const user of users) {
+			if (typeof user !== 'string') {
+				_users.push(user);
+				continue;
+			}
+
+			const fetchedUser = fetchedUsers.get(user);
+			if (fetchedUser != null) {
+				_users.push(fetchedUser);
+				// 同じIDが複数回指定されても結果に含めるのは1回だけ
+				fetchedUsers.delete(user);
+			}
 		}
 		const _userIds = _users.map(u => u.id);
 
@@ -685,16 +697,17 @@ export class UserEntityService implements OnModuleInit {
 		let userMemos: Map<MiUser['id'], string | null> = new Map();
 		let pinNotes: Map<MiUser['id'], MiUserNotePining[]> = new Map();
 
-		if (options?.schema !== 'UserLite') {
+		const schema = (options?.schema ?? 'UserLite') as S;
+		if (schema !== 'UserLite') {
 			profilesMap = await this.userProfilesRepository.findBy({ userId: In(_userIds) })
 				.then(profiles => new Map(profiles.map(p => [p.userId, p])));
 
 			const meId = me ? me.id : null;
 			if (meId) {
-				userMemos = await this.userMemosRepository.findBy({ userId: meId })
-					.then(memos => new Map(memos.map(memo => [memo.targetUserId, memo.memo])));
-
 				if (_userIds.length > 0) {
+					userMemos = await this.userMemosRepository.findBy({ userId: meId, targetUserId: In(_userIds) })
+						.then(memos => new Map(memos.map(memo => [memo.targetUserId, memo.memo])));
+
 					userRelations = await this.getRelations(meId, _userIds);
 					pinNotes = await this.userNotePiningsRepository.createQueryBuilder('pin')
 						.where('pin.userId IN (:...userIds)', { userIds: _userIds })
@@ -723,6 +736,7 @@ export class UserEntityService implements OnModuleInit {
 				me,
 				{
 					...options,
+					schema,
 					userProfile: profilesMap?.get(u.id),
 					userRelations: userRelations,
 					userMemos: userMemos,

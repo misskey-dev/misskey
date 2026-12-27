@@ -48,6 +48,16 @@ export const meta = {
 			code: 'NAME_ALREADY_EXISTS',
 			id: '2298a392-d4a1-44c5-9ebb-ac1aeaa5a9ab',
 		},
+		tooManyBlocks: {
+			message: 'The page has too many blocks or they are nested too deeply.',
+			code: 'TOO_MANY_BLOCKS',
+			id: 'c39ec121-38e1-4eb2-be34-f706224df4df',
+		},
+		invalidContent: {
+			message: 'The page content is invalid.',
+			code: 'INVALID_CONTENT',
+			id: 'bf44daaf-4105-438e-868c-7ad10d1ae6ac',
+		},
 	},
 } as const;
 
@@ -104,6 +114,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					if (err.id === '66aefd3c-fdb2-4a71-85ae-cc18bea85d3f') throw new ApiError(meta.errors.noSuchPage);
 					if (err.id === 'd0017699-8256-46f1-aed4-bc03bed73616') throw new ApiError(meta.errors.accessDenied);
 					if (err.id === 'd05bfe24-24b6-4ea2-a3ec-87cc9bf4daa4') throw new ApiError(meta.errors.nameAlreadyExists);
+					if (err.id === '95fdfd37-1495-4d58-818b-eccec274f999') throw new ApiError(meta.errors.tooManyBlocks);
+					if (err.id === 'd5d17424-9781-4cdc-976e-0768d78d1c96') throw new ApiError(meta.errors.invalidContent);
 				}
 				throw err;
 			}
