@@ -12,9 +12,6 @@ export const objectIdRegExp = /^[0-9a-f]{24}$/;
 
 function getTime(time: number) {
 	if (time < 0) time = 0;
-	if (time === 0) {
-		return CHARS[0];
-	}
 
 	time = Math.floor(time / 1000);
 
