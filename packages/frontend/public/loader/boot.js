@@ -58,7 +58,9 @@
 		files.push(CLIENT_ENTRY);
 	}
 
-	if (CLIENT_MODULE_PRELOADS && Array.isArray(CLIENT_MODULE_PRELOADS)) {
+	// Misskeyのバージョン更新直後などこの変数が定義されていない可能性もあるので
+	// 存在チェックを入れる（CLIENT_MODULE_PRELOADS が無くても起動自体はできる）
+	if (typeof CLIENT_MODULE_PRELOADS !== 'undefined' && Array.isArray(CLIENT_MODULE_PRELOADS)) {
 		files.push(...CLIENT_MODULE_PRELOADS);
 	}
 
