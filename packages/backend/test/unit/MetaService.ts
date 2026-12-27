@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, test, expect, vi } from 'vitest';
 import { Test } from '@nestjs/testing';
 import { GlobalModule } from '@/GlobalModule.js';
 import { DI } from '@/di-symbols.js';
+import { MiMeta } from '@/models/Meta.js';
 import { MetaService } from '@/core/MetaService.js';
 import { CoreModule } from '@/core/CoreModule.js';
 import type { TestingModule } from '@nestjs/testing';
@@ -56,5 +57,24 @@ describe('MetaService', () => {
 
 		expect(result.id).toBe('x');
 		expect(spy).toHaveBeenCalledTimes(1);
+	});
+
+	test('fetch(true) creates the initial record when meta is empty', async () => {
+		const metas = app.get<DataSource>(DI.db).getRepository(MiMeta);
+		await metas.clear();
+
+		const result = await metaService.fetch(true);
+
+		expect(result.id).toBe('x');
+		expect(await metas.countBy({ id: 'x' })).toBe(1);
+	});
+
+	test('update creates the initial record with the requested settings when meta is empty', async () => {
+		const metas = app.get<DataSource>(DI.db).getRepository(MiMeta);
+		await metas.clear();
+
+		await metaService.update({ name: 'test instance' });
+
+		expect(await metas.findOneByOrFail({ id: 'x' })).toMatchObject({ name: 'test instance' });
 	});
 });
