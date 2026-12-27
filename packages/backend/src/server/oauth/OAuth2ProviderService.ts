@@ -35,6 +35,9 @@ import { LoggerService } from '@/core/LoggerService.js';
 import Logger from '@/logger.js';
 import { StatusError } from '@/misc/status-error.js';
 import { hasClass, parseUntrustedHtml, UNTRUSTED_HTML_MAX_LENGTH } from '@/misc/parse-untrusted-html.js';
+import { truncate } from '@/misc/truncate.js';
+import { getIpHash } from '@/misc/get-ip-hash.js';
+import { RateLimiterService } from '@/server/api/RateLimiterService.js';
 import { HtmlTemplateService } from '@/server/web/HtmlTemplateService.js';
 import { OAuthPage } from '@/server/web/views/oauth.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
@@ -98,12 +101,18 @@ function validateClientId(raw: string): URL {
 	return url;
 }
 
+const CLIENT_NAME_MAX_LENGTH = 256;
+const CLIENT_LOGO_URL_MAX_LENGTH = 2048;
+const AUTHORIZATION_TRANSACTION_CACHE_LIMIT = 10000;
+
 interface ClientInformation {
 	id: string;
 	redirectUris: string[];
 	name: string;
 	logo: string | null;
 }
+
+type AuthorizationClient = Omit<ClientInformation, 'redirectUris'>;
 
 interface OAuthRequestParameters {
 	[key: string]: string | string[] | undefined;
@@ -129,7 +138,7 @@ interface AuthorizationRequestSeed {
 }
 
 interface AuthorizationTransaction {
-	client: ClientInformation;
+	client: AuthorizationClient;
 	request: AuthorizationRequest;
 }
 
@@ -258,8 +267,8 @@ async function discoverClientInformation(logger: Logger, httpRequestService: Htt
 		return {
 			id,
 			redirectUris: redirectUris.map(uri => new URL(uri, res.url).toString()),
-			name: typeof name === 'string' ? name : id,
-			logo,
+			name: truncate(typeof name === 'string' ? name : id, CLIENT_NAME_MAX_LENGTH),
+			logo: logo != null && logo.length <= CLIENT_LOGO_URL_MAX_LENGTH ? logo : null,
 		};
 	} catch (err) {
 		logger.error('Error while fetching client information', { err });
@@ -342,6 +351,14 @@ function createForbiddenAccessDenied(description: string): OAuthProviderError {
 	return error;
 }
 
+function createTooManyRequestsError(): OAuthProviderError {
+	const error = new OAuthProviderError('temporarily_unavailable', 'Too many requests. Try again later.');
+	error.allow_redirect = false;
+	error.status = 429;
+	error.statusCode = 429;
+	return error;
+}
+
 function normalizeOAuthProviderError(error: unknown): OAuthProviderError {
 	if (error instanceof OAuthProviderError) {
 		return error;
@@ -418,9 +435,10 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 		private cacheService: CacheService,
 		private globalEventService: GlobalEventService,
 		private htmlTemplateService: HtmlTemplateService,
+		private rateLimiterService: RateLimiterService,
 		loggerService: LoggerService,
 	) {
-		this.#authorizationTransactionCache = new MemoryKVCache<AuthorizationTransaction>(1000 * 60 * 5);
+		this.#authorizationTransactionCache = new MemoryKVCache<AuthorizationTransaction>(1000 * 60 * 5, AUTHORIZATION_TRANSACTION_CACHE_LIMIT);
 		this.#grantCodeCache = new MemoryKVCache<AuthorizationCodeGrant>(1000 * 60 * 5);
 		this.#logger = loggerService.getLogger('oauth');
 	}
@@ -571,6 +589,13 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 			let state: string | undefined;
 
 			try {
+				if (this.config.enableIpRateLimit) {
+					const rateLimit = await this.rateLimiterService.limit({ key: 'oauth-authorize', duration: 1000 * 60 * 10, max: 30 }, getIpHash(request.ip));
+					if (rateLimit != null) {
+						throw createTooManyRequestsError();
+					}
+				}
+
 				const seed = await this.#resolveAuthorizationRequest(request.query as OAuthRequestParameters);
 				const { clientInfo } = seed;
 				validatedRedirectUri = seed.redirectUri;
@@ -579,7 +604,11 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 
 				const transactionId = secureRndstr(128);
 				this.#authorizationTransactionCache.set(transactionId, {
-					client: clientInfo,
+					client: {
+						id: clientInfo.id,
+						name: clientInfo.name,
+						logo: clientInfo.logo,
+					},
 					request: authorizationRequest,
 				});
 

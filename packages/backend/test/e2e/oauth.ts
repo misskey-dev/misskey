@@ -982,6 +982,33 @@ describe('OAuth', () => {
 				assert.strictEqual(meta.clientLogo, `http://127.0.0.1:${clientPort}/logo.png`);
 			});
 
+			test('Truncate long client name and ignore long logo URL', async () => {
+				sender = (reply): void => {
+					reply.header('content-type', 'application/json');
+					reply.send({
+						client_id: `http://127.0.0.1:${clientPort}/`,
+						client_uri: `http://127.0.0.1:${clientPort}/`,
+						client_name: 'a'.repeat(1000),
+						logo_uri: `/${'b'.repeat(3000)}.png`,
+						redirect_uris: ['/redirect'],
+					});
+				};
+
+				const client = new AuthorizationCode(clientConfig);
+
+				const response = await fetch(client.authorizeURL({
+					redirect_uri,
+					scope: 'write:notes',
+					state: 'state',
+					code_challenge: 'code',
+					code_challenge_method: 'S256',
+				} as AuthorizationParamsExtended));
+				assert.strictEqual(response.status, 200);
+				const meta = getMeta(await response.text());
+				assert.strictEqual(meta.clientName, 'a'.repeat(256));
+				assert.strictEqual(meta.clientLogo, undefined);
+			});
+
 			test('Merge Link header redirect_uri with JSON redirect_uris', async () => {
 				sender = (reply): void => {
 					reply.header('Link', '</redirect2>; rel="redirect_uri"');

@@ -6,8 +6,10 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
+import { readFile } from 'node:fs/promises';
+import Fastify from 'fastify';
 import { describe, beforeAll, test } from 'vitest';
-import { api, castAsError, makeStreamCatcher, post, signup, uploadFile } from '../utils.js';
+import { api, castAsError, connectStream, post, signup, uploadFile } from '../utils.js';
 import type * as misskey from 'misskey-js';
 
 describe('Drive', () => {
@@ -19,32 +21,34 @@ describe('Drive', () => {
 		bob = await signup({ username: 'bob' });
 	}, 1000 * 60 * 2);
 
-	test('ファイルURLからアップロードできる', async () => {
-		// utils.js uploadUrl の処理だがAPIレスポンスも見るためここで同様の処理を書いている
+	test('ファイルURLからアップロードできる', async ({ onTestFinished }) => {
+		const image = await readFile(new URL('../resources/192.jpg', import.meta.url));
+		const server = Fastify();
+		server.get('/192.jpg', (_req, reply) => reply.type('image/jpeg').send(image));
+		const baseUrl = await server.listen({ host: '127.0.0.1', port: 0 });
+		onTestFinished(() => server.close());
 
+		// ローカルではダウンロードがすぐに終わるので、購読完了後にアップロードを開始する
 		const marker = Math.random().toString();
-
-		const url = 'https://raw.githubusercontent.com/misskey-dev/misskey/develop/packages/backend/test/resources/192.jpg';
-
-		const catcher = makeStreamCatcher(
-			alice,
-			'main',
-			(msg) => msg.type === 'urlUploadFinished' && msg.body.marker === marker,
-			(msg) => msg.body.file,
-			10 * 1000);
+		const uploaded = Promise.withResolvers<misskey.entities.DriveFile>();
+		const ws = await connectStream(alice, 'main', msg => {
+			if (msg.type === 'urlUploadFinished' && msg.body.marker === marker) {
+				uploaded.resolve(msg.body.file);
+			}
+		});
+		onTestFinished(() => ws.close());
 
 		const res = await api('drive/files/upload-from-url', {
-			url,
+			url: `${baseUrl}/192.jpg`,
 			marker,
 			force: true,
 		}, alice);
-
-		const file = await catcher;
-
 		assert.strictEqual(res.status, 204);
+
+		const file = await uploaded.promise;
 		assert.strictEqual(file.name, '192.jpg');
 		assert.strictEqual(file.type, 'image/jpeg');
-	});
+	}, 10 * 1000);
 
 	test('ローカルからアップロードできる', async () => {
 		// APIレスポンスを直接使用するので utils.js uploadFile が通過することで成功とする
