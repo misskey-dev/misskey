@@ -83,7 +83,7 @@ describe('Connection.connectChannel', () => {
 	});
 });
 
-describe('Connection credential revalidation', () => {
+describe('Connection credential revalidation and profile refresh', () => {
 	let isCredentialValid: ReturnType<typeof vi.fn>;
 	const connections: Connection[] = [];
 
@@ -97,14 +97,15 @@ describe('Connection credential revalidation', () => {
 		vi.useRealTimers();
 	});
 
-	async function connect(request: ConnectionRequest) {
+	function createConnection(request: ConnectionRequest) {
 		const cache = <T>(value: T) => ({ fetch: vi.fn(async () => value) });
+		const userProfileCache = cache({ mutedInstances: [] });
 		const connection = new Connection(
 			mock<ModuleRef>(),
 			mock<NotificationService>(),
 			mock<RoleService>(),
 			{
-				userProfileCache: cache({ mutedInstances: [] }),
+				userProfileCache,
 				userFollowingsCache: cache({}),
 				userMutingsCache: cache(new Set()),
 				userBlockedCache: cache(new Set()),
@@ -118,10 +119,32 @@ describe('Connection credential revalidation', () => {
 		);
 		connections.push(connection);
 		const ws = mock<WebSocket>({ readyState: WebSocket.OPEN, bufferedAmount: 0 });
+		return { connection, ws, userProfileCache };
+	}
+
+	async function connect(request: ConnectionRequest) {
+		const { connection, ws } = createConnection(request);
 		await connection.init();
 		await connection.listen(new EventEmitter(), ws);
 		return ws;
 	}
+
+	test('starts periodic profile refreshes on listen and stops them on dispose', async () => {
+		const { connection, ws, userProfileCache } = createConnection({ user: mock<MiUser>({ id: 'alice' }), token: null });
+		await connection.init();
+		expect(userProfileCache.fetch).toHaveBeenCalledOnce();
+
+		await vi.advanceTimersByTimeAsync(1000 * 10);
+		expect(userProfileCache.fetch).toHaveBeenCalledOnce();
+
+		await connection.listen(new EventEmitter(), ws);
+		await vi.advanceTimersByTimeAsync(1000 * 10);
+		expect(userProfileCache.fetch).toHaveBeenCalledTimes(2);
+
+		connection.dispose();
+		await vi.advanceTimersByTimeAsync(1000 * 10);
+		expect(userProfileCache.fetch).toHaveBeenCalledTimes(2);
+	});
 
 	test('closes the connection when the credential is no longer valid', async () => {
 		isCredentialValid.mockResolvedValue(false);
