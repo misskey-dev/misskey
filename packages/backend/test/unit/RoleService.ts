@@ -387,8 +387,7 @@ describe('RoleService', () => {
 
 			await roleService.assign(user.id, role.id);
 
-			// ストリーミング経由で反映されるまで待つ
-			vi.useRealTimers();
+			// 時計を戻すとキャッシュ内の旧割り当てが再び有効になるため、期限を過ぎたまま再付与の反映を待つ。
 			await expect.poll(async () => (await roleService.getUserPolicies(user.id)).canManageCustomEmojis).toBe(true);
 		});
 
