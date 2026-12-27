@@ -52,8 +52,15 @@
 	const scriptUrl = file => `/vite/${file.replace(/^scripts\//, lang + '/')}`;
 
 	// 言語が確定次第、DOMContentLoaded を待つ間に起動に必要なモジュールを取得しておく
+	const files = [];
 	if (CLIENT_ENTRY) {
-		for (const file of [CLIENT_ENTRY, ...CLIENT_MODULE_PRELOADS]) {
+		files.push(CLIENT_ENTRY);
+	}
+	if (CLIENT_MODULE_PRELOADS && Array.isArray(CLIENT_MODULE_PRELOADS)) {
+		files.push(...CLIENT_MODULE_PRELOADS);
+	}
+	if (files.length > 0) {
+		for (const file of files) {
 			const link = document.createElement('link');
 			link.rel = 'modulepreload';
 			link.href = scriptUrl(file);
