@@ -164,9 +164,8 @@ describe('Timelines', () => {
 				assert.strictEqual(res.body.some(note => note.id === carolNote.id), false);
 			});
 
-			test('withReplies: true でフォローしているユーザーの他人への返信が含まれる', async () => {
-				/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */ if (!enableFanoutTimeline) return;
-
+			/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */
+			test.skipIf(!enableFanoutTimeline)('withReplies: true でフォローしているユーザーの他人への返信が含まれる', async () => {
 				const [alice, bob, carol] = await Promise.all([signup(), signup(), signup()]);
 
 				await api('following/create', { userId: bob.id }, alice);
@@ -215,9 +214,8 @@ describe('Timelines', () => {
 				assert.strictEqual(res.body.some(note => note.id === carolNote.id), false);
 			});
 
-			test('withReplies: true でフォローしているユーザーの行った別のフォローしているユーザーの visibility: followers な投稿への返信が含まれる', async () => {
-				/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */ if (!enableFanoutTimeline) return;
-
+			/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */
+			test.skipIf(!enableFanoutTimeline)('withReplies: true でフォローしているユーザーの行った別のフォローしているユーザーの visibility: followers な投稿への返信が含まれる', async () => {
 				const [alice, bob, carol] = await Promise.all([signup(), signup(), signup()]);
 
 				await api('following/create', { userId: bob.id }, alice);
@@ -236,9 +234,8 @@ describe('Timelines', () => {
 				}, waitForPushToTlOptions);
 			});
 
-			test('withReplies: true でフォローしているユーザーの自分の visibility: followers な投稿への返信が含まれる', async () => {
-				/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */ if (!enableFanoutTimeline) return;
-
+			/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */
+			test.skipIf(!enableFanoutTimeline)('withReplies: true でフォローしているユーザーの自分の visibility: followers な投稿への返信が含まれる', async () => {
 				const [alice, bob] = await Promise.all([signup(), signup()]);
 
 				await api('following/create', { userId: bob.id }, alice);
@@ -287,9 +284,8 @@ describe('Timelines', () => {
 				}, waitForPushToTlOptions);
 			});
 
-			test('withReplies: false でフォローしているユーザーからの自分への返信が含まれる', async () => {
-				/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */ if (!enableFanoutTimeline) return;
-
+			/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */
+			test.skipIf(!enableFanoutTimeline)('withReplies: false でフォローしているユーザーからの自分への返信が含まれる', async () => {
 				const [alice, bob] = await Promise.all([signup(), signup()]);
 
 				await api('following/create', { userId: bob.id }, alice);
@@ -304,9 +300,8 @@ describe('Timelines', () => {
 				}, waitForPushToTlOptions);
 			});
 
-			test('自分の他人への返信が含まれる', async () => {
-				/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */ if (!enableFanoutTimeline) return;
-
+			/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */
+			test.skipIf(!enableFanoutTimeline)('自分の他人への返信が含まれる', async () => {
 				const [alice, bob] = await Promise.all([signup(), signup()]);
 
 				const bobNote = await post(bob, { text: 'hi' });
@@ -610,9 +605,8 @@ describe('Timelines', () => {
 				assert.strictEqual(res.body.some(note => note.id === bobNote.id), false);
 			});
 
-			test('フォローしていないユーザーからの visibility: specified なノートに返信したときの自身のノートが含まれる', async () => {
-				/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */ if (!enableFanoutTimeline) return;
-
+			/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */
+			test.skipIf(!enableFanoutTimeline)('フォローしていないユーザーからの visibility: specified なノートに返信したときの自身のノートが含まれる', async () => {
 				const [alice, bob] = await Promise.all([signup(), signup()]);
 
 				const bobNote = await post(bob, { text: 'hi', visibility: 'specified', visibleUserIds: [alice.id] });
@@ -1279,9 +1273,8 @@ describe('Timelines', () => {
 				assert.strictEqual(res.body.some(note => note.id === bobNote.id), false);
 			});
 
-			test('withReplies: false でフォローしているユーザーからの自分への返信が含まれる', async () => {
-				/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */ if (!enableFanoutTimeline) return;
-
+			/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */
+			test.skipIf(!enableFanoutTimeline)('withReplies: false でフォローしているユーザーからの自分への返信が含まれる', async () => {
 				const [alice, bob] = await Promise.all([signup(), signup()]);
 
 				await api('following/create', { userId: bob.id }, alice);
@@ -1296,9 +1289,8 @@ describe('Timelines', () => {
 				}, waitForPushToTlOptions);
 			});
 
-			test('withReplies: false でフォローしていないユーザーからの自分への返信が含まれる', async () => {
-				/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */ if (!enableFanoutTimeline) return;
-
+			/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */
+			test.skipIf(!enableFanoutTimeline)('withReplies: false でフォローしていないユーザーからの自分への返信が含まれる', async () => {
 				const [alice, bob] = await Promise.all([signup(), signup()]);
 
 				const aliceNote = await post(alice, { text: 'hi' });
@@ -1653,10 +1645,8 @@ describe('Timelines', () => {
 				}, waitForPushToTlOptions);
 			});
 
-			test('withReplies: false でフォローしているユーザーからの自分への返信が含まれる', async () => {
-				/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */
-				if (!enableFanoutTimeline) return;
-
+			/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */
+			test.skipIf(!enableFanoutTimeline)('withReplies: false でフォローしているユーザーからの自分への返信が含まれる', async () => {
 				const [alice, bob] = await Promise.all([signup(), signup()]);
 
 				await api('following/create', { userId: bob.id }, alice);
@@ -1688,10 +1678,8 @@ describe('Timelines', () => {
 				assert.strictEqual(res.body.some((note: any) => note.id === carolNote.id), false);
 			});
 
-			test('withReplies: true でフォローしているユーザーの行った別のフォローしているユーザーの visibility: followers な投稿への返信が含まれる', async () => {
-				/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */
-				if (!enableFanoutTimeline) return;
-
+			/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */
+			test.skipIf(!enableFanoutTimeline)('withReplies: true でフォローしているユーザーの行った別のフォローしているユーザーの visibility: followers な投稿への返信が含まれる', async () => {
 				const [alice, bob, carol] = await Promise.all([signup(), signup(), signup()]);
 
 				await api('following/create', { userId: bob.id }, alice);
@@ -1710,10 +1698,8 @@ describe('Timelines', () => {
 				}, waitForPushToTlOptions);
 			});
 
-			test('withReplies: true でフォローしているユーザーの自分の visibility: followers な投稿への返信が含まれる', async () => {
-				/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */
-				if (!enableFanoutTimeline) return;
-
+			/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */
+			test.skipIf(!enableFanoutTimeline)('withReplies: true でフォローしているユーザーの自分の visibility: followers な投稿への返信が含まれる', async () => {
 				const [alice, bob] = await Promise.all([signup(), signup()]);
 
 				await api('following/create', { userId: bob.id }, alice);
@@ -1786,10 +1772,8 @@ describe('Timelines', () => {
 				}, waitForPushToTlOptions);
 			});
 
-			test('withReplies: false でフォローしていないユーザーからの自分への返信が含まれる', async () => {
-				/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */
-				if (!enableFanoutTimeline) return;
-
+			/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */
+			test.skipIf(!enableFanoutTimeline)('withReplies: false でフォローしていないユーザーからの自分への返信が含まれる', async () => {
 				const [alice, bob] = await Promise.all([signup(), signup()]);
 
 				const aliceNote = await post(alice, { text: 'hi' });
@@ -2809,9 +2793,8 @@ describe('Timelines', () => {
 				assert.strictEqual(res.body.some(note => note.id === bobNote.id), false);
 			});
 
-			test('[withReplies: false] 他人への返信が含まれない', async () => {
-				/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */ if (!enableFanoutTimeline) return;
-
+			/* FIXME: https://github.com/misskey-dev/misskey/issues/12065 */
+			test.skipIf(!enableFanoutTimeline)('[withReplies: false] 他人への返信が含まれない', async () => {
 				const [alice, bob, carol] = await Promise.all([signup(), signup(), signup()]);
 
 				const carolNote = await post(carol, { text: 'hi' });

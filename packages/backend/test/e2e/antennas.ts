@@ -228,7 +228,7 @@ describe('アンテナ', () => {
 		{ parameters: () => ({ excludeNotesInSensitiveChannel: false }) },
 		{ parameters: () => ({ excludeNotesInSensitiveChannel: true }) },
 	];
-	test.each(antennaParamPattern)('を作成できること($#)', async ({ parameters }) => {
+	test.each(antennaParamPattern)('を作成できること(%#)', async ({ parameters }) => {
 		const response = await successfulApiCall({
 			endpoint: 'antennas/create',
 			parameters: { ...defaultParam, ...parameters() },
@@ -258,7 +258,7 @@ describe('アンテナ', () => {
 		{ label: 'excludeKeywordsの1行のキーワード数が上限+1', parameters: () => ({ excludeKeywords: [Array.from({ length: ANTENNA_KEYWORDS_PER_GROUP_MAX + 1 }, (_, i) => `k${i}`)] }) },
 		{ label: 'usersの数が上限+1', parameters: () => ({ src: 'users' as const, users: Array.from({ length: ANTENNA_USERS_MAX + 1 }, (_, i) => `@user${i}`) }) },
 	];
-	test.each(antennaDenyPattern)('の作成は$labelならできない', async ({ parameters }) => {
+	test.each(antennaDenyPattern)('の作成は（$label）ならできない', async ({ parameters }) => {
 		await failedApiCall({
 			endpoint: 'antennas/create',
 			parameters: { ...defaultParam, ...parameters() },
@@ -272,7 +272,7 @@ describe('アンテナ', () => {
 	//#endregion
 	//#region 更新(antennas/update)
 
-	test.each(antennaParamPattern)('を変更できること($#)', async ({ parameters }) => {
+	test.each(antennaParamPattern)('を変更できること(%#)', async ({ parameters }) => {
 		const antenna = await successfulApiCall({ endpoint: 'antennas/create', parameters: defaultParam, user: alice });
 		const response = await successfulApiCall({
 			endpoint: 'antennas/update',
@@ -308,7 +308,7 @@ describe('アンテナ', () => {
 			id: '721aaff6-4e1b-4d88-8de6-877fae9f68c4',
 		});
 	});
-	test.each(antennaDenyPattern)('の変更は$labelならできない', async ({ parameters }) => {
+	test.each(antennaDenyPattern)('の変更は（$label）ならできない', async ({ parameters }) => {
 		const antenna = await successfulApiCall({ endpoint: 'antennas/create', parameters: defaultParam, user: alice });
 		await failedApiCall({
 			endpoint: 'antennas/update',
@@ -822,7 +822,7 @@ describe('アンテナ', () => {
 
 			// BUG sinceDate, untilDateはsinceIdや他のエンドポイントとは異なり、その時刻に一致するレコードを含んでしまう。
 			// { label: '日付指定', offsetBy: 'createdAt' },
-		] as const)('が取得でき、$labelのPaginationに一貫性があること', async ({ offsetBy }) => {
+		] as const)('が取得でき、（$label）のPaginationに一貫性があること', async ({ offsetBy }) => {
 			const antenna = await successfulApiCall({
 				endpoint: 'antennas/create',
 				parameters: { ...defaultParam, keywords: [[keyword]] },
