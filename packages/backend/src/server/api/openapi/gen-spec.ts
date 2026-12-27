@@ -4,28 +4,21 @@
  */
 
 import type { Config } from '@/config.js';
-import endpoints, { IEndpoint } from '../endpoints.js';
+import endpoints from '../endpoints.js';
 import { errors as basicErrors } from './errors.js';
+import { getOpenApiMetadata } from './metadata.js';
+import { responseSchemas } from './response-schemas.js';
 import { getSchemas, convertSchemaToOpenApiSchema } from './schemas.js';
 
 export function genOpenapiSpec(config: Config, includeSelfRef = false) {
+	return {
+		...getOpenApiMetadata(config),
+		...genOpenapiDefinitions(includeSelfRef),
+	};
+}
+
+export function genOpenapiDefinitions(includeSelfRef = false) {
 	const spec = {
-		openapi: '3.1.0',
-
-		info: {
-			version: config.version,
-			title: 'Misskey API',
-		},
-
-		externalDocs: {
-			description: 'Repository',
-			url: 'https://github.com/misskey-dev/misskey',
-		},
-
-		servers: [{
-			url: config.apiUrl,
-		}],
-
 		paths: {} as any,
 
 		components: {
@@ -40,22 +33,21 @@ export function genOpenapiSpec(config: Config, includeSelfRef = false) {
 		},
 	};
 
-	// 書き換えたりするのでディープコピーしておく。そのまま編集するとメモリ上の値が汚れて次回以降の出力に影響する
-	const copiedEndpoints = JSON.parse(JSON.stringify(endpoints)) as IEndpoint[];
-	for (const endpoint of copiedEndpoints) {
+	// スキーマは変換時にコピーされるため、エンドポイント一覧全体を複製する必要はない
+	for (const endpoint of endpoints) {
 		const errors = {} as any;
 
 		if (endpoint.meta.errors) {
 			for (const e of Object.values(endpoint.meta.errors)) {
 				errors[e.code] = {
 					value: {
-						error: e,
+						error: { ...e },
 					},
 				};
 			}
 		}
 
-		const resSchema = endpoint.meta.res ? convertSchemaToOpenApiSchema(endpoint.meta.res, 'res', includeSelfRef) : {};
+		const response = responseSchemas.get(endpoint.name) ?? endpoint.meta.res;
 
 		let desc = (endpoint.meta.description ? endpoint.meta.description : 'No description provided.') + '\n\n';
 
@@ -70,7 +62,7 @@ export function genOpenapiSpec(config: Config, includeSelfRef = false) {
 		}
 
 		const requestType = endpoint.meta.requireFile ? 'multipart/form-data' : 'application/json';
-		const schema = { ...convertSchemaToOpenApiSchema(endpoint.params, 'param', false) };
+		const schema = convertSchemaToOpenApiSchema(endpoint.params, 'param', false);
 
 		if (endpoint.meta.requireFile) {
 			schema.properties = {
@@ -119,12 +111,12 @@ export function genOpenapiSpec(config: Config, includeSelfRef = false) {
 				},
 			} : {}),
 			responses: {
-				...(endpoint.meta.res ? {
+				...(response ? {
 					'200': {
 						description: 'OK (with results)',
 						content: {
 							'application/json': {
-								schema: resSchema,
+								schema: convertSchemaToOpenApiSchema(response, 'res', includeSelfRef),
 							},
 						},
 					},
@@ -133,7 +125,7 @@ export function genOpenapiSpec(config: Config, includeSelfRef = false) {
 						description: 'OK (without any results)',
 					},
 				}),
-				...(endpoint.meta.res?.optional === true || endpoint.meta.res?.nullable === true ? {
+				...(response?.optional === true || response?.nullable === true ? {
 					'204': {
 						description: 'OK (without any results)',
 					},

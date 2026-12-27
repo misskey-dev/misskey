@@ -650,16 +650,20 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 
 	@bindThis
 	public async addNoteToRoleTimeline(note: Packed<'Note'>): Promise<void> {
-		const roles = await this.getUserRoles(note.userId);
+		if (note.visibility !== 'public') return;
 
-		const redisPipeline = this.redisForTimelines.pipeline();
+		const roles = await this.getUserRoles(note.userId);
+		let redisPipeline: Redis.ChainableCommander | undefined;
 
 		for (const role of roles) {
+			if (!role.isPublic || !role.isExplorable) continue;
+
+			redisPipeline ??= this.redisForTimelines.pipeline();
 			this.fanoutTimelineService.push(`roleTimeline:${role.id}`, note.id, 1000, redisPipeline);
 			this.globalEventService.publishRoleTimelineStream(role.id, 'note', note);
 		}
 
-		redisPipeline.exec();
+		redisPipeline?.exec();
 	}
 
 	@bindThis

@@ -64,11 +64,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const backupCodes = Array.from({ length: 5 }, () => new OTPAuth.Secret().base32);
 
-			await this.userProfilesRepository.update(me.id, {
+			// 一時シークレットは一度きりの利用とする
+			const result = await this.userProfilesRepository.update({
+				userId: me.id,
+				twoFactorTempSecret: profile.twoFactorTempSecret,
+			}, {
 				twoFactorSecret: profile.twoFactorTempSecret,
+				twoFactorTempSecret: null,
 				twoFactorBackupSecret: backupCodes,
 				twoFactorEnabled: true,
 			});
+
+			if (result.affected !== 1) {
+				throw new Error('二段階認証の設定が開始されていません');
+			}
 
 			// Publish meUpdated event
 			this.globalEventService.publishMainStream(me.id, 'meUpdated', await this.userEntityService.pack(me.id, me, {

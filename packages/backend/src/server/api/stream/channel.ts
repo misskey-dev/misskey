@@ -23,6 +23,7 @@ export default abstract class Channel {
 	public abstract readonly chName: string;
 	public static readonly shouldShare: boolean;
 	public static readonly requireCredential: boolean;
+	public static readonly requireModerator: boolean = false;
 	public static readonly kind: string | null;
 
 	protected get user() {
@@ -165,5 +166,6 @@ export interface ChannelConstructor<T extends boolean> {
 	new(...args: any[]): Channel;
 	shouldShare: boolean;
 	requireCredential: T;
+	requireModerator: boolean;
 	kind: T extends true ? string : string | null | undefined;
 }

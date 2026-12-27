@@ -249,6 +249,22 @@ describe('UserEntityService', () => {
 			expect(actual.achievements).toEqual(achievements);
 		});
 
+		test('packManyにIDを渡したとき、渡した順序で結果が返る', async () => {
+			const me = await createUser();
+			const users: MiUser[] = [];
+			for (let i = 0; i < 5; i++) {
+				users.push(await createUser());
+			}
+
+			const ordered = [users[3], users[0], users[4], users[2], users[1]].map(x => x.id);
+			const fromIds = await service.packMany(ordered, me, { schema: 'UserLite' });
+			expect(fromIds.map(x => x.id)).toEqual(ordered);
+
+			// IDとエンティティの混在、重複したID、存在しないID
+			const fromMixed = await service.packMany([users[3].id, users[0], 'notexists', users[3].id, users[2].id], me, { schema: 'UserLite' });
+			expect(fromMixed.map(x => x.id)).toEqual([users[3].id, users[0].id, users[2].id]);
+		});
+
 		test('alsoKnownAs as string does not throw', async () => {
 			const me = await createUser();
 			const who = await createUser();

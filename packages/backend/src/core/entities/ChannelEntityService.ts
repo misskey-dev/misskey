@@ -20,8 +20,14 @@ import type { MiUser } from '@/models/User.js';
 import type { MiChannel } from '@/models/Channel.js';
 import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
+import { MAX_CHANNEL_PINNED_NOTES } from '@/const.js';
 import { DriveFileEntityService } from './DriveFileEntityService.js';
 import { NoteEntityService } from './NoteEntityService.js';
+
+function getPinnedNoteIds(channel: MiChannel): string[] {
+	// 上限の導入前に保存されたチャンネルでは、ピン留めされたノートの件数が上限を超えている場合がある。
+	return [...new Set(channel.pinnedNoteIds.slice(0, MAX_CHANNEL_PINNED_NOTES))];
+}
 
 @Injectable()
 export class ChannelEntityService {
@@ -91,16 +97,15 @@ export class ChannelEntityService {
 			});
 		}
 
-		const pinnedNotes = Array.of<MiNote>();
-		if (channel.pinnedNoteIds.length > 0) {
-			pinnedNotes.push(
-				...(
-					opts?.pinnedNotes
-						// eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-						? channel.pinnedNoteIds.map(it => opts.pinnedNotes!.get(it)).filter(it => it != null)
-						: await this.notesRepository.findBy({ id: In(channel.pinnedNoteIds) })
-				),
+		const pinnedNoteIds = getPinnedNoteIds(channel);
+		let pinnedNotes: Packed<'Note'>[] | undefined;
+		if (detailed) {
+			const notesById = opts?.pinnedNotes ?? new Map(
+				(pinnedNoteIds.length > 0 ? await this.notesRepository.findBy({ id: In(pinnedNoteIds) }) : [])
+					.map(note => [note.id, note]),
 			);
+			const orderedNotes = pinnedNoteIds.map(id => notesById.get(id)).filter(note => note != null);
+			pinnedNotes = await this.noteEntityService.packMany(orderedNotes, me);
 		}
 
 		return {
@@ -112,7 +117,7 @@ export class ChannelEntityService {
 			userId: channel.userId,
 			bannerUrl: bannerFile ? this.driveFileEntityService.getPublicUrl(bannerFile) : null,
 			bannerId: channel.bannerId,
-			pinnedNoteIds: channel.pinnedNoteIds,
+			pinnedNoteIds,
 			color: channel.color,
 			isArchived: channel.isArchived,
 			usersCount: channel.usersCount,
@@ -127,9 +132,7 @@ export class ChannelEntityService {
 				hasUnreadNote: false, // 後方互換性のため
 			} : {}),
 
-			...(detailed ? {
-				pinnedNotes: (await this.noteEntityService.packMany(pinnedNotes, me)).sort((a, b) => channel.pinnedNoteIds.indexOf(a.id) - channel.pinnedNoteIds.indexOf(b.id)),
-			} : {}),
+			...(pinnedNotes !== undefined ? { pinnedNotes } : {}),
 		};
 	}
 
@@ -183,13 +186,11 @@ export class ChannelEntityService {
 				.then(it => new Set(it.map(it => it.channelId)))
 			: new Set<MiChannel['id']>();
 
-		const pinnedNotes = await this.notesRepository
-			.find({
-				where: {
-					id: In(channels.flatMap(it => it.pinnedNoteIds)),
-				},
-			})
-			.then(it => new Map(it.map(it => [it.id, it])));
+		const pinnedNoteIds = detailed ? [...new Set(channels.flatMap(getPinnedNoteIds))] : [];
+		const pinnedNotes = pinnedNoteIds.length > 0
+			? await this.notesRepository.find({ where: { id: In(pinnedNoteIds) } })
+				.then(notes => new Map(notes.map(note => [note.id, note])))
+			: undefined;
 
 		return Promise.all(channels.map(it => this.pack(it, me, detailed, {
 			bannerFiles,
