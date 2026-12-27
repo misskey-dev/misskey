@@ -9,6 +9,7 @@ import { describe, expect, beforeEach, afterEach, test, vi } from 'vitest';
 import type { Mocked } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
 import { Test } from '@nestjs/testing';
+import { createTestDatabase } from '../prelude/test-database.js';
 import { GlobalModule } from '@/GlobalModule.js';
 import { AnnouncementService } from '@/core/AnnouncementService.js';
 import { AnnouncementEntityService } from '@/core/entities/AnnouncementEntityService.js';
@@ -30,6 +31,7 @@ import { secureRndstr } from '@/misc/secure-rndstr.js';
 import type { TestingModule } from '@nestjs/testing';
 
 describe('AnnouncementService', () => {
+	const database = createTestDatabase();
 	let app: TestingModule;
 	let announcementService: AnnouncementService;
 	let usersRepository: UsersRepository;
@@ -87,6 +89,7 @@ describe('AnnouncementService', () => {
 					return mockDeep<typeof token>();
 				}
 			})
+			.overrideProvider(DI.db).useFactory(database.provider)
 			.compile();
 
 		app.enableShutdownHooks();
@@ -101,14 +104,14 @@ describe('AnnouncementService', () => {
 	});
 
 	afterEach(async () => {
-		await Promise.all([
-			app.get(DI.metasRepository).createQueryBuilder().delete().execute(),
-			usersRepository.createQueryBuilder().delete().execute(),
-			announcementsRepository.createQueryBuilder().delete().execute(),
-			announcementReadsRepository.createQueryBuilder().delete().execute(),
-		]);
-
-		await app.close();
+		await database.reset(async () => {
+			await Promise.all([
+				app.get(DI.metasRepository).createQueryBuilder().delete().execute(),
+				usersRepository.createQueryBuilder().delete().execute(),
+				announcementsRepository.createQueryBuilder().delete().execute(),
+				announcementReadsRepository.createQueryBuilder().delete().execute(),
+			]);
+		}).finally(() => app.close());
 	});
 
 	describe('getUnreadAnnouncements', () => {
