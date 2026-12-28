@@ -10,7 +10,6 @@ import type { DriveFilesRepository } from '@/models/_.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
 import { DI } from '@/di-symbols.js';
 import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
-import { bindThis } from '@/decorators.js';
 import { acquireChartInsertLock } from '@/misc/distributed-lock.js';
 import Chart from '../core.js';
 import { ChartLoggerService } from '../ChartLoggerService.js';
@@ -54,7 +53,6 @@ export default class PerUserDriveChart extends Chart<typeof schema> { // eslint-
 		return {};
 	}
 
-	@bindThis
 	public async update(file: MiDriveFile, isAdditional: boolean): Promise<void> {
 		// MiDriveFile.userId is nullable (system-owned files such as the instance
 		// icon/banner, fetched system avatars, custom emoji image uploads, etc.).

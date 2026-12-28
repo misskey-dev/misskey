@@ -7,7 +7,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import { MiUser, type WebhooksRepository } from '@/models/_.js';
 import { MiWebhook, WebhookEventTypes } from '@/models/Webhook.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { QueueService } from '@/core/QueueService.js';
@@ -37,10 +36,9 @@ export class UserWebhookService implements OnApplicationShutdown {
 		private queueService: QueueService,
 		globalEventSubscribeService: GlobalEventSubscribeService,
 	) {
-		this.unsubscribe = globalEventSubscribeService.subscribeInternal(this.onInternalEvent);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(event => this.onInternalEvent(event));
 	}
 
-	@bindThis
 	public async getActiveWebhooks() {
 		if (!this.activeWebhooksFetched) {
 			this.activeWebhooks = await this.webhooksRepository.findBy({
@@ -55,7 +53,6 @@ export class UserWebhookService implements OnApplicationShutdown {
 	/**
 	 * UserWebhook の一覧を取得する.
 	 */
-	@bindThis
 	public fetchWebhooks(params?: {
 		ids?: MiWebhook['id'][];
 		isActive?: MiWebhook['active'];
@@ -81,7 +78,6 @@ export class UserWebhookService implements OnApplicationShutdown {
 	 * UserWebhook をWebhook配送キューに追加する
 	 * @see QueueService.userWebhookDeliver
 	 */
-	@bindThis
 	public async enqueueUserWebhook<T extends WebhookEventTypes>(
 		userId: MiUser['id'],
 		type: T,
@@ -96,7 +92,6 @@ export class UserWebhookService implements OnApplicationShutdown {
 		);
 	}
 
-	@bindThis
 	private onInternalEvent({ type, body }: InternalEvent): void {
 		switch (type) {
 			case 'webhookCreated': {
@@ -139,12 +134,10 @@ export class UserWebhookService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	public dispose(): void {
 		this.unsubscribe();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

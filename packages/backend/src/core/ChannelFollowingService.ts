@@ -11,7 +11,6 @@ import { MiChannel } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
 import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
-import { bindThis } from '@/decorators.js';
 import type { MiLocalUser } from '@/models/User.js';
 import { RedisKVCache } from '@/misc/cache.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
@@ -44,7 +43,7 @@ export class ChannelFollowingService implements OnModuleInit {
 			fromRedisConverter: (value) => new Set(JSON.parse(value)),
 		});
 
-		this.unsubscribe = globalEventSubscribeService.subscribeInternal(this.onInternalEvent);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(event => this.onInternalEvent(event));
 	}
 
 	onModuleInit() {
@@ -58,7 +57,6 @@ export class ChannelFollowingService implements OnModuleInit {
 	 * @param {(boolean|undefined)} [opts.joinUser=undefined] チャンネルオーナーのユーザ情報をJOINするかどうか(falseまたは省略時はJOINしない).
 	 * @param {(boolean|undefined)} [opts.joinBannerFile=undefined] バナー画像のドライブファイルをJOINするかどうか(falseまたは省略時はJOINしない).
 	 */
-	@bindThis
 	public async list(
 		params: {
 			requestUserId: MiUser['id'],
@@ -94,7 +92,6 @@ export class ChannelFollowingService implements OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public async follow(
 		requestUser: MiLocalUser,
 		targetChannel: MiChannel,
@@ -118,7 +115,6 @@ export class ChannelFollowingService implements OnModuleInit {
 		});
 	}
 
-	@bindThis
 	public async unfollow(
 		requestUser: MiLocalUser,
 		targetChannel: MiChannel,
@@ -134,7 +130,6 @@ export class ChannelFollowingService implements OnModuleInit {
 		});
 	}
 
-	@bindThis
 	private async onInternalEvent({ type, body }: InternalEvent): Promise<void> {
 		switch (type) {
 			case 'followChannel': {
@@ -148,13 +143,11 @@ export class ChannelFollowingService implements OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public dispose(): void {
 		this.unsubscribe();
 		this.userFollowingChannelsCache.dispose();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

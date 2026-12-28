@@ -19,7 +19,6 @@ import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
 import { ApDeliverManagerService } from '@/core/activitypub/ApDeliverManagerService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
-import { bindThis } from '@/decorators.js';
 import { SearchService } from '@/core/SearchService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { isQuote, isRenote } from '@/misc/is-renote.js';
@@ -127,7 +126,6 @@ export class NoteDeleteService {
 		}
 	}
 
-	@bindThis
 	private async getMentionedRemoteUsers(note: MiNote) {
 		const where = [] as any[];
 
@@ -153,7 +151,6 @@ export class NoteDeleteService {
 		}) as MiRemoteUser[];
 	}
 
-	@bindThis
 	private async getRenotedOrRepliedRemoteUsers(note: MiNote) {
 		const query = this.notesRepository.createQueryBuilder('note')
 			.leftJoinAndSelect('note.user', 'user')
@@ -167,7 +164,6 @@ export class NoteDeleteService {
 		return remoteUsers;
 	}
 
-	@bindThis
 	private async deliverToConcerned(user: { id: MiLocalUser['id']; host: null; }, note: MiNote, content: any) {
 		this.apDeliverManagerService.deliverToFollowers(user, content);
 		this.relayService.deliverToRelays(user, content);

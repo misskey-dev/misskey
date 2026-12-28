@@ -10,7 +10,6 @@ import { MemoryKVCache, RedisKVCache } from '@/misc/cache.js';
 import type { MiLocalUser, MiUser } from '@/models/User.js';
 import { DI } from '@/di-symbols.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
-import { bindThis } from '@/decorators.js';
 import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
 import type { OnApplicationShutdown } from '@nestjs/common';
 
@@ -129,10 +128,9 @@ export class CacheService implements OnApplicationShutdown {
 
 		// NOTE: チャンネルのフォロー状況キャッシュはChannelFollowingServiceで行っている
 
-		this.unsubscribe = globalEventSubscribeService.subscribeInternal(this.onInternalEvent);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(event => this.onInternalEvent(event));
 	}
 
-	@bindThis
 	private async onInternalEvent({ type, body }: InternalEvent): Promise<void> {
 		switch (type) {
 			case 'userChangeSuspendedState':
@@ -181,12 +179,10 @@ export class CacheService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	public findUserById(userId: MiUser['id']) {
 		return this.userByIdCache.fetch(userId, () => this.usersRepository.findOneByOrFail({ id: userId }));
 	}
 
-	@bindThis
 	public dispose(): void {
 		this.unsubscribe();
 		this.userByIdCache.dispose();
@@ -201,7 +197,6 @@ export class CacheService implements OnApplicationShutdown {
 		this.userFollowingsCache.dispose();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

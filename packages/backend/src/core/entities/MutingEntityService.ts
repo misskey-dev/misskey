@@ -11,7 +11,6 @@ import type { Packed } from '@/misc/json-schema.js';
 import type { } from '@/models/Blocking.js';
 import type { MiUser } from '@/models/User.js';
 import type { MiMuting } from '@/models/Muting.js';
-import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
 import { UserEntityService } from './UserEntityService.js';
 
@@ -26,7 +25,6 @@ export class MutingEntityService {
 	) {
 	}
 
-	@bindThis
 	public async pack(
 		src: MiMuting['id'] | MiMuting,
 		me?: { id: MiUser['id'] } | null | undefined,
@@ -47,7 +45,6 @@ export class MutingEntityService {
 		});
 	}
 
-	@bindThis
 	public async packMany(
 		mutings: MiMuting[],
 		me: { id: MiUser['id'] },

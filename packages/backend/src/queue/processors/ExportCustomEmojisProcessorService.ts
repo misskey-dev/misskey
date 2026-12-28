@@ -17,7 +17,6 @@ import { formatDateTimeForFilename } from '@/misc/format-date.js';
 import { ZipArchive } from '@/misc/zip.js';
 import { DownloadService } from '@/core/DownloadService.js';
 import { NotificationService } from '@/core/NotificationService.js';
-import { bindThis } from '@/decorators.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import type * as Bull from 'bullmq';
 
@@ -43,7 +42,6 @@ export class ExportCustomEmojisProcessorService {
 		this.logger = this.queueLoggerService.logger.createSubLogger('export-custom-emojis');
 	}
 
-	@bindThis
 	public async process(job: Bull.Job): Promise<void> {
 		this.logger.info('Exporting custom emojis ...');
 

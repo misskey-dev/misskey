@@ -18,7 +18,6 @@ import type { Config } from '@/config.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { DI } from '@/di-symbols.js';
 import { UtilityService } from '@/core/UtilityService.js';
-import { bindThis } from '@/decorators.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import type Logger from '@/logger.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
@@ -72,17 +71,14 @@ export class Resolver {
 		this.logger = this.loggerService.getLogger('ap-resolve');
 	}
 
-	@bindThis
 	public getHistory(): string[] {
 		return Array.from(this.history);
 	}
 
-	@bindThis
 	public getRecursionLimit(): number {
 		return this.recursionLimit;
 	}
 
-	@bindThis
 	public async resolveCollection(value: string | IObject): Promise<ICollection | IOrderedCollection> {
 		const collection = typeof value === 'string'
 			? await this.resolve(value)
@@ -95,7 +91,6 @@ export class Resolver {
 		}
 	}
 
-	@bindThis
 	public async resolve(value: string | IObject, allowSoftfail: FetchAllowSoftFailMask = FetchAllowSoftFailMask.Strict): Promise<IObject> {
 		if (typeof value !== 'string') {
 			return value;
@@ -146,7 +141,6 @@ export class Resolver {
 		return object;
 	}
 
-	@bindThis
 	private resolveLocal(url: string): Promise<IObject> {
 		const parsed = this.apDbResolverService.parseUri(url);
 		if (!parsed.local) throw new IdentifiableError('02b40cd0-fa92-4b0c-acc9-fb2ada952ab8', 'resolveLocal: not local');
@@ -207,7 +201,6 @@ export class ApResolverService {
 	) {
 	}
 
-	@bindThis
 	public async createResolver(): Promise<Resolver> {
 		return await this.moduleRef.create(Resolver);
 	}

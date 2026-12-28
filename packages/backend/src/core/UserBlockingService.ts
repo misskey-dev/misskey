@@ -18,7 +18,6 @@ import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { UserWebhookService } from '@/core/UserWebhookService.js';
-import { bindThis } from '@/decorators.js';
 import { CacheService } from '@/core/CacheService.js';
 import { UserFollowingService } from '@/core/UserFollowingService.js';
 import { UserListService } from '@/core/UserListService.js';
@@ -60,7 +59,6 @@ export class UserBlockingService implements OnModuleInit {
 		this.userFollowingService = this.moduleRef.get('UserFollowingService');
 	}
 
-	@bindThis
 	public async block(blocker: MiUser, blockee: MiUser, silent = false) {
 		await Promise.all([
 			this.cancelRequest(blocker, blockee, silent),
@@ -97,7 +95,6 @@ export class UserBlockingService implements OnModuleInit {
 		}
 	}
 
-	@bindThis
 	private async cancelRequest(follower: MiUser, followee: MiUser, silent = false) {
 		const request = await this.followRequestsRepository.findOneBy({
 			followeeId: followee.id,
@@ -141,7 +138,6 @@ export class UserBlockingService implements OnModuleInit {
 		}
 	}
 
-	@bindThis
 	private async removeRoomInvitations(roomOwner: MiUser, user: MiUser) {
 		const rooms = await this.chatRoomsRepository.find({
 			select: { id: true },
@@ -158,7 +154,6 @@ export class UserBlockingService implements OnModuleInit {
 		});
 	}
 
-	@bindThis
 	public async unblock(blocker: MiUser, blockee: MiUser) {
 		const blocking = await this.blockingsRepository.findOneBy({
 			blockerId: blocker.id,
@@ -192,7 +187,6 @@ export class UserBlockingService implements OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public async checkBlocked(blockerId: MiUser['id'], blockeeId: MiUser['id']): Promise<boolean> {
 		return (await this.cacheService.userBlockingCache.fetch(blockerId)).has(blockeeId);
 	}
