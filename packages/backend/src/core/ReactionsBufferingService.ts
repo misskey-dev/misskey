@@ -11,7 +11,7 @@ import { bindThis } from '@/decorators.js';
 import type { MiUser, NotesRepository } from '@/models/_.js';
 import type { Config } from '@/config.js';
 import { PER_NOTE_REACTION_USER_PAIR_CACHE_MAX } from '@/const.js';
-import { GlobalEventSubscriber, type InternalEvent } from '@/core/GlobalEventSubscriber.js';
+import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
 import type { OnApplicationShutdown } from '@nestjs/common';
 
 const REDIS_DELTA_PREFIX = 'reactionsBufferDeltas';
@@ -31,9 +31,9 @@ export class ReactionsBufferingService implements OnApplicationShutdown {
 		@Inject(DI.notesRepository)
 		private notesRepository: NotesRepository,
 
-		globalEventSubscriber: GlobalEventSubscriber,
+		globalEventSubscribeService: GlobalEventSubscribeService,
 	) {
-		this.unsubscribe = globalEventSubscriber.subscribeInternal(this.onInternalEvent);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(this.onInternalEvent);
 	}
 
 	@bindThis

@@ -10,7 +10,7 @@ import type { MiAccessToken } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
 import type { MiLocalUser } from '@/models/User.js';
 import { UserService } from '@/core/UserService.js';
-import { GlobalEventSubscriber, type InternalEvent } from '@/core/GlobalEventSubscriber.js';
+import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
 import { AuthenticateService, AuthenticationError } from './AuthenticateService.js';
 import MainStreamConnection, { ConnectionRequest } from './stream/Connection.js';
 import { StreamingChannelFanout } from './stream/StreamingChannelFanout.js';
@@ -27,7 +27,7 @@ export class StreamingApiServerService {
 	#userConnections = new Map<MiLocalUser['id'], Map<WebSocket.WebSocket, { user: MiLocalUser; app: MiAccessToken | null; }>>();
 
 	constructor(
-		private globalEventSubscriber: GlobalEventSubscriber,
+		private globalEventSubscribeService: GlobalEventSubscribeService,
 		private moduleRef: ModuleRef,
 		private authenticateService: AuthenticateService,
 		private usersService: UserService,
@@ -105,7 +105,7 @@ export class StreamingApiServerService {
 
 		const fanout = new StreamingChannelFanout();
 
-		this.#unsubscribe = await this.globalEventSubscriber.subscribe(({ channel, message }) => {
+		this.#unsubscribe = await this.globalEventSubscribeService.subscribe(({ channel, message }) => {
 			if (channel === 'internal') {
 				this.onInternalEvent(message);
 			}

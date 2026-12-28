@@ -9,7 +9,7 @@ import { bindThis } from '@/decorators.js';
 import { DI } from '@/di-symbols.js';
 import Logger from '@/logger.js';
 import type { DeepReadonly } from '@/types.js';
-import type { GlobalEvents } from './GlobalEventService.js';
+import type { GlobalEvents } from './GlobalEventPublishService.js';
 import type { Redis } from 'ioredis';
 
 type GlobalEvent = {
@@ -38,7 +38,7 @@ function parseJson(data: Buffer, start = 0): unknown {
 
 /** Redis の購読接続ごとに一度だけ解析する。受信したオブジェクトは各購読者で共有するため変更しないこと。 */
 @Injectable()
-export class GlobalEventSubscriber implements OnApplicationShutdown {
+export class GlobalEventSubscribeService implements OnApplicationShutdown {
 	private readonly internalChannel: Buffer;
 	private readonly streamingChannel: Buffer;
 	private readonly internalListeners = new Set<Listener<InternalEvent>>();

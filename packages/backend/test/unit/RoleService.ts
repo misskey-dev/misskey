@@ -29,7 +29,7 @@ import { genAidx } from '@/misc/id/aidx.js';
 import { CacheService } from '@/core/CacheService.js';
 import { IdService } from '@/core/IdService.js';
 import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { NotificationService } from '@/core/NotificationService.js';
@@ -113,7 +113,7 @@ describe('RoleService', () => {
 				RoleService,
 				CacheService,
 				IdService,
-				GlobalEventService,
+				GlobalEventPublishService,
 				UserEntityService,
 				{
 					provide: NotificationService,
@@ -229,7 +229,7 @@ describe('RoleService', () => {
 			const pipeline = mock<ChainableCommander>();
 			const createPipeline = vi.spyOn(app.get<Redis>(DI.redisForTimelines), 'pipeline').mockReturnValue(pipeline);
 			const push = app.get(FanoutTimelineService).push;
-			const publish = vi.spyOn(app.get(GlobalEventService), 'publishRoleTimelineStream').mockImplementation(() => {});
+			const publish = vi.spyOn(app.get(GlobalEventPublishService), 'publishRoleTimelineStream').mockImplementation(() => {});
 			return { getUserRoles, pipeline, createPipeline, push, publish };
 		}
 

@@ -28,7 +28,7 @@ import { bindThis } from '@/decorators.js';
 import type { AccessTokensRepository, MiAccessToken, UsersRepository } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
 import { CacheService } from '@/core/CacheService.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import type { MiLocalUser } from '@/models/User.js';
 import { MemoryKVCache } from '@/misc/cache.js';
 import { LoggerService } from '@/core/LoggerService.js';
@@ -433,7 +433,7 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 		private idService: IdService,
 		private httpRequestService: HttpRequestService,
 		private cacheService: CacheService,
-		private globalEventService: GlobalEventService,
+		private globalEventPublishService: GlobalEventPublishService,
 		private htmlTemplateService: HtmlTemplateService,
 		private rateLimiterService: RateLimiterService,
 		loggerService: LoggerService,
@@ -552,7 +552,7 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 				.returning(['id', 'userId'])
 				.execute();
 			for (const token of result.raw as Pick<MiAccessToken, 'id' | 'userId'>[]) {
-				this.globalEventService.publishInternalEvent('accessTokenRevoked', { id: token.id, userId: token.userId });
+				this.globalEventPublishService.publishInternalEvent('accessTokenRevoked', { id: token.id, userId: token.userId });
 			}
 		}
 	}
