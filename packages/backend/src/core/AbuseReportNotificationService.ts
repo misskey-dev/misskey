@@ -5,11 +5,11 @@
 
 import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { Brackets, In, IsNull, Not } from 'typeorm';
-import * as Redis from 'ioredis';
 import sanitizeHtml from 'sanitize-html';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
-import { GlobalEvents, GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventSubscriber, type InternalEvent } from '@/core/GlobalEventSubscriber.js';
 import type {
 	AbuseReportNotificationRecipientRepository,
 	MiAbuseReportNotificationRecipient,
@@ -27,15 +27,14 @@ import { IdService } from './IdService.js';
 
 @Injectable()
 export class AbuseReportNotificationService implements OnApplicationShutdown {
+	private readonly unsubscribe: () => void;
+
 	constructor(
 		@Inject(DI.meta)
 		private meta: MiMeta,
 
 		@Inject(DI.abuseReportNotificationRecipientRepository)
 		private abuseReportNotificationRecipientRepository: AbuseReportNotificationRecipientRepository,
-
-		@Inject(DI.redisForSub)
-		private redisForSub: Redis.Redis,
 
 		private idService: IdService,
 		private roleService: RoleService,
@@ -44,8 +43,9 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 		private moderationLogService: ModerationLogService,
 		private globalEventService: GlobalEventService,
 		private userEntityService: UserEntityService,
+		globalEventSubscriber: GlobalEventSubscriber,
 	) {
-		this.redisForSub.on('message', this.onMessage);
+		this.unsubscribe = globalEventSubscriber.subscribeInternal(this.onInternalEvent);
 	}
 
 	/**
@@ -394,24 +394,17 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	private async onMessage(_: string, data: string): Promise<void> {
-		const obj = JSON.parse(data);
-		if (obj.channel !== 'internal') {
-			return;
-		}
-
-		const { type } = obj.message as GlobalEvents['internal']['payload'];
+	private async onInternalEvent({ type }: InternalEvent): Promise<void> {
 		switch (type) {
 			case 'roleUpdated':
 			case 'roleDeleted':
 			case 'userRoleUnassigned': {
 				// 場合によってはキャッシュ更新よりも先にここが呼ばれてしまう可能性があるのでnextTickで遅延実行
-				process.nextTick(async () => {
-					const recipients = await this.abuseReportNotificationRecipientRepository.findBy({
-						userId: Not(IsNull()),
-					});
-					await this.removeUnauthorizedRecipientUsers(recipients);
+				await new Promise<void>(resolve => process.nextTick(resolve));
+				const recipients = await this.abuseReportNotificationRecipientRepository.findBy({
+					userId: Not(IsNull()),
 				});
+				await this.removeUnauthorizedRecipientUsers(recipients);
 				break;
 			}
 			default: {
@@ -422,7 +415,7 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 
 	@bindThis
 	public dispose(): void {
-		this.redisForSub.off('message', this.onMessage);
+		this.unsubscribe();
 	}
 
 	@bindThis
