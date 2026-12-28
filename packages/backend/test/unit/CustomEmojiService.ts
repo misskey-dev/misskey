@@ -44,6 +44,8 @@ describe('CustomEmojiService', () => {
 		service = app.get<CustomEmojiService>(CustomEmojiService);
 		emojisRepository = app.get<EmojisRepository>(DI.emojisRepository);
 		idService = app.get<IdService>(IdService);
+
+		return () => app.close();
 	});
 
 	describe('fetchEmojis', () => {

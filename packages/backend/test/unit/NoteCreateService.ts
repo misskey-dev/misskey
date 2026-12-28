@@ -21,6 +21,8 @@ describe('NoteCreateService', () => {
 			imports: [GlobalModule, CoreModule],
 		}).compile();
 		noteCreateService = app.get<NoteCreateService>(NoteCreateService);
+
+		return () => app.close();
 	});
 
 	describe('is-renote', () => {
