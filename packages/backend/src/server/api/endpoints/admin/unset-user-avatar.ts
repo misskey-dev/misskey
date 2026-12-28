@@ -8,7 +8,7 @@ import type { UsersRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { AccountUpdateService } from '@/core/AccountUpdateService.js';
 
@@ -36,7 +36,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 		private usersRepository: UsersRepository,
 
 		private moderationLogService: ModerationLogService,
-		private globalEventService: GlobalEventService,
+		private globalEventPublishService: GlobalEventPublishService,
 		private userEntityService: UserEntityService,
 		private accountUpdateService: AccountUpdateService,
 	) {
@@ -64,16 +64,16 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 			});
 
 			if (this.userEntityService.isLocalUser(user)) {
-				this.globalEventService.publishInternalEvent('localUserUpdated', { id: user.id });
+				this.globalEventPublishService.publishInternalEvent('localUserUpdated', { id: user.id });
 
-				this.globalEventService.publishMainStream(user.id, 'meUpdated', await this.userEntityService.pack(user.id, user, {
+				this.globalEventPublishService.publishMainStream(user.id, 'meUpdated', await this.userEntityService.pack(user.id, user, {
 					schema: 'MeDetailed',
 				}));
 
 				// フォロワーにUpdateを配信
 				this.accountUpdateService.publishToFollowers(user.id);
 			} else {
-				this.globalEventService.publishInternalEvent('remoteUserUpdated', { id: user.id });
+				this.globalEventPublishService.publishInternalEvent('remoteUserUpdated', { id: user.id });
 			}
 		});
 	}

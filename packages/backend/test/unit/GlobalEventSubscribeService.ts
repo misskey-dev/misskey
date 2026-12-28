@@ -7,15 +7,15 @@ import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from 'vitest';
 import type { Redis } from 'ioredis';
 import { loadConfig } from '@/config.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
-import { GlobalEventSubscriber } from '@/core/GlobalEventSubscriber.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
+import { GlobalEventSubscribeService } from '@/core/GlobalEventSubscribeService.js';
 import { logManager } from '@/logging/logging-runtime.js';
 
-describe('GlobalEventSubscriber', () => {
+describe('GlobalEventSubscribeService', () => {
 	const config = loadConfig();
 	const channels = config.redisEventChannels;
 	let redis: Redis;
-	let subscriber: GlobalEventSubscriber;
+	let subscriber: GlobalEventSubscribeService;
 	const message = { type: 'localUserUpdated', body: { id: 'alice' } };
 	const data = JSON.stringify({ channel: 'internal', message });
 
@@ -30,7 +30,7 @@ describe('GlobalEventSubscriber', () => {
 		redis = new EventEmitter() as Redis;
 		redis.subscribe = vi.fn().mockResolvedValue(2);
 		redis.unsubscribe = vi.fn().mockResolvedValue(1);
-		subscriber = new GlobalEventSubscriber(redis, config);
+		subscriber = new GlobalEventSubscribeService(redis, config);
 	});
 
 	afterEach(() => {
@@ -51,7 +51,7 @@ describe('GlobalEventSubscriber', () => {
 
 	test('publishes each event once on its host-specific Redis channel', () => {
 		redis.publish = vi.fn().mockResolvedValue(1);
-		const publisher = new GlobalEventService(config, redis);
+		const publisher = new GlobalEventPublishService(config, redis);
 		publisher.publishInternalEvent('localUserUpdated', message.body);
 		publisher.publishMainStream('alice', 'readAllNotifications');
 		publisher.publishBroadcastStream('emojiUpdated', { emojis: [] });
@@ -127,7 +127,7 @@ describe('GlobalEventSubscriber', () => {
 			emit(channel, payload);
 			return 1;
 		};
-		const publisher = new GlobalEventService(config, redis);
+		const publisher = new GlobalEventPublishService(config, redis);
 		const ignored = vi.fn();
 		const first = vi.fn();
 		const second = vi.fn();

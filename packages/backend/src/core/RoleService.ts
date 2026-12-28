@@ -23,8 +23,8 @@ import { bindThis } from '@/decorators.js';
 import { CacheService } from '@/core/CacheService.js';
 import type { RoleCondFormulaValue } from '@/models/Role.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
-import { GlobalEventSubscriber, type InternalEvent } from '@/core/GlobalEventSubscriber.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { IdService } from '@/core/IdService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import type { Packed } from '@/misc/json-schema.js';
@@ -157,16 +157,16 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 
 		private cacheService: CacheService,
 		private userEntityService: UserEntityService,
-		private globalEventService: GlobalEventService,
+		private globalEventPublishService: GlobalEventPublishService,
 		private idService: IdService,
 		private moderationLogService: ModerationLogService,
 		private fanoutTimelineService: FanoutTimelineService,
-		globalEventSubscriber: GlobalEventSubscriber,
+		globalEventSubscribeService: GlobalEventSubscribeService,
 	) {
 		this.rolesCache = new MemorySingleCache<DeepReadonly<MiRole>[]>(1000 * 60 * 60); // 1h
 		this.roleAssignmentByUserIdCache = new MemoryKVCache<MiRoleAssignment[]>(1000 * 60 * 5); // 5m
 
-		this.unsubscribe = globalEventSubscriber.subscribeInternal(this.onInternalEvent);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(this.onInternalEvent);
 	}
 
 	async onModuleInit() {
@@ -583,7 +583,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 			lastUsedAt: new Date(),
 		});
 
-		this.globalEventService.publishInternalEvent('userRoleAssigned', created);
+		this.globalEventPublishService.publishInternalEvent('userRoleAssigned', created);
 
 		const user = await this.usersRepository.findOneByOrFail({ id: userId });
 
@@ -626,7 +626,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 			lastUsedAt: now,
 		});
 
-		this.globalEventService.publishInternalEvent('userRoleUnassigned', existing);
+		this.globalEventPublishService.publishInternalEvent('userRoleUnassigned', existing);
 
 		if (moderator) {
 			const [user, role] = await Promise.all([
@@ -655,7 +655,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 
 			redisPipeline ??= this.redisForTimelines.pipeline();
 			this.fanoutTimelineService.push(`roleTimeline:${role.id}`, note.id, 1000, redisPipeline);
-			this.globalEventService.publishRoleTimelineStream(role.id, 'note', note);
+			this.globalEventPublishService.publishRoleTimelineStream(role.id, 'note', note);
 		}
 
 		redisPipeline?.exec();
@@ -685,7 +685,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 			policies: values.policies,
 		});
 
-		this.globalEventService.publishInternalEvent('roleCreated', created);
+		this.globalEventPublishService.publishInternalEvent('roleCreated', created);
 
 		if (moderator) {
 			this.moderationLogService.log(moderator, 'createRole', {
@@ -706,7 +706,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		});
 
 		const updated = await this.rolesRepository.findOneByOrFail({ id: role.id });
-		this.globalEventService.publishInternalEvent('roleUpdated', updated);
+		this.globalEventPublishService.publishInternalEvent('roleUpdated', updated);
 
 		if (moderator) {
 			this.moderationLogService.log(moderator, 'updateRole', {
@@ -720,7 +720,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	@bindThis
 	public async delete(role: MiRole, moderator?: MiUser): Promise<void> {
 		await this.rolesRepository.delete({ id: role.id });
-		this.globalEventService.publishInternalEvent('roleDeleted', role);
+		this.globalEventPublishService.publishInternalEvent('roleDeleted', role);
 
 		if (moderator) {
 			this.moderationLogService.log(moderator, 'deleteRole', {
