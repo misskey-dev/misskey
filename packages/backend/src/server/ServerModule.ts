@@ -5,6 +5,54 @@
 
 import { Module } from '@nestjs/common';
 import { CoreModule } from '@/core/CoreModule.js';
+import { AccountUpdateService } from '@/core/AccountUpdateService.js';
+import { AchievementService } from '@/core/AchievementService.js';
+import { CaptchaService } from '@/core/CaptchaService.js';
+import { ChannelFollowingService } from '@/core/ChannelFollowingService.js';
+import { ClipService } from '@/core/ClipService.js';
+import { DeleteAccountService } from '@/core/DeleteAccountService.js';
+import { FanoutTimelineEndpointService } from '@/core/FanoutTimelineEndpointService.js';
+import { FlashService } from '@/core/FlashService.js';
+import { NoteDraftService } from '@/core/NoteDraftService.js';
+import { RegistryApiService } from '@/core/RegistryApiService.js';
+import { SignupService } from '@/core/SignupService.js';
+import { UserAuthService } from '@/core/UserAuthService.js';
+import { UserRenoteMutingService } from '@/core/UserRenoteMutingService.js';
+import { UserSearchService } from '@/core/UserSearchService.js';
+import { UserService } from '@/core/UserService.js';
+import { UserSuspendService } from '@/core/UserSuspendService.js';
+import { WebAuthnService } from '@/core/WebAuthnService.js';
+import { WebhookTestService } from '@/core/WebhookTestService.js';
+
+import { AbuseReportNotificationRecipientEntityService } from '@/core/entities/AbuseReportNotificationRecipientEntityService.js';
+import { AbuseUserReportEntityService } from '@/core/entities/AbuseUserReportEntityService.js';
+import { AntennaEntityService } from '@/core/entities/AntennaEntityService.js';
+import { AppEntityService } from '@/core/entities/AppEntityService.js';
+import { AuthSessionEntityService } from '@/core/entities/AuthSessionEntityService.js';
+import { BlockingEntityService } from '@/core/entities/BlockingEntityService.js';
+import { ChannelEntityService } from '@/core/entities/ChannelEntityService.js';
+import { ClipEntityService } from '@/core/entities/ClipEntityService.js';
+import { FlashEntityService } from '@/core/entities/FlashEntityService.js';
+import { FlashLikeEntityService } from '@/core/entities/FlashLikeEntityService.js';
+import { FollowRequestEntityService } from '@/core/entities/FollowRequestEntityService.js';
+import { FollowingEntityService } from '@/core/entities/FollowingEntityService.js';
+import { GalleryLikeEntityService } from '@/core/entities/GalleryLikeEntityService.js';
+import { GalleryPostEntityService } from '@/core/entities/GalleryPostEntityService.js';
+import { HashtagEntityService } from '@/core/entities/HashtagEntityService.js';
+import { InstanceEntityService } from '@/core/entities/InstanceEntityService.js';
+import { InviteCodeEntityService } from '@/core/entities/InviteCodeEntityService.js';
+import { MetaEntityService } from '@/core/entities/MetaEntityService.js';
+import { ModerationLogEntityService } from '@/core/entities/ModerationLogEntityService.js';
+import { MutingEntityService } from '@/core/entities/MutingEntityService.js';
+import { NoteDraftEntityService } from '@/core/entities/NoteDraftEntityService.js';
+import { NoteFavoriteEntityService } from '@/core/entities/NoteFavoriteEntityService.js';
+import { NoteReactionEntityService } from '@/core/entities/NoteReactionEntityService.js';
+import { PageLikeEntityService } from '@/core/entities/PageLikeEntityService.js';
+import { RenoteMutingEntityService } from '@/core/entities/RenoteMutingEntityService.js';
+import { SigninEntityService } from '@/core/entities/SigninEntityService.js';
+import { SystemWebhookEntityService } from '@/core/entities/SystemWebhookEntityService.js';
+import { UserListEntityService } from '@/core/entities/UserListEntityService.js';
+
 import { ApiCallService } from './api/ApiCallService.js';
 import { FileServerService } from './FileServerService.js';
 import { HealthServerService } from './HealthServerService.js';
@@ -57,6 +105,54 @@ import { SigninWithPasskeyApiService } from './api/SigninWithPasskeyApiService.j
 		CoreModule,
 	],
 	providers: [
+		AccountUpdateService,
+		AchievementService,
+		CaptchaService,
+		ChannelFollowingService,
+		ClipService,
+		DeleteAccountService,
+		FanoutTimelineEndpointService,
+		FlashService,
+		NoteDraftService,
+		RegistryApiService,
+		SignupService,
+		UserAuthService,
+		UserRenoteMutingService,
+		UserSearchService,
+		UserService,
+		UserSuspendService,
+		WebAuthnService,
+		WebhookTestService,
+
+		AbuseReportNotificationRecipientEntityService,
+		AbuseUserReportEntityService,
+		AntennaEntityService,
+		AppEntityService,
+		AuthSessionEntityService,
+		BlockingEntityService,
+		ChannelEntityService,
+		ClipEntityService,
+		FlashEntityService,
+		FlashLikeEntityService,
+		FollowRequestEntityService,
+		FollowingEntityService,
+		GalleryLikeEntityService,
+		GalleryPostEntityService,
+		HashtagEntityService,
+		InstanceEntityService,
+		InviteCodeEntityService,
+		MetaEntityService,
+		ModerationLogEntityService,
+		MutingEntityService,
+		NoteDraftEntityService,
+		NoteFavoriteEntityService,
+		NoteReactionEntityService,
+		PageLikeEntityService,
+		RenoteMutingEntityService,
+		SigninEntityService,
+		SystemWebhookEntityService,
+		UserListEntityService,
+
 		ClientServerService,
 		ClientLoggerService,
 		HtmlTemplateService,

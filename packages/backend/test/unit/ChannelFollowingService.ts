@@ -5,10 +5,9 @@
 
 /* eslint-disable */
 
-import { afterEach, beforeEach, describe, expect, beforeAll, afterAll, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, beforeAll, afterAll, test, vi } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import { GlobalModule } from '@/GlobalModule.js';
-import { CoreModule } from '@/core/CoreModule.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { IdService } from '@/core/IdService.js';
 import {
@@ -100,10 +99,7 @@ describe('ChannelFollowingService', () => {
 
 	beforeAll(async () => {
 		app = await Test.createTestingModule({
-			imports: [
-				GlobalModule,
-				CoreModule,
-			],
+			imports: [GlobalModule],
 			providers: [
 				GlobalEventService,
 				IdService,
@@ -218,18 +214,27 @@ describe('ChannelFollowingService', () => {
 			expect(followings).toHaveLength(1);
 			expect(followings[0].followeeId).toBe(channel1.id);
 			expect(followings[0].followerId).toBe(alice.id);
+
+			// Redisの購読経由でキャッシュが更新されてからテストデータを削除
+			await vi.waitFor(async () => {
+				expect(await service.userFollowingChannelsCache.get(alice.id)).toEqual(new Set([channel1.id]));
+			});
 		});
 	});
 
 	describe('unfollow', () => {
 		test('default', async () => {
 			await createChannelFollowing({ followerId: alice.id, followeeId: channel1.id });
+			await service.userFollowingChannelsCache.fetch(alice.id);
 
 			await service.unfollow(alice, channel1);
 
 			const followings = await fetchChannelFollowing();
 
 			expect(followings).toHaveLength(0);
+			await vi.waitFor(async () => {
+				expect(await service.userFollowingChannelsCache.get(alice.id)).toBeUndefined();
+			});
 		});
 	});
 });
