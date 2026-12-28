@@ -11,6 +11,8 @@ on:
       - packages/misskey-js/**
       - packages-private/diagnostics-shared/**
       - packages-private/diagnostics-backend/**
+      - .github/misskey/configure-test.mjs
+      - .github/misskey/test.yml
       - .github/workflows/backend-diagnostics.inspect.yml
       - .github/workflows/backend-diagnostics.comment.yml
 
@@ -24,14 +26,14 @@ jobs:
       postgres:
         image: postgres:18
         ports:
-          - 54312:5432
+          - 5432
         env:
           POSTGRES_DB: test-misskey
           POSTGRES_HOST_AUTH_METHOD: trust
       redis:
         image: redis:8
         ports:
-          - 56312:6379
+          - 6379
 
     steps:
     # head は PR をマージした結果 (github.sha = refs/pull/<番号>/merge のコミット)、
@@ -69,21 +71,19 @@ jobs:
     - name: Check base pnpm-lock.yaml
       working-directory: base
       run: git diff --exit-code pnpm-lock.yaml
-    - name: Configure base
-      working-directory: base
-      run: cp .github/misskey/test.yml .config/default.yml
-    - name: Build base
-      working-directory: base
-      run: pnpm build
     - name: Install head dependencies
       working-directory: head
       run: pnpm i --frozen-lockfile
     - name: Check head pnpm-lock.yaml
       working-directory: head
       run: git diff --exit-code pnpm-lock.yaml
-    - name: Configure head
-      working-directory: head
-      run: cp .github/misskey/test.yml .config/default.yml
+    - name: Configure test services
+      env:
+        JOB_SERVICES: ${{ toJSON(job.services) }}
+      run: node head/.github/misskey/configure-test.mjs base head
+    - name: Build base
+      working-directory: base
+      run: pnpm build
     - name: Build head
       working-directory: head
       run: pnpm build
