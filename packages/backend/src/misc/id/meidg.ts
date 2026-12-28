@@ -14,6 +14,9 @@ export const meidgRegExp = /^g[0-9a-f]{23}$/;
 
 function getTime(time: number) {
 	if (time < 0) time = 0;
+	if (time === 0) {
+		return CHARS[0];
+	}
 
 	return time.toString(16).padStart(11, CHARS[0]);
 }

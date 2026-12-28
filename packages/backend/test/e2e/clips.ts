@@ -725,22 +725,24 @@ describe('クリップ', () => {
 			assert.deepStrictEqual(page2.map(x => x.clipId), [clipB.id]);
 		});
 
-		test('はuntilDateが0のとき空を返す。', async () => {
-			await favorite({ clipId: aliceClip.id });
-
-			// untilDate: 0 はエポック時点の日時境界として扱われる（日時条件なしにはならない）
-			const favorited = await myFavorites({ untilDate: 0 });
-			assert.deepStrictEqual(favorited, []);
-		});
-
-		test('はsinceDateが0のとき全件を古い順で返す。', async () => {
+		test('はsinceDateやuntilDateで絞り込める。', async () => {
 			const clipB = await create();
 			await favorite({ clipId: aliceClip.id });
 			await favorite({ clipId: clipB.id });
 
-			// sinceDate: 0 はエポック時点の日時境界として扱われ、sinceDateのみの場合は昇順で返る
-			const favorited = await myFavorites({ sinceDate: 0 });
-			assert.deepStrictEqual(favorited.map(x => x.clipId), [aliceClip.id, clipB.id]);
+			const now = Date.now();
+
+			// sinceDateのみの場合は昇順で返る
+			const since = await myFavorites({ sinceDate: now - 60_000 });
+			assert.deepStrictEqual(since.map(x => x.clipId), [aliceClip.id, clipB.id]);
+
+			// untilDateのみの場合は降順で返る
+			const until = await myFavorites({ untilDate: now + 60_000 });
+			assert.deepStrictEqual(until.map(x => x.clipId), [clipB.id, aliceClip.id]);
+
+			// 範囲外の日時は空を返す
+			assert.deepStrictEqual(await myFavorites({ sinceDate: now + 60_000 }), []);
+			assert.deepStrictEqual(await myFavorites({ untilDate: now - 60_000 }), []);
 		});
 
 		test('は11を超えて取得できる。', async () => {

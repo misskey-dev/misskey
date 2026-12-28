@@ -45,15 +45,14 @@ export class IdService {
 	 */
 	@bindThis
 	public gen(time?: number): string {
-		const t = (time == null || Number.isNaN(time) || (time > Date.now())) ? Date.now() : time;
+		const t = (!time || (time > Date.now())) ? Date.now() : time;
 
 		switch (this.method) {
 			case 'aid': return genAid(t);
 			case 'aidx': return genAidx(t);
 			case 'meid': return genMeid(t);
 			case 'meidg': return genMeidg(t);
-			// ulid ライブラリは 0 を渡すと現在日時に置き換えるため、0 は 1ms として扱う
-			case 'ulid': return ulid(t === 0 ? 1 : t);
+			case 'ulid': return ulid(t);
 			case 'objectid': return genObjectId(t);
 			default: throw new Error('unrecognized id generation method');
 		}
