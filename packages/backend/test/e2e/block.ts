@@ -22,12 +22,16 @@ describe('Block', () => {
 		alice = await signup({ username: 'alice' });
 		bob = await signup({ username: 'bob' });
 		carol = await signup({ username: 'carol' });
+
+		const block = await api('blocking/create', { userId: bob.id }, alice);
+		assert.strictEqual(block.status, 200);
 	}, 1000 * 60 * 2);
 
 	test('Block作成', async () => {
+		const [blocker, blocked] = await Promise.all([signup(), signup()]);
 		const res = await api('blocking/create', {
-			userId: bob.id,
-		}, alice);
+			userId: blocked.id,
+		}, blocker);
 
 		assert.strictEqual(res.status, 200);
 	});

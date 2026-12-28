@@ -385,18 +385,22 @@ describe('クリップ', () => {
 	});
 
 	test.each([
-		{ label: '' },
+		{ label: '本人アカウントから', user: () => alice },
 		{ label: '他人アカウントから', user: () => bob },
-	])('の一覧が$label取得できる', async () => {
+	])('の一覧が$label取得できる', async ({ user }) => {
 		const clips = await createMany({ isPublic: true });
+		const viewer = user();
 		const res = await usersClips({
 			userId: alice.id,
-		});
+		}, { user: viewer });
+
+		// notesCount は所有者本人にだけ返る。
+		const expected = viewer.id === alice.id ? clips : clips.map(({ notesCount, ...clip }) => clip);
 
 		// 返ってくる配列には順序保障がないのでidでソートして厳密比較
 		assert.deepStrictEqual(
 			res.sort(compareBy<Misskey.entities.Clip>(s => s.id)),
-			clips.sort(compareBy(s => s.id)));
+			expected.sort(compareBy(s => s.id)));
 
 		// 認証状態で見たときだけisFavoritedが入っている
 		for (const clip of res) {

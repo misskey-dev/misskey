@@ -41,6 +41,13 @@ pnpm --filter backend test -- packages/backend/test/unit/activitypub.ts
 pnpm --filter backend test:e2e -- packages/backend/test/e2e/nodeinfo.ts
 ```
 
+### バックエンドのユニットテストを追加する
+
+テストごとに Nest モジュールを作り直す場合も、同じファイル内ではスキーマを再利用できます。
+`DI.db` を上書きし、各テストで作成したデータをすべて削除する方法は、[RoleService のテスト](../../packages/backend/test/unit/RoleService.ts)を参照してください。
+
+Vitest は `test/unit` 配下のすべての TypeScript ファイルをテストとして収集するため、共通のヘルパーは `test/prelude` に置いてください。
+
 ### Running Multiple-server E2E Tests
 See [`/packages/backend/test-federation/README.md`](/packages/backend/test-federation/README.md).
 

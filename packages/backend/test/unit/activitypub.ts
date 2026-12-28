@@ -157,9 +157,12 @@ describe('ActivityPub', () => {
 		// Prevent ApPersonService from fetching instance, as it causes Jest import-after-test error
 		const federatedInstanceService = app.get<FederatedInstanceService>(FederatedInstanceService);
 		vi.spyOn(federatedInstanceService, 'fetch').mockImplementation(() => new Promise(() => { }));
+
+		return () => app.close();
 	});
 
 	beforeEach(() => {
+		updateMeta(metaInitial);
 		resolver.clear();
 	});
 
