@@ -86,8 +86,11 @@ function releaseFocusTrap(el: HTMLElement, isRoot = true): void {
 	}
 }
 
-function applyFocusTrap(el: HTMLElement, hasInteractionWithOtherFocusTrappedEls: boolean, owner: HTMLElement): void {
-	if (el.inert === true) {
+// With recordOnly, only records which elements the trap of `owner` would make inert, without
+// touching the DOM. A lower trap registered under an active upper trap uses this, so the
+// background stays inert while the lower trap remains after the upper one is released.
+function applyFocusTrap(el: HTMLElement, hasInteractionWithOtherFocusTrappedEls: boolean, owner: HTMLElement, recordOnly = false): void {
+	if (!recordOnly && el.inert === true) {
 		el.inert = false;
 	}
 
@@ -103,7 +106,7 @@ function applyFocusTrap(el: HTMLElement, hasInteractionWithOtherFocusTrappedEls:
 				) &&
 				!ignoreElements.includes(siblingEl.tagName.toLowerCase())
 			) {
-				siblingEl.inert = true;
+				if (!recordOnly) siblingEl.inert = true;
 				let owned = inertOwners.get(owner);
 				if (owned == null) {
 					owned = new Set();
@@ -112,7 +115,7 @@ function applyFocusTrap(el: HTMLElement, hasInteractionWithOtherFocusTrappedEls:
 				owned.add(siblingEl);
 			}
 		});
-		applyFocusTrap(el.parentElement, hasInteractionWithOtherFocusTrappedEls, owner);
+		applyFocusTrap(el.parentElement, hasInteractionWithOtherFocusTrappedEls, owner, recordOnly);
 	}
 }
 
@@ -122,6 +125,7 @@ export function focusTrap(el: HTMLElement, { zIndex, hasInteractionWithOtherFocu
 	if (highestZIndexElement != null && zIndex < highestZIndexElement.zIndex) {
 		// Keep the lower layer registered so it can become active when the higher layer is released.
 		focusTrapElements.set(el, zIndex);
+		applyFocusTrap(el, hasInteractionWithOtherFocusTrappedEls, el, true);
 		applyFocusTrap(highestZIndexElement.el, hasInteractionWithOtherFocusTrappedEls, highestZIndexElement.el);
 	} else {
 		applyFocusTrap(el, hasInteractionWithOtherFocusTrappedEls, el);

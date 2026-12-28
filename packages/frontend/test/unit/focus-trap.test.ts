@@ -37,4 +37,25 @@ describe('focusTrap', () => {
 		signinTrap.release();
 		assert.strictEqual(outside.inert, false);
 	});
+
+	test('keeps the background inert for a lower trap registered after an upper trap', () => {
+		const body = window.document.body;
+		const background = window.document.createElement('div');
+		body.append(background);
+		const upper = window.document.createElement('div');
+		body.append(upper);
+		const lower = window.document.createElement('div');
+		body.append(lower);
+		const upperTrap = focusTrap(upper, { zIndex: 2 });
+		const lowerTrap = focusTrap(lower, { zIndex: 1 });
+		assert.strictEqual(background.inert, true);
+		assert.strictEqual(lower.inert, true);
+
+		upperTrap.release();
+		assert.strictEqual(background.inert, true);
+		assert.strictEqual(lower.inert, false);
+
+		lowerTrap.release();
+		assert.strictEqual(background.inert, false);
+	});
 });
