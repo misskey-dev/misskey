@@ -29,7 +29,8 @@ export const packedDriveFileSchema = {
 		},
 		md5: {
 			type: 'string',
-			optional: false, nullable: false,
+			optional: false, nullable: true,
+			description: 'Null for remote attachments that exceeded the download limit.',
 			format: 'md5',
 			example: '15eca7fba0480996e2245f5185bf39f2',
 		},

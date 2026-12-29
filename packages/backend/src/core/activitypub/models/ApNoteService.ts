@@ -233,7 +233,7 @@ export class ApNoteService {
 
 		for (const attach of toArray(note.attachment)) {
 			attach.sensitive ??= note.sensitive;
-			const file = await this.apImageService.resolveImage(actor, attach);
+			const file = await this.apImageService.resolveImage(actor, attach, { allowOversizedLink: true });
 			if (file) files.push(file);
 		}
 

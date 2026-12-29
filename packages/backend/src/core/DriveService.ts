@@ -31,7 +31,7 @@ import { createTemp } from '@/misc/create-temp.js';
 import DriveChart from '@/core/chart/charts/drive.js';
 import PerUserDriveChart from '@/core/chart/charts/per-user-drive.js';
 import InstanceChart from '@/core/chart/charts/instance.js';
-import { DownloadService } from '@/core/DownloadService.js';
+import { DownloadService, DownloadSizeExceededError } from '@/core/DownloadService.js';
 import { S3Service, type S3UploadSource } from '@/core/S3Service.js';
 import { InternalStorageService } from '@/core/InternalStorageService.js';
 import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
@@ -608,56 +608,90 @@ export class DriveService {
 		if (info.sensitive && this.meta.setSensitiveFlagAutomatically) file.isSensitive = true;
 		if (userRoleNSFW) file.isSensitive = true;
 
-		if (url !== null) {
-			file.src = url;
-
-			if (isLink) {
-				file.url = url;
-				// ローカルプロキシ用
-				file.accessKey = randomUUID();
-				file.thumbnailAccessKey = 'thumbnail-' + randomUUID();
-				file.webpublicAccessKey = 'webpublic-' + randomUUID();
-			}
-		}
-
-		if (uri !== null) {
-			file.uri = uri;
-		}
-
+		file.src = url;
+		file.uri = uri;
 		if (isLink) {
-			try {
-				file.size = 0;
-				file.md5 = info.md5;
-				file.name = detectedName;
-				file.type = info.type.mime;
-				file.storedInternal = false;
-
-				file = await this.driveFilesRepository.insertOne(file);
-			} catch (err) {
-			// duplicate key error (when already registered)
-				if (isDuplicateKeyValueError(err)) {
-					this.registerLogger.info(`already registered ${file.uri}`);
-
-					file = await this.driveFilesRepository.findOneBy({
-						uri: file.uri!,
-						userId: user ? user.id : IsNull(),
-					}) as MiDriveFile;
-				} else {
-					this.registerLogger.error(err as Error);
-					throw err;
-				}
-			}
-		} else {
-			file = await (this.save(file, path, detectedName, info.type.mime, info.md5, info.size));
+			file.md5 = info.md5;
+			file.name = detectedName;
+			file.type = info.type.mime;
+			return this.saveLink(file, url);
 		}
 
+		file = await this.save(file, path, detectedName, info.type.mime, info.md5, info.size);
+		return this.postRegister(file);
+	}
+
+	/** 容量超過で実体を取得できなかったリモートノート添付。 */
+	@bindThis
+	public async addOversizedLink(user: MiRemoteUser, { url, name, type, comment, isSensitive }: Pick<MiDriveFile, 'url' | 'name' | 'type' | 'comment' | 'isSensitive'>): Promise<MiDriveFile> {
+		const metadata = {
+			userId: user.id,
+			uri: url,
+			name: this.driveFileEntityService.validateFileName(name) ? name : 'untitled',
+			type,
+			// 実体を検査できないため、リモートの自動判定対象は安全側に倒す。
+			isSensitive: isSensitive
+				|| this.meta.sensitiveMediaDetection === 'all'
+				|| this.meta.sensitiveMediaDetection === 'remote'
+				|| this.utilityService.isMediaSilencedHost(this.meta.mediaSilencedHosts, user.host)
+				|| (await this.roleService.getUserPolicies(user.id)).alwaysMarkNsfw,
+		};
+
+		// 同じURLでも投稿ごとにALTや表示形式が異なることがある。
+		const matched = await this.driveFilesRepository.findOneBy({
+			...metadata,
+			isLink: true,
+			md5: IsNull(),
+			comment: comment ?? IsNull(),
+		});
+		if (matched) return matched;
+
+		const file = Object.assign(new MiDriveFile(), metadata, { comment });
+		file.id = this.idService.gen();
+		file.userHost = user.host;
+		file.src = url;
+		file.md5 = null;
+		file.properties = {};
+		return this.saveLink(file, url);
+	}
+
+	@bindThis
+	private async saveLink(file: MiDriveFile, url: string | null): Promise<MiDriveFile> {
+		file.isLink = true;
+		file.size = 0;
+		file.storedInternal = false;
+		if (url !== null) {
+			file.url = url;
+			file.accessKey = randomUUID();
+			file.thumbnailAccessKey = 'thumbnail-' + randomUUID();
+			file.webpublicAccessKey = 'webpublic-' + randomUUID();
+		}
+
+		let saved: MiDriveFile;
+		try {
+			saved = await this.driveFilesRepository.insertOne(file);
+		} catch (err) {
+			if (!isDuplicateKeyValueError(err) || file.uri == null || file.md5 == null) throw err;
+			return this.driveFilesRepository.findOneByOrFail({
+				uri: file.uri,
+				userId: file.userId ?? IsNull(),
+				isLink: true,
+				md5: file.md5,
+			});
+		}
+		return this.postRegister(saved);
+	}
+
+	@bindThis
+	private postRegister(file: MiDriveFile): MiDriveFile {
 		this.registerLogger.succ(`drive file has been created ${file.id}`);
 
-		if (user) {
+		const userId = file.userId;
+		if (userId) {
 			this.driveFileEntityService.pack(file, { self: true }).then(packedFile => {
 				// Publish driveFileCreated event
-				this.globalEventPublishService.publishMainStream(user.id, 'driveFileCreated', packedFile);
-				this.globalEventPublishService.publishDriveStream(user.id, 'fileCreated', packedFile);
+				this.globalEventPublishService.publishMainStream(userId, 'driveFileCreated', packedFile);
+				this.globalEventPublishService.publishDriveStream(userId, 'fileCreated', packedFile);
 			});
 		}
 
@@ -893,6 +927,7 @@ export class DriveService {
 			this.downloaderLogger.succ(`Got: ${driveFile.id}`);
 			return driveFile!;
 		} catch (err) {
+			if (err instanceof DownloadSizeExceededError) throw err;
 			this.downloaderLogger.error(`Failed to create drive file: ${err}`, {
 				url: url,
 				e: err,

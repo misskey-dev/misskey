@@ -89,7 +89,25 @@ export class DriveFileEntityService {
 	}
 
 	@bindThis
+	public usesDummyImage(file: MiDriveFile): boolean {
+		if (!file.isLink || file.userHost == null || file.md5 !== null) return false;
+		return file.type === 'application/octet-stream' || (!this.config.externalMediaProxyEnabled && this.meta.proxyRemoteFiles);
+	}
+
+	@bindThis
+	private getDisplayInfo(file: MiDriveFile, self: boolean) {
+		const dummy = !self && this.usesDummyImage(file);
+		return {
+			name: dummy ? 'dummy.png' : file.name,
+			type: dummy ? 'image/png' : file.type,
+			url: self ? file.url : this.getPublicUrl(file),
+			thumbnailUrl: this.getThumbnailUrl(file),
+		};
+	}
+
+	@bindThis
 	public getThumbnailUrl(file: MiDriveFile): string | null {
+		if (this.usesDummyImage(file)) return this.getPublicUrl(file);
 		if (file.type.startsWith('video')) {
 			if (file.thumbnailUrl) return file.thumbnailUrl;
 
@@ -113,6 +131,7 @@ export class DriveFileEntityService {
 
 	@bindThis
 	public getPublicUrl(file: MiDriveFile, mode?: 'avatar'): string { // static = thumbnail
+		if (this.usesDummyImage(file)) return `${this.config.url}/client-assets/dummy.png`;
 		// リモートかつメディアプロキシ
 		if (file.uri != null && file.userHost != null && this.config.externalMediaProxyEnabled) {
 			return this.getProxiedUrl(file.uri, mode);
@@ -202,15 +221,12 @@ export class DriveFileEntityService {
 		return await awaitAll<Packed<'DriveFile'>>({
 			id: file.id,
 			createdAt: this.idService.parse(file.id).date.toISOString(),
-			name: file.name,
-			type: file.type,
+			...this.getDisplayInfo(file, opts.self),
 			md5: file.md5,
 			size: file.size,
 			isSensitive: file.isSensitive,
 			blurhash: file.blurhash,
 			properties: opts.self ? file.properties : this.getPublicProperties(file),
-			url: opts.self ? file.url : this.getPublicUrl(file),
-			thumbnailUrl: this.getThumbnailUrl(file),
 			comment: file.comment,
 			folderId: file.folderId,
 			folder: opts.detail && file.folderId ? this.driveFolderEntityService.pack(file.folderId, {
@@ -241,15 +257,12 @@ export class DriveFileEntityService {
 		return await awaitAll<Packed<'DriveFile'>>({
 			id: file.id,
 			createdAt: this.idService.parse(file.id).date.toISOString(),
-			name: file.name,
-			type: file.type,
+			...this.getDisplayInfo(file, opts.self),
 			md5: file.md5,
 			size: file.size,
 			isSensitive: file.isSensitive,
 			blurhash: file.blurhash,
 			properties: opts.self ? file.properties : this.getPublicProperties(file),
-			url: opts.self ? file.url : this.getPublicUrl(file),
-			thumbnailUrl: this.getThumbnailUrl(file),
 			comment: file.comment,
 			folderId: file.folderId,
 			folder: opts.detail && file.folderId ? (hint?.packedFolder ?? this.driveFolderEntityService.pack(file.folderId, {

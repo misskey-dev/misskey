@@ -26,10 +26,14 @@ import { GlobalModule } from '@/GlobalModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
 import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
 import { LoggerService } from '@/core/LoggerService.js';
-import { MiMeta, MiNote, UserProfilesRepository } from '@/models/_.js';
+import { DriveFilesRepository, MiMeta, MiNote, UserProfilesRepository } from '@/models/_.js';
+import type { Config } from '@/config.js';
+import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
+import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
+import { isQuote, isRenote } from '@/misc/is-renote.js';
 import { DI } from '@/di-symbols.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
-import { DownloadService } from '@/core/DownloadService.js';
+import { DownloadService, DownloadSizeExceededError } from '@/core/DownloadService.js';
 import { genAidx } from '@/misc/id/aidx.js';
 
 const _filename = fileURLToPath(import.meta.url);
@@ -94,6 +98,11 @@ async function createRandomRemoteUser(
 
 describe('ActivityPub', () => {
 	let userProfilesRepository: UserProfilesRepository;
+	let files: DriveFilesRepository;
+	let downloader: DownloadService;
+	let fileEntity: DriveFileEntityService;
+	let noteEntity: NoteEntityService;
+	let config: Config;
 	let imageService: ApImageService;
 	let noteService: ApNoteService;
 	let personService: ApPersonService;
@@ -104,6 +113,7 @@ describe('ActivityPub', () => {
 	const metaInitial = {
 		cacheRemoteFiles: true,
 		cacheRemoteSensitiveFiles: true,
+		proxyRemoteFiles: true,
 		enableFanoutTimeline: true,
 		enableFanoutTimelineDbFallback: true,
 		perUserHomeTimelineCacheMax: 100,
@@ -128,6 +138,10 @@ describe('ActivityPub', () => {
 		})
 			.overrideProvider(DownloadService).useValue({
 				async downloadUrl(url: string, path: string): Promise<{ filename: string }> {
+					if (url.endsWith('/large')) throw new DownloadSizeExceededError('large.mp4', 'Video/MP4; codecs=avc1');
+					if (url.endsWith('/no-type')) throw new DownloadSizeExceededError('large');
+					if (url.endsWith('/interrupted')) throw new Error('Premature close');
+					if (url.endsWith('/last.jpg')) fs.copyFileSync(_dirname + '/../resources/192.jpg', path);
 					if (url.endsWith('.png')) {
 						fs.copyFileSync(
 							_dirname + '/../resources/hw.png',
@@ -146,6 +160,11 @@ describe('ActivityPub', () => {
 		app.enableShutdownHooks();
 
 		userProfilesRepository = app.get(DI.userProfilesRepository);
+		files = app.get(DI.driveFilesRepository);
+		downloader = app.get(DownloadService);
+		fileEntity = app.get(DriveFileEntityService);
+		noteEntity = app.get(NoteEntityService);
+		config = app.get(DI.config);
 
 		noteService = app.get<ApNoteService>(ApNoteService);
 		personService = app.get<ApPersonService>(ApPersonService);
@@ -463,6 +482,154 @@ describe('ActivityPub', () => {
 
 			const quotedNote = await noteService.fetchNote(quoted.id);
 			assert.strictEqual(created.renoteId, quotedNote?.id);
+		});
+	});
+
+	describe('Oversized attachments', () => {
+		const large: IApDocument = { type: 'Document', url: host + '/large', name: 'ALT' };
+		const publicTo = ['https://www.w3.org/ns/activitystreams#Public'];
+
+		test.each([true, false])('keeps order and metadata with cacheRemoteFiles=%s', async cacheRemoteFiles => {
+			meta.cacheRemoteFiles = cacheRemoteFiles;
+			const actor = createRandomActor();
+			resolver.register(actor.id, actor);
+			const post = createRandomNote(actor);
+			post.to = publicTo;
+			post.attachment = [{ type: 'Image', url: host + '/first.png' }, { ...large }, { type: 'Image', url: host + '/last.jpg' }];
+			const note = await noteService.createNote(post, undefined, resolver, true);
+			assert.ok(note);
+			assert.strictEqual(note.text, post.content);
+			const saved = await Promise.all(note.fileIds.map(id => files.findOneByOrFail({ id })));
+			assert.deepStrictEqual(saved.map(f => f.uri), [host + '/first.png', large.url, host + '/last.jpg']);
+			const link = saved[1];
+			assert.strictEqual(link.md5, null);
+			assert.strictEqual(link.isLink, true);
+			assert.strictEqual(link.storedInternal, false);
+			assert.strictEqual(link.type, 'video/mp4');
+			assert.strictEqual(link.name, 'large.mp4');
+			assert.strictEqual(link.comment, 'ALT');
+			const packed = await noteEntity.pack(note);
+			assert.deepStrictEqual(packed.files?.map(f => f.id), note.fileIds);
+			const dummy = await fileEntity.pack(link);
+			assert.strictEqual(dummy.url, config.url + '/client-assets/dummy.png');
+			assert.strictEqual(dummy.thumbnailUrl, dummy.url);
+			assert.strictEqual(dummy.type, 'image/png');
+			assert.strictEqual(packed.files?.[1].url, dummy.url);
+			assert.strictEqual((await rendererService.renderNote(note)).attachment?.length, 2);
+		});
+
+		test('keeps attachment-only quotes and hides files on restricted notes', async () => {
+			const actor = createRandomActor();
+			resolver.register(actor.id, actor);
+			const original = await noteService.createNote({ ...createRandomNote(actor), to: publicTo }, undefined, resolver, true);
+			assert.ok(original);
+			const post = createRandomNote(actor);
+			delete post.content;
+			post.quoteUrl = original.uri!;
+			post.to = [actor.id + '/followers'];
+			post.sensitive = true;
+			post.attachment = [{ ...large }];
+			const note = await noteService.createNote(post, undefined, resolver, true);
+			assert.ok(note && isRenote(note) && isQuote(note));
+			assert.strictEqual(note.renoteId, original.id);
+			assert.strictEqual(note.fileIds.length, 1);
+			assert.ok((await files.findOneByOrFail({ id: note.fileIds[0] })).isSensitive);
+			assert.deepStrictEqual((await noteEntity.pack(note)).files, []);
+		});
+
+		test('keeps ALT separate across notes with the same attachment URL', async () => {
+			const actor = createRandomActor();
+			resolver.register(actor.id, actor);
+			const create = async (to: string[], name: string | null) => {
+				const post = { ...createRandomNote(actor), to, attachment: [{ ...large, name }] };
+				const note = await noteService.createNote(post, undefined, resolver, true);
+				assert.ok(note);
+				return note;
+			};
+			const restricted = await create([actor.id + '/followers'], 'private ALT');
+			const published = await create(publicTo, null);
+			assert.strictEqual((await noteEntity.pack(published)).files?.[0].comment, null);
+			assert.strictEqual((await fileEntity.pack(restricted.fileIds[0])).comment, 'private ALT');
+			assert.deepStrictEqual((await create(publicTo, null)).fileIds, published.fileIds);
+		});
+
+		test('reuses oversized links only for the same owner and matching metadata', async () => {
+			const user = await createRandomRemoteUser(resolver, personService);
+			const resolve = () => imageService.resolveImage(user, large, { allowOversizedLink: true });
+			const first = await resolve();
+			assert.ok(first && !first.isSensitive);
+			assert.strictEqual((await resolve())?.id, first.id);
+			assert.strictEqual(await files.countBy({ userId: user.id, uri: host + '/large' }), 1);
+			const other = await createRandomRemoteUser(resolver, personService);
+			const separate = await imageService.resolveImage(other, large, { allowOversizedLink: true });
+			assert.ok(separate && separate.id !== first.id);
+			vi.spyOn(downloader, 'downloadUrl').mockRejectedValueOnce(new DownloadSizeExceededError('renamed.mp4', 'video/mp4'));
+			assert.strictEqual((await resolve())?.name, 'renamed.mp4');
+			meta.mediaSilencedHosts = [user.host];
+			const sensitive = await resolve();
+			assert.ok(sensitive?.isSensitive && sensitive.id !== first.id);
+			meta.mediaSilencedHosts = [];
+			assert.strictEqual((await resolve())?.id, first.id);
+			assert.strictEqual((await fileEntity.pack(first.id)).isSensitive, false);
+			meta.sensitiveMediaDetection = 'remote';
+			assert.strictEqual((await resolve())?.id, sensitive.id);
+		});
+
+		test('keeps an attachment-only note and allows a later successful download of the same URL', async () => {
+			const actor = createRandomActor();
+			resolver.register(actor.id, actor);
+			const user = await personService.createPerson(actor.id, resolver);
+			const post = createRandomNote(actor);
+			delete post.content;
+			post.to = publicTo;
+			post.attachment = [{ ...large }];
+			const note = await noteService.createNote(post, undefined, resolver, true);
+			assert.ok(note);
+			assert.strictEqual(note.text, null);
+			assert.strictEqual(note.fileIds.length, 1);
+			assert.deepStrictEqual((await noteService.resolveNote(post.id))?.fileIds, note.fileIds);
+			vi.spyOn(downloader, 'downloadUrl').mockImplementationOnce(async (_, path) => {
+				fs.copyFileSync(_dirname + '/../resources/hw.png', path);
+				return { filename: 'normal.png' };
+			});
+			const downloaded = await imageService.resolveImage(user, large);
+			assert.ok(downloaded?.md5);
+			assert.notStrictEqual(downloaded.id, note.fileIds[0]);
+			const duplicate = await imageService.resolveImage(user, { ...large, url: host + '/normal.png' });
+			assert.strictEqual(duplicate?.id, downloaded.id);
+		});
+
+		test('uses current delivery settings and rejects conflicting or unsupported types', async ({ onTestFinished }) => {
+			const user = await createRandomRemoteUser(resolver, personService);
+			const resolve = async (path: string, mediaType?: string) => {
+				const file = await imageService.resolveImage(user, { type: 'Document', url: host + path, mediaType }, { allowOversizedLink: true });
+				assert.ok(file);
+				return file;
+			};
+			const image = await resolve('/no-type', 'image/jpeg');
+			const video = await resolve('/large');
+			meta.proxyRemoteFiles = false;
+			assert.strictEqual((await fileEntity.pack(image)).url, image.uri);
+			const original = { externalMediaProxyEnabled: config.externalMediaProxyEnabled, mediaProxy: config.mediaProxy };
+			onTestFinished(() => { Object.assign(config, original); });
+			Object.assign(config, { externalMediaProxyEnabled: true, mediaProxy: 'https://proxy.test' });
+			meta.proxyRemoteFiles = true;
+			const packed = await fileEntity.pack(image);
+			assert.strictEqual(packed.type, 'image/jpeg');
+			assert.strictEqual(new URL(packed.url).origin, config.mediaProxy);
+			assert.strictEqual(new URL(packed.thumbnailUrl!).searchParams.get('url'), image.uri);
+			assert.strictEqual(new URL((await fileEntity.pack(video)).url).searchParams.get('url'), video.uri);
+			for (const [path, mediaType] of [['/large', 'image/png'], ['/no-type', 'text/html'], ['/no-type', undefined]] as const) {
+				const unsupported = await resolve(path, mediaType);
+				assert.strictEqual(unsupported.type, 'application/octet-stream');
+				assert.strictEqual((await fileEntity.pack(unsupported)).name, 'dummy.png');
+			}
+		});
+
+		test('propagates other failures and does not opt in profile images', async () => {
+			const user = await createRandomRemoteUser(resolver, personService);
+			await assert.rejects(imageService.resolveImage(user, large), DownloadSizeExceededError);
+			await assert.rejects(imageService.resolveImage(user, { ...large, url: host + '/interrupted' }, { allowOversizedLink: true }), /Premature close/);
 		});
 	});
 

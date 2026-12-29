@@ -4,6 +4,7 @@
  */
 
 import * as fs from 'node:fs';
+import { Transform } from 'node:stream';
 import * as stream from 'node:stream/promises';
 import { Inject, Injectable } from '@nestjs/common';
 import chalk from 'chalk';
@@ -18,6 +19,13 @@ import { LoggerService } from '@/core/LoggerService.js';
 import type Logger from '@/logger.js';
 
 import { bindThis } from '@/decorators.js';
+
+export class DownloadSizeExceededError extends Error {
+	constructor(public readonly filename: string, public readonly contentType?: string) {
+		super('Download exceeds the configured maximum file size.');
+		this.name = 'DownloadSizeExceededError';
+	}
+}
 
 @Injectable()
 export class DownloadService {
@@ -45,6 +53,8 @@ export class DownloadService {
 
 		const urlObj = new URL(url);
 		let filename = urlObj.pathname.split('/').pop() ?? 'untitled';
+		let contentType: string | undefined;
+		let sizeError: DownloadSizeExceededError | undefined;
 
 		const req = got.stream(url, {
 			headers: {
@@ -83,15 +93,7 @@ export class DownloadService {
 			},
 			enableUnixSockets: false,
 		}).on('response', (res: Got.Response) => {
-			const contentLength = res.headers['content-length'];
-			if (contentLength != null) {
-				const size = Number(contentLength);
-				if (size > maxSize) {
-					this.logger.warn(`maxSize exceeded (${size} > ${maxSize}) on response`);
-					req.destroy();
-				}
-			}
-
+			contentType = res.headers['content-type'];
 			const contentDisposition = res.headers['content-disposition'];
 			if (contentDisposition != null) {
 				try {
@@ -103,16 +105,31 @@ export class DownloadService {
 					this.logger.warn(`Failed to parse content-disposition: ${contentDisposition}`, { stack: e });
 				}
 			}
-		}).on('downloadProgress', (progress: Got.Progress) => {
-			if (progress.transferred > maxSize) {
-				this.logger.warn(`maxSize exceeded (${progress.transferred} > ${maxSize}) on downloadProgress`);
+			const size = Number(res.headers['content-length']);
+			if (size > maxSize) {
+				this.logger.warn(`maxSize exceeded (${size} > ${maxSize}) on response`);
+				sizeError = new DownloadSizeExceededError(filename, contentType);
 				req.destroy();
 			}
 		});
 
+		let received = 0;
+		const sizeLimit = new Transform({
+			transform: (chunk: Buffer, _encoding, callback) => {
+				received += chunk.length;
+				if (received > maxSize) {
+					this.logger.warn(`maxSize exceeded (${received} > ${maxSize}) during download`);
+					callback(new DownloadSizeExceededError(filename, contentType));
+					return;
+				}
+				callback(null, chunk);
+			},
+		});
+
 		try {
-			await stream.pipeline(req, fs.createWriteStream(path));
+			await stream.pipeline(req, sizeLimit, fs.createWriteStream(path));
 		} catch (e) {
+			if (sizeError) throw sizeError;
 			if (e instanceof Got.HTTPError) {
 				throw new StatusError(`${e.response.statusCode} ${e.response.statusMessage}`, e.response.statusCode, e.response.statusMessage);
 			} else {
