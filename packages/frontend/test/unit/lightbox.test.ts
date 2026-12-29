@@ -4,7 +4,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render } from '@testing-library/vue';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import { nextTick } from 'vue';
 import { preferState } from '../setup.unit.js';
 import MkLightboxItem from '@/components/MkLightbox.item.vue';
@@ -47,6 +47,18 @@ function pointer(target: Element, type: string, x: number, y: number, pointerId 
 	return fireEvent(target, new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId, pointerType: 'touch' }));
 }
 
+async function movePinch(main: HTMLElement, endX: number) {
+	await pointer(main, 'pointerdown', 100, 200);
+	await pointer(main, 'pointerdown', 300, 200, 2);
+	await pointer(main, 'pointermove', endX, 200, 2);
+}
+
+async function pinch(main: HTMLElement, endX: number) {
+	await movePinch(main, endX);
+	await pointer(main, 'pointerup', endX, 200, 2);
+	await pointer(main, 'pointerup', 100, 200);
+}
+
 async function tap(main: HTMLElement, x: number, y: number, endX = x, endY = y) {
 	await pointer(main.querySelector('img, video') ?? main, 'pointerdown', x, y);
 	await pointer(main, 'pointerup', endX, endY);
@@ -64,12 +76,88 @@ function touchstart(main: HTMLElement, x: number, y: number) {
 beforeEach(() => {
 	state.touch = true;
 	state.hidden = false;
+	preferState.animation = false;
 	preferState.useNativeUiForVideoAudioPlayer = false;
 });
 
 afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();
+});
+
+describe('Lightbox image loading', () => {
+	test('keeps the thumbnail visible until the original image is decoded', async () => {
+		const decoded = Promise.withResolvers<void>();
+		vi.spyOn(HTMLImageElement.prototype, 'decode').mockReturnValue(decoded.promise);
+		const view = setup({ thumbnailUrl: '/thumbnail.png', sourceElement: document.createElement('img') });
+		const [thumbnail, original] = view.main.querySelectorAll('img');
+
+		await fireEvent.load(thumbnail);
+		await fireEvent.load(original);
+		expect(thumbnail.isConnected).toBe(true);
+		expect(original.style.visibility).toBe('hidden');
+
+		decoded.resolve();
+		await decoded.promise;
+		await nextTick();
+		expect(thumbnail.isConnected).toBe(false);
+		expect(original.style.visibility).toBe('');
+	});
+
+	test('shows a decoded original without waiting for the thumbnail to load', async () => {
+		vi.spyOn(HTMLImageElement.prototype, 'decode').mockResolvedValue();
+		const view = setup({ thumbnailUrl: '/thumbnail.png' });
+		const [thumbnail, original] = view.main.querySelectorAll('img');
+		await waitFor(() => expect(thumbnail.isConnected).toBe(false));
+		expect(original.style.visibility).toBe('');
+	});
+
+	test('keeps the thumbnail and stops loading if decoding fails', async () => {
+		vi.spyOn(HTMLImageElement.prototype, 'decode').mockRejectedValue(new DOMException('Invalid image', 'EncodingError'));
+		const view = setup({ thumbnailUrl: '/thumbnail.png' });
+		const [thumbnail, original] = view.main.querySelectorAll('img');
+		await fireEvent.load(thumbnail);
+		await waitFor(() => expect(view.main.querySelector('mk-loading-stub')).toBeNull());
+		expect(thumbnail.isConnected).toBe(true);
+		expect(original.style.visibility).toBe('hidden');
+	});
+});
+
+describe('Lightbox pinch zoom', () => {
+	test('closes once when pinching from the default scale to 60%', async () => {
+		const view = setup();
+		await pinch(view.main, 220);
+		expect(view.emitted('close')).toHaveLength(1);
+		expect(view.transformer.style.transform).toContain('scale(0.6)');
+	});
+
+	test('restores the default scale when a pinch ends above the close threshold', async () => {
+		const view = setup();
+		await pinch(view.main, 222);
+		expect(view.emitted('close')).toBeUndefined();
+		expect(view.transformer.style.transform).toContain('scale(1)');
+	});
+
+	test('restores the default scale when pinching in from a zoomed-in state', async () => {
+		const view = setup();
+		await pinch(view.main, 360);
+		expect(view.transformer.style.transform).toContain('scale(1.3)');
+		await pinch(view.main, 180); // Shrink past the close threshold.
+		expect(view.emitted('close')).toBeUndefined();
+		expect(view.transformer.style.transform).toContain('scale(1)');
+		await pinch(view.main, 200);
+		expect(view.emitted('close')).toHaveLength(1);
+	});
+
+	test('restores the default scale after a cancelled pinch in', async () => {
+		const view = setup();
+		await movePinch(view.main, 200);
+		expect(view.transformer.style.transform).toContain('scale(0.5)');
+		await pointer(view.main, 'pointercancel', 200, 200, 2);
+		await pointer(view.main, 'pointerup', 100, 200);
+		expect(view.emitted('close')).toBeUndefined();
+		expect(view.transformer.style.transform).toContain('scale(1)');
+	});
 });
 
 describe('Lightbox background taps', () => {
@@ -102,6 +190,7 @@ describe('Lightbox background taps', () => {
 	});
 
 	test('uses the loaded thumbnail while the original image dimensions are unknown', async () => {
+		vi.spyOn(HTMLImageElement.prototype, 'decode').mockReturnValue(Promise.withResolvers<void>().promise);
 		const view = setup({ width: null, height: null, thumbnailUrl: '/thumbnail.png' });
 		const thumbnail = view.main.querySelector('img')!;
 		Object.defineProperties(thumbnail, { naturalWidth: { value: 200 }, naturalHeight: { value: 400 } });

@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="list" class="members _margin">
 			<div :class="$style.member_text">{{ i18n.ts.members }}</div>
 			<div class="_gaps_s">
-				<div v-for="user in users ?? []" :key="user.id" :class="$style.userItem">
+				<div v-for="user in users" :key="user.id" :class="$style.userItem">
 					<MkA :class="$style.userItemBody" :to="`${userPage(user)}`">
 						<MkUserCardMini :user="user"/>
 					</MkA>
@@ -27,9 +27,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
+import type * as Misskey from 'misskey-js';
 import * as os from '@/os.js';
 import { useApiQuery } from '@/composables/use-api-query.js';
+import { fetchUsersByIds } from '@/utility/fetch-users-by-ids.js';
+import { reportApiCallbackError } from '@/utility/api/report-error.js';
 import { userPage } from '@@/js/user.js';
 import { i18n } from '@/i18n.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
@@ -44,10 +47,21 @@ const { data: list, error } = useApiQuery('users/lists/show', {
 	params: () => ({ listId: props.listId, forPublic: true }),
 });
 
-// メンバーの取得は、リストを取得できてからにする
-const { data: users } = useApiQuery('users/show', {
-	params: () => ({ userIds: list.value?.userIds ?? [] }),
-	enabled: () => list.value?.userIds != null && list.value.userIds.length > 0,
+const users = shallowRef<Misskey.entities.UserDetailed[]>([]);
+
+// リストを切り替えたら分割取得をすべて中断し、遅れて届いた応答も破棄する。
+watch(() => list.value?.userIds, async (userIds, _, onCleanup) => {
+	users.value = [];
+	if (!userIds?.length) return;
+
+	const controller = new AbortController();
+	onCleanup(() => controller.abort());
+	try {
+		const members = await fetchUsersByIds(userIds, controller.signal);
+		if (!controller.signal.aborted) users.value = members;
+	} catch (err) {
+		if (!controller.signal.aborted) reportApiCallbackError(err);
+	}
 });
 
 function like() {

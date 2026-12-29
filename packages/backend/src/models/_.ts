@@ -92,7 +92,31 @@ export interface MiRepository<T extends ObjectLiteral> {
 
 export const miRepository = {
 	async insertOne(entity, findOptions?) {
-		return await this.insert(entity).then(x => this.findOneOrFail({ where: x.identifiers[0], ...findOptions }));
+		const x = await this.insert(entity);
+		const options = { where: x.identifiers[0], ...findOptions };
+		if (this.queryRunner || this.manager.queryRunner) {
+			return await this.findOneOrFail(options);
+		}
+
+		// A replica may not have received the inserted row yet.
+		const runner = this.manager.dataSource.createQueryRunner('master');
+		let readFailed = false;
+		try {
+			return await runner.manager.getRepository(this.target).findOneOrFail(options);
+		} catch (error) {
+			readFailed = true;
+			throw error;
+		} finally {
+			if (readFailed) {
+				try {
+					await runner.release();
+				} catch {
+					// Preserve the original read error.
+				}
+			} else {
+				await runner.release();
+			}
+		}
 	},
 } satisfies MiRepository<ObjectLiteral>;
 

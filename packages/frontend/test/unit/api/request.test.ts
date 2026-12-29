@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from 'vitest';
 import { apiUrl } from '@@/js/config.js';
 import { isApiErrorBody, requestApi } from '@/utility/api/request.js';
 import { pendingApiRequestsCount } from '@/utility/misskey-api.js';
@@ -15,6 +15,8 @@ vi.mock('@/i.js', () => ({
 		return iMock.value;
 	},
 }));
+
+let fetchMock: MockInstance<typeof window.fetch>;
 
 function lastFetchInit(): RequestInit {
 	const init = fetchMock.mock.calls.at(-1)?.[1];
@@ -31,30 +33,29 @@ function abortError() {
 }
 
 beforeEach(() => {
-	fetchMock.resetMocks();
-	// resetMocks() 後も setup.unit.ts の locale 用の絞り込みが残るため、API の fetch も差し替え対象にする。
-	fetchMock.doMock();
+	fetchMock = vi.spyOn(window, 'fetch');
 	iMock.value = null;
 });
 
 afterEach(() => {
+	fetchMock.mockRestore();
 	iMock.value = null;
 });
 
 describe('requestApi', () => {
 	test('200 は ok と本文', async () => {
-		fetchMock.mockResponseOnce('{"a":1}');
+		fetchMock.mockResolvedValueOnce(Response.json({ a: 1 }));
 		await expect(requestApi('meta', {})).resolves.toEqual({ ok: true, data: { a: 1 } });
 	});
 
 	test('204 は ok と undefined', async () => {
-		fetchMock.mockResponseOnce('', { status: 204 });
+		fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
 		await expect(requestApi('i/update', {})).resolves.toEqual({ ok: true, data: undefined });
 	});
 
 	test('エラー応答の error が API エラーの構造なら kind: api', async () => {
 		const error = { code: 'NO_SUCH_USER', id: 'x', message: 'm' };
-		fetchMock.mockResponseOnce(JSON.stringify({ error }), { status: 400 });
+		fetchMock.mockResolvedValueOnce(Response.json({ error }, { status: 400 }));
 		const result = await requestApi('users/show', {});
 		expect(result.ok).toBe(false);
 		if (result.ok) return;
@@ -69,13 +70,13 @@ describe('requestApi', () => {
 		['error が null', '{"error":null}', null],
 		['error が {}', '{"error":{}}', {}],
 	])('%s は invalid-response', async (_, body, raw) => {
-		fetchMock.mockResponseOnce(body, { status: 500 });
+		fetchMock.mockResolvedValueOnce(new Response(body, { status: 500 }));
 		const result = await requestApi('meta', {});
 		expect(result).toEqual({ ok: false, failure: { kind: 'invalid-response', raw } });
 	});
 
 	test('エラー応答の本文が null なら invalid-response で、raw は本文の参照で起きる TypeError', async () => {
-		fetchMock.mockResponseOnce('null', { status: 500 });
+		fetchMock.mockResolvedValueOnce(new Response('null', { status: 500 }));
 		const result = await requestApi('meta', {});
 		expect(result.ok).toBe(false);
 		if (result.ok) return;
@@ -84,7 +85,7 @@ describe('requestApi', () => {
 	});
 
 	test('本文が JSON でなければ invalid-response', async () => {
-		fetchMock.mockResponseOnce('<html>', { status: 200 });
+		fetchMock.mockResolvedValueOnce(new Response('<html>', { status: 200 }));
 		const result = await requestApi('meta', {});
 		expect(result.ok).toBe(false);
 		if (result.ok) return;
@@ -94,7 +95,7 @@ describe('requestApi', () => {
 
 	test('fetch 自体の失敗は network', async () => {
 		const err = new TypeError('Failed to fetch');
-		fetchMock.mockRejectOnce(err);
+		fetchMock.mockRejectedValueOnce(err);
 		await expect(requestApi('meta', {})).resolves.toEqual({ ok: false, failure: { kind: 'network', raw: err } });
 	});
 
@@ -113,6 +114,7 @@ describe('requestApi', () => {
 	test('中断済みの signal で呼んでも aborted', async () => {
 		const controller = new AbortController();
 		controller.abort();
+		fetchMock.mockRejectedValueOnce(abortError());
 		const result = await requestApi('meta', {}, { signal: controller.signal });
 		expect(result.ok).toBe(false);
 		if (result.ok) return;
@@ -156,7 +158,7 @@ describe('requestApi', () => {
 
 	test('GET はクエリ文字列で送り、credentials は omit、cache は default', async () => {
 		iMock.value = { token: 'TOKEN' };
-		fetchMock.mockResponseOnce('[]');
+		fetchMock.mockResolvedValueOnce(Response.json([]));
 		await expect(requestApi('charts/active-users', { span: 'day', limit: 10 }, { method: 'GET' })).resolves.toEqual({ ok: true, data: [] });
 		expect(lastFetchUrl()).toBe(`${apiUrl}/charts/active-users?span=day&limit=10`);
 		const init = lastFetchInit();
@@ -178,7 +180,7 @@ describe('requestApi', () => {
 		iMock.value = { token: 'TOKEN' };
 
 		const params: Record<string, unknown> = { a: 1 };
-		fetchMock.mockResponseOnce('{}');
+		fetchMock.mockResolvedValueOnce(Response.json({}));
 		await requestApi('meta', params);
 		expect(lastFetchUrl()).toBe(`${apiUrl}/meta`);
 		const init = lastFetchInit();
@@ -189,17 +191,17 @@ describe('requestApi', () => {
 		expect(JSON.parse(init.body as string)).toEqual({ a: 1, i: 'TOKEN' });
 		expect(params).toEqual({ a: 1 });
 
-		fetchMock.mockResponseOnce('{}');
+		fetchMock.mockResolvedValueOnce(Response.json({}));
 		await requestApi('meta', params, { token: 'OTHER' });
 		expect(JSON.parse(lastFetchInit().body as string)).toEqual({ a: 1, i: 'OTHER' });
 
-		fetchMock.mockResponseOnce('{}');
+		fetchMock.mockResolvedValueOnce(Response.json({}));
 		await requestApi('meta', params, { token: null });
 		expect(JSON.parse(lastFetchInit().body as string)).toEqual({ a: 1, i: null });
 		expect(params).toEqual({ a: 1 });
 
 		iMock.value = null;
-		fetchMock.mockResponseOnce('{}');
+		fetchMock.mockResolvedValueOnce(Response.json({}));
 		await requestApi('meta', params);
 		expect(JSON.parse(lastFetchInit().body as string)).toEqual({ a: 1 });
 	});
@@ -207,13 +209,13 @@ describe('requestApi', () => {
 	test('pendingApiRequestsCount を開始で1増やし、終了 (失敗・中断を含む) で戻す', async () => {
 		const base = pendingApiRequestsCount.value;
 
-		fetchMock.mockResponseOnce('{}');
+		fetchMock.mockResolvedValueOnce(Response.json({}));
 		const ok = requestApi('meta', {});
 		expect(pendingApiRequestsCount.value).toBe(base + 1);
 		await ok;
 		expect(pendingApiRequestsCount.value).toBe(base);
 
-		fetchMock.mockRejectOnce(new TypeError('Failed to fetch'));
+		fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
 		const failed = requestApi('meta', {});
 		expect(pendingApiRequestsCount.value).toBe(base + 1);
 		await failed;
@@ -221,6 +223,7 @@ describe('requestApi', () => {
 
 		const controller = new AbortController();
 		controller.abort();
+		fetchMock.mockRejectedValueOnce(abortError());
 		const aborted = requestApi('meta', {}, { signal: controller.signal });
 		expect(pendingApiRequestsCount.value).toBe(base + 1);
 		await aborted;

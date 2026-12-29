@@ -4,9 +4,9 @@
  */
 
 import chalk from 'chalk';
-import { default as convertColor } from 'color-convert';
-import { format as dateFormat } from 'date-fns';
 import { envOption } from '@/env.js';
+import { formatLocalTime } from '@/misc/format-date.js';
+import { logColors } from './colors.js';
 import type { LogBackend } from './LogBackend.js';
 import type { AccessLogRecord, LogAttributeValue, LogRecord } from './types.js';
 
@@ -28,6 +28,18 @@ function toPrettyLogValue(value: LogAttributeValue): LogAttributeValue {
 		return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, toPrettyLogValue(child)]));
 	}
 	return value;
+}
+
+/** タブ以外の制御文字をエスケープします。 */
+function escapeControlCharacters(message: string): string {
+	// eslint-disable-next-line no-control-regex
+	return message.replace(/[\x00-\x08\x0a-\x1f\x7f-\x9f\u2028\u2029]/g, char => {
+		switch (char) {
+			case '\n': return '\\n';
+			case '\r': return '\\r';
+			default: return `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`;
+		}
+	});
 }
 
 /**
@@ -64,21 +76,22 @@ export class PrettyConsoleBackend implements LogBackend {
 			presentationLevel === 'info' ? chalk.blue('INFO') :
 			null;
 		const contexts = record.context.map(context => context.color
-			? chalk.rgb(...convertColor.keyword.rgb(context.color))(context.name)
+			? chalk.rgb(...logColors[context.color])(context.name)
 			: chalk.white(context.name));
+		const escapedMessage = escapeControlCharacters(record.message);
 		const message =
-			presentationLevel === 'error' ? chalk.red(record.message) :
-			presentationLevel === 'warn' ? chalk.yellow(record.message) :
-			presentationLevel === 'success' ? chalk.green(record.message) :
-			presentationLevel === 'debug' ? chalk.gray(record.message) :
-			presentationLevel === 'info' ? record.message :
+			presentationLevel === 'error' ? chalk.red(escapedMessage) :
+			presentationLevel === 'warn' ? chalk.yellow(escapedMessage) :
+			presentationLevel === 'success' ? chalk.green(escapedMessage) :
+			presentationLevel === 'debug' ? chalk.gray(escapedMessage) :
+			presentationLevel === 'info' ? escapedMessage :
 			null;
 		// 主プロセスは「*」で示し、子プロセスはワーカー番号で識別します。
 		const worker = record.isPrimary ? '*' : record.workerId;
 
 		let log = `${label} ${worker}\t[${contexts.join(' ')}]\t${message}`;
 		if (this.dependencies.withLogTime()) {
-			log = chalk.gray(dateFormat(new Date(record.timestamp), 'HH:mm:ss')) + ' ' + log;
+			log = chalk.gray(formatLocalTime(new Date(record.timestamp))) + ' ' + log;
 		}
 
 		// `data`は文字列へ埋め込まず、第2引数として渡す従来の挙動を維持します。
@@ -110,7 +123,7 @@ export class PrettyConsoleBackend implements LogBackend {
 		const message = `${record.method} ${route} ${record.statusCode} ${record.durationMs.toFixed(2)}ms ${size}`;
 		let log = `${label} ${worker}\t[access]\t${message}`;
 		if (this.dependencies.withLogTime()) {
-			log = chalk.gray(dateFormat(new Date(record.timestamp), 'HH:mm:ss')) + ' ' + log;
+			log = chalk.gray(formatLocalTime(new Date(record.timestamp))) + ' ' + log;
 		}
 
 		const details = {

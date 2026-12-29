@@ -169,6 +169,9 @@ export function getConfig(): UserConfig {
 				'/client-assets/': __dirname + '/assets/',
 				'/static-assets/': __dirname + '/../backend/assets/',
 				'/fluent-emoji/': '@misskey-dev/emoji-assets/fluent-emoji/',
+				'tabler-icons.css': process.env.NODE_ENV === 'production'
+					? 'icons-subsetter/built/tabler-icons-frontend.css'
+					: '@tabler/icons-webfont/dist/tabler-icons.scss',
 			},
 		},
 
@@ -225,6 +228,10 @@ export function getConfig(): UserConfig {
 							name: 'i18n',
 							includeDependenciesRecursively: false,
 							test: /i18n\.ts|locale\.ts/,
+						}, {
+							// 起動時に必ず読み込む静的な依存をまとめる。翻訳用のグループを優先するため末尾に置く
+							name: 'startup',
+							test: /[\\/]src[\\/]_boot_\.ts$/,
 						}],
 					},
 					entryFileNames: `scripts/${localesHash}-[hash:8].js`,

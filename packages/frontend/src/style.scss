@@ -12,6 +12,7 @@
 	--MI-marginHalf: 10px;
 
 	--MI-margin: var(--MI-marginFull);
+	--MI-indicator-blink-iterations: infinite;
 
 	// switch dynamically
 	--MI-minBottomSpacingMobile: calc(72px + max(12px, env(safe-area-inset-bottom, 0px)));
@@ -526,8 +527,8 @@ html[data-color-scheme=dark] ._woodenFrame {
 	transform: scale(0.9);
 }
 
-._blink {
-	animation: blink 1s infinite;
+._blinkingIndicator {
+	animation: blink 1s var(--MI-indicator-blink-iterations);
 }
 
 @keyframes blink {

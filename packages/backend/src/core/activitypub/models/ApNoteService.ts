@@ -272,7 +272,8 @@ export class ApNoteService {
 			> => {
 				if (!/^https?:/.test(uri)) return { status: 'permerror' };
 				try {
-					const res = await this.resolveNote(uri);
+					// 再帰制限を引用の連鎖全体に適用するため、同じ Resolver を引き継ぐ
+					const res = await this.resolveNote(uri, { resolver });
 					if (res == null) return { status: 'permerror' };
 					if (res.userHost === null && res.localOnly) return { status: 'permerror' };
 					return { status: 'ok', res };
@@ -397,7 +398,10 @@ export class ApNoteService {
 		// eslint-disable-next-line no-param-reassign
 		host = this.utilityService.toPuny(host);
 
-		const eomjiTags = toArray(tags).filter(isEmoji);
+		const eomjiTags = toArray(tags).filter(isEmoji).filter(tag => {
+			const url = toSingle(tag.icon)?.url;
+			return typeof url === 'string' && checkHttps(url);
+		});
 
 		const existingEmojis = await this.emojisRepository.findBy({
 			host,

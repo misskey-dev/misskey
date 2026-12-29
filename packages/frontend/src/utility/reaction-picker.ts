@@ -11,10 +11,12 @@ import { prefer } from '@/preferences.js';
 
 class ReactionPicker {
 	private reactionsRef = ref<string[]>([]);
-
-	constructor() {
-		// nop
-	}
+	private anchorElement = shallowRef<HTMLElement | null>(null);
+	private targetNote = shallowRef<Misskey.entities.Note | null>(null);
+	private showing = ref(false);
+	private registered = false;
+	private onChosen?: (reaction: string) => void;
+	private onClosed?: () => void;
 
 	public init() {
 		watch([prefer.r.emojiPaletteForReaction, prefer.r.emojiPalettes], ([newId, newPalettes]) => {
@@ -30,22 +32,44 @@ class ReactionPicker {
 		onChosen?: (reaction: string) => void,
 		onClosed?: () => void,
 	) {
-		const anchorRef = shallowRef(anchorElement);
-		const targetNoteRef = ref(targetNote);
+		const onPreviousClosed = this.onClosed;
+		this.anchorElement.value = anchorElement;
+		this.targetNote.value = targetNote;
+		this.onChosen = onChosen;
+		this.onClosed = onClosed;
+		this.showing.value = true;
 
+		if (!this.registered) {
+			this.registerPopup();
+			this.registered = true;
+		}
+
+		// 閉じるアニメーション中に開き直すと、前回の closed が発火しないことがある
+		onPreviousClosed?.();
+	}
+
+	private registerPopup() {
 		// defineAsyncComponentはiOS等でユーザーアクティベーションが失われてfocusが効かなくなるため使用不可
-		const { dispose } = popup(MkEmojiPickerDialog, {
-			anchorElement: anchorRef,
+		popup(MkEmojiPickerDialog, {
+			anchorElement: this.anchorElement,
 			pinnedEmojis: this.reactionsRef,
 			asReactionPicker: true,
-			targetNote: targetNoteRef,
+			targetNote: this.targetNote,
+			manualShowing: this.showing,
 		}, {
-			done: (reaction: string) => {
-				if (onChosen) onChosen(reaction);
+			done: reaction => {
+				if (this.showing.value) this.onChosen?.(reaction);
+			},
+			close: () => {
+				this.showing.value = false;
+				this.onChosen = undefined;
 			},
 			closed: () => {
-				if (onClosed) onClosed();
-				dispose();
+				if (this.showing.value) return;
+				const callback = this.onClosed;
+				this.onClosed = undefined;
+				this.anchorElement.value = null;
+				callback?.();
 			},
 		});
 	}

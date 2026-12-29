@@ -30,11 +30,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		[$style.transition_modal_leaveTo]: transitionName === 'modal',
 		[$style.transition_send_leaveTo]: transitionName === 'send',
 	})"
-	:duration="transitionDuration" appear @afterLeave="onClosed" @enter="emit('opening')" @afterEnter="onOpened"
+	:duration="transitionDuration" appear @afterLeave="emit('closed')" @enter="emit('opening')" @afterEnter="emit('opened')"
 >
-	<div v-show="manualShowing != null ? manualShowing : showing" ref="modalRootEl" v-hotkey.global="keymap" :class="[$style.root, { [$style.drawer]: type === 'drawer', [$style.dialog]: type === 'dialog', [$style.popup]: type === 'popup' }]" :style="{ zIndex, pointerEvents: (manualShowing != null ? manualShowing : showing) ? 'auto' : 'none', '--transformOrigin': transformOrigin }">
+	<div v-show="visible" ref="modalRootEl" :class="[$style.root, { [$style.drawer]: type === 'drawer', [$style.dialog]: type === 'dialog', [$style.popup]: type === 'popup' }]" :style="{ zIndex, pointerEvents: visible ? 'auto' : 'none', '--transformOrigin': transformOrigin }">
 		<div data-testid="bg" :data-test-is-transparent="isEnableBgTransparent" class="_modalBg" :class="[$style.bg, { [$style.bgTransparent]: isEnableBgTransparent }]" :style="{ zIndex }" @click="onBgClick" @mousedown="onBgClick" @contextmenu.prevent.stop="() => {}"></div>
-		<div ref="content" :class="[$style.content, { [$style.fixed]: fixed }]" :style="{ zIndex }" @click.self="onBgClick">
+		<div ref="content" :class="[$style.content, { [$style.fixed]: fixed }]" :style="{ zIndex }" @click.self="onBgClick" @mousedown.passive="onContentMousedown">
 			<slot :max-height="maxHeight" :type="type"></slot>
 		</div>
 	</div>
@@ -43,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { nextTick, normalizeClass, onMounted, onUnmounted, provide, watch, ref, useTemplateRef, computed } from 'vue';
-import type { Keymap } from '@/utility/hotkey.js';
+import { makeHotkey } from '@/utility/hotkey.js';
 import * as os from '@/os.js';
 import { isTouchUsing } from '@/utility/touch.js';
 import { deviceKind } from '@/utility/device-kind.js';
@@ -101,10 +101,19 @@ const maxHeight = ref<number>();
 const fixed = ref(false);
 const transformOrigin = ref('center');
 const showing = ref(true);
+const visible = computed(() => props.manualShowing ?? showing.value);
 const modalRootEl = useTemplateRef('modalRootEl');
 const content = useTemplateRef('content');
-const zIndex = os.claimZIndex(props.zPriority);
+const zIndex = ref<number>();
 const useSendAnime = ref(false);
+
+watch(visible, (isVisible) => {
+	if (isVisible) {
+		zIndex.value = os.claimZIndex(props.zPriority);
+		useSendAnime.value = false;
+	}
+}, { immediate: true });
+
 const type = computed<ModalTypes>(() => {
 	if (props.preferType === 'auto') {
 		if ((prefer.s.menuStyle === 'drawer') || (prefer.s.menuStyle === 'auto' && isTouchUsing && deviceKind === 'smartphone')) {
@@ -140,39 +149,49 @@ const transitionDuration = computed((() =>
 					: 0
 ));
 
-let releaseFocusTrap: (() => void) | null = null;
 let contentClicking = false;
+let contentClickTimer: number | undefined;
 
 function close(opts: { useSendAnimation?: boolean } = {}) {
 	if (opts.useSendAnimation) {
 		useSendAnime.value = true;
 	}
 
-	if (props.anchorElement) props.anchorElement.style.pointerEvents = 'auto';
 	showing.value = false;
 	emit('close');
 }
 
 function onBgClick() {
-	if (contentClicking) return;
+	if (!visible.value || contentClicking) return;
 	emit('click');
 }
 
-if (type.value === 'drawer') {
-	maxHeight.value = window.innerHeight / 1.5;
+function onContentMousedown(ev: MouseEvent) {
+	if (!visible.value || ev.target === ev.currentTarget) return;
+	contentClicking = true;
+	window.clearTimeout(contentClickTimer);
+	window.addEventListener('mouseup', onContentMouseup, { passive: true, once: true });
 }
 
-const keymap = {
+function onContentMouseup() {
+	// コンテンツ外でマウスを離した直後の click まで、背景クリックによる閉鎖を抑止する
+	contentClickTimer = window.setTimeout(() => {
+		contentClicking = false;
+	}, 100);
+}
+
+const onKeydown = makeHotkey({
 	'esc': {
 		allowRepeat: true,
 		callback: () => emit('esc'),
 	},
-} as const satisfies Keymap;
+});
 
 const MARGIN = 16;
 const SCROLLBAR_THICKNESS = 16;
 
 const align = () => {
+	if (!visible.value) return;
 	if (props.anchorElement == null) return;
 	if (type.value === 'drawer') return;
 	if (type.value === 'dialog') return;
@@ -285,66 +304,51 @@ const align = () => {
 	content.value.style.top = top + 'px';
 };
 
-const onOpened = () => {
-	emit('opened');
-
-	// contentの子要素にアクセスするためレンダリングの完了を待つ必要がある（nextTickが必要）
-	nextTick(() => {
-		// NOTE: Chromatic テストの際に undefined になる場合がある
-		if (content.value == null) return;
-
-		// モーダルコンテンツにマウスボタンが押され、コンテンツ外でマウスボタンが離されたときにモーダルバックグラウンドクリックと判定させないためにマウスイベントを監視しフラグ管理する
-		const el = content.value.children[0];
-		if (el == null) return;
-		el.addEventListener('mousedown', ev => {
-			contentClicking = true;
-			window.addEventListener('mouseup', ev => {
-				// click イベントより先に mouseup イベントが発生するかもしれないのでちょっと待つ
-				window.setTimeout(() => {
-					contentClicking = false;
-				}, 100);
-			}, { passive: true, once: true });
-		}, { passive: true });
-	});
-};
-
-const onClosed = () => {
-	emit('closed');
-};
-
-const alignObserver = new ResizeObserver((entries, observer) => {
-	align();
-});
+const alignObserver = new ResizeObserver(align);
 
 onMounted(() => {
-	watch(() => props.anchorElement, async () => {
-		if (props.anchorElement) {
-			props.anchorElement.style.pointerEvents = 'none';
+	watch([visible, () => props.anchorElement, type], ([isVisible, anchorElement, modalType], _, onCleanup) => {
+		if (!isVisible) return;
+		if (anchorElement) {
+			anchorElement.style.pointerEvents = 'none';
+			onCleanup(() => {
+				anchorElement.style.pointerEvents = 'auto';
+			});
 		}
-		fixed.value = (type.value === 'drawer') || (getFixedContainer(props.anchorElement) != null);
 
-		await nextTick();
-
-		align();
+		fixed.value = modalType === 'drawer' || getFixedContainer(anchorElement) != null;
+		maxHeight.value = modalType === 'drawer' ? window.innerHeight / 1.5 : undefined;
+		transformOrigin.value = 'center';
+		if (content.value) {
+			content.value.style.left = '';
+			content.value.style.top = '';
+		}
+		nextTick(align);
 	}, { immediate: true });
 
-	watch([showing, () => props.manualShowing], ([showing, manualShowing]) => {
-		if (manualShowing === true || (manualShowing == null && showing === true)) {
-			if (modalRootEl.value != null) {
-				const { release } = focusTrap(modalRootEl.value, props.hasInteractionWithOtherFocusTrappedEls);
-
-				releaseFocusTrap = release;
-				modalRootEl.value.focus();
-			}
-		} else {
-			releaseFocusTrap?.();
-			focusParent(props.returnFocusTo ?? props.anchorElement, true, false);
+	watch(visible, (isVisible, wasVisible, onCleanup) => {
+		if (!isVisible) {
+			if (wasVisible) focusParent(props.returnFocusTo ?? props.anchorElement, true, false);
+			return;
 		}
-	}, { immediate: true });
+		if (modalRootEl.value == null || zIndex.value == null) return;
 
-	nextTick(() => {
-		alignObserver.observe(content.value!);
-	});
+		const { release } = focusTrap(modalRootEl.value, {
+			zIndex: zIndex.value,
+			hasInteractionWithOtherFocusTrappedEls: props.hasInteractionWithOtherFocusTrappedEls,
+		});
+		modalRootEl.value.focus();
+		window.document.addEventListener('keydown', onKeydown, { passive: false });
+		onCleanup(() => {
+			window.document.removeEventListener('keydown', onKeydown);
+			window.removeEventListener('mouseup', onContentMouseup);
+			window.clearTimeout(contentClickTimer);
+			contentClicking = false;
+			release();
+		});
+	}, { immediate: true, flush: 'post' });
+
+	if (content.value) alignObserver.observe(content.value);
 });
 
 onUnmounted(() => {

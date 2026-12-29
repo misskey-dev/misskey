@@ -5238,6 +5238,10 @@ export interface Locale extends ILocale {
      */
     "noDescription": string;
     /**
+     * 一度に選択できるファイルは{max}件までです
+     */
+    "driveFileSelectionLimitReached": ParameterizedString<"max">;
+    /**
      * フォローの際常に確認する
      */
     "alwaysConfirmFollow": string;
@@ -5829,6 +5833,10 @@ export interface Locale extends ILocale {
          * フチの幅
          */
         "borderThickness": string;
+        /**
+         * 角丸
+         */
+        "borderRadius": string;
         /**
          * ラベルの幅
          */
@@ -13170,6 +13178,14 @@ export interface Locale extends ILocale {
              */
             "pixelate": string;
             /**
+             * ビネット
+             */
+            "vignette": string;
+            /**
+             * ブルーム
+             */
+            "bloom": string;
+            /**
              * 色調補正
              */
             "colorAdjust": string;
@@ -13252,6 +13268,10 @@ export interface Locale extends ILocale {
              */
             "opacity": string;
             /**
+             * 加算合成
+             */
+            "additiveBlend": string;
+            /**
              * 正規化
              */
             "normalize": string;
@@ -13279,6 +13299,10 @@ export interface Locale extends ILocale {
              * 彩度
              */
             "saturation": string;
+            /**
+             * ホワイトバランス
+             */
+            "whiteBalance": string;
             /**
              * 最大値
              */

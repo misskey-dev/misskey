@@ -28,6 +28,11 @@ export type HttpRequestSendOptions = {
 	validators?: ((res: Response) => void)[];
 };
 
+export function discardResponseBody(res: Response): void {
+	// node-fetch already listens for body errors. Destroying the body tears down its pipeline.
+	if (res.body instanceof stream.Readable) res.body.destroy();
+}
+
 class HttpRequestServiceAgent extends http.Agent {
 	constructor(
 		private config: Config,
@@ -328,34 +333,46 @@ export class HttpRequestService {
 		const timeout = args.timeout ?? 5000;
 
 		const controller = new AbortController();
-		setTimeout(() => {
-			controller.abort();
-		}, timeout);
+		const timer = setTimeout(() => controller.abort(), timeout);
+		let res: Response | undefined;
+		try {
+			const isLocalAddressAllowed = args.isLocalAddressAllowed ?? false;
 
-		const isLocalAddressAllowed = args.isLocalAddressAllowed ?? false;
+			res = await fetch(url, {
+				method: args.method ?? 'GET',
+				headers: {
+					'User-Agent': this.config.userAgent,
+					...(args.headers ?? {}),
+				},
+				body: args.body,
+				size: args.size ?? 10 * 1024 * 1024,
+				agent: (url) => this.getAgentByUrl(url, false, isLocalAddressAllowed),
+				signal: controller.signal,
+			});
 
-		const res = await fetch(url, {
-			method: args.method ?? 'GET',
-			headers: {
-				'User-Agent': this.config.userAgent,
-				...(args.headers ?? {}),
-			},
-			body: args.body,
-			size: args.size ?? 10 * 1024 * 1024,
-			agent: (url) => this.getAgentByUrl(url, false, isLocalAddressAllowed),
-			signal: controller.signal,
-		});
-
-		if (!res.ok && extra.throwErrorWhenResponseNotOk) {
-			throw new StatusError(`${res.status} ${res.statusText}`, res.status, res.statusText);
-		}
-
-		if (res.ok) {
-			for (const validator of (extra.validators ?? [])) {
-				validator(res);
+			if (!res.ok && extra.throwErrorWhenResponseNotOk) {
+				throw new StatusError(`${res.status} ${res.statusText}`, res.status, res.statusText);
 			}
-		}
 
-		return res;
+			if (res.ok) {
+				for (const validator of (extra.validators ?? [])) {
+					validator(res);
+				}
+			}
+
+			// Keep the deadline active while the caller reads the body.
+			const body = res.body;
+			if (body instanceof stream.Readable && !body.closed) {
+				body.once('close', () => clearTimeout(timer));
+			} else {
+				clearTimeout(timer);
+			}
+
+			return res;
+		} catch (error) {
+			clearTimeout(timer);
+			if (res) discardResponseBody(res);
+			throw error;
+		}
 	}
 }

@@ -7,19 +7,21 @@ import * as crypto from 'node:crypto';
 import { URL } from 'node:url';
 import { promisify } from 'node:util';
 import { Inject, Injectable } from '@nestjs/common';
-import * as htmlParser from 'node-html-parser';
 import { RsaKeyPair } from 'slacc';
+import { isTag } from 'domhandler';
+import { findOne } from 'domutils';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import type { MiUser } from '@/models/User.js';
 import { UserKeypairService } from '@/core/UserKeypairService.js';
 import { UtilityService } from '@/core/UtilityService.js';
-import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { discardResponseBody, HttpRequestService } from '@/core/HttpRequestService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { bindThis } from '@/decorators.js';
 import type Logger from '@/logger.js';
 import { validateContentTypeSetAsActivityPub } from '@/core/activitypub/misc/validator.js';
 import { assertActivityMatchesUrl, FetchAllowSoftFailMask as FetchAllowSoftFailMask } from '@/core/activitypub/misc/check-against-url.js';
+import { parseUntrustedHtmlStream } from '@/misc/parse-untrusted-html.js';
 import type { IObject } from './type.js';
 
 type Request = {
@@ -177,11 +179,12 @@ export class ApRequestService {
 			},
 		});
 
-		await this.httpRequestService.send(url, {
+		const res = await this.httpRequestService.send(url, {
 			method: req.request.method,
 			headers: req.request.headers,
 			body,
 		});
+		discardResponseBody(res);
 	}
 
 	/**
@@ -219,14 +222,20 @@ export class ApRequestService {
 			(contentType ?? '').split(';')[0].trimEnd().toLowerCase() === 'text/html' &&
 			_followAlternate === true
 		) {
-			const html = await res.text();
-
 			try {
-				const document = htmlParser.parse(html);
+				// alternate link は head の直下にあるので、head を読み終えたらボディの残りは読まない
+				const document = await parseUntrustedHtmlStream(res.body ?? [], {
+					stopAfter: element => element.name === 'head',
+				});
 
-				const alternate = document.querySelector('head > link[rel="alternate"][type="application/activity+json"]');
+				const alternate = findOne(el =>
+					el.name === 'link' &&
+					el.attribs.rel === 'alternate' &&
+					el.attribs.type === 'application/activity+json' &&
+					el.parent != null && isTag(el.parent) && el.parent.name === 'head',
+				document);
 				if (alternate) {
-					const href = alternate.getAttribute('href');
+					const href = alternate.attribs.href;
 					if (href && this.utilityService.punyHost(url) === this.utilityService.punyHost(href)) {
 						return await this.signedGet(href, user, allowSoftfail, false);
 					}
@@ -237,7 +246,12 @@ export class ApRequestService {
 		}
 		//#endregion
 
-		validateContentTypeSetAsActivityPub(res);
+		try {
+			validateContentTypeSetAsActivityPub(res);
+		} catch (error) {
+			discardResponseBody(res);
+			throw error;
+		}
 		const finalUrl = res.url; // redirects may have been involved
 		const activity = await res.json() as IObject;
 

@@ -8,11 +8,8 @@ precision mediump float;
 
 in vec2 in_uv;
 uniform sampler2D in_texture;
-uniform vec2 in_resolution;
 uniform int u_amount;
-uniform float u_shiftStrengths[128];
-uniform float u_shiftOrigins[128];
-uniform float u_shiftHeights[128];
+uniform highp sampler2D u_shifts;
 uniform float u_channelShift;
 out vec4 out_color;
 
@@ -20,8 +17,12 @@ void main() {
 	float v = 0.0;
 
 	for (int i = 0; i < u_amount; i++) {
-		if (in_uv.y > (u_shiftOrigins[i] - u_shiftHeights[i]) && in_uv.y < (u_shiftOrigins[i] + u_shiftHeights[i])) {
-			v += u_shiftStrengths[i];
+		vec3 shift = texelFetch(u_shifts, ivec2(i, 0), 0).xyz;
+		float origin = shift.x;
+		float strength = shift.y;
+		float height = shift.z;
+		if (in_uv.y > (origin - height) && in_uv.y < (origin + height)) {
+			v += strength;
 		}
 	}
 

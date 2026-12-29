@@ -217,6 +217,7 @@ export type Config = {
 	videoThumbnailGenerator: string | null;
 	redis: RedisOptionsResolved;
 	redisForPubsub: RedisOptionsResolved;
+	redisEventChannels: { internal: string; streaming: string };
 	redisForJobQueue: RedisOptionsResolved;
 	redisForTimelines: RedisOptionsResolved;
 	redisForReactions: RedisOptionsResolved;
@@ -321,6 +322,10 @@ export function loadConfig(): Config {
 		meilisearch: config.meilisearch,
 		redis,
 		redisForPubsub: config.redisForPubsub ? convertRedisOptions(config.redisForPubsub, host) : redis,
+		redisEventChannels: {
+			internal: `${host}:internal`,
+			streaming: `${host}:streaming`,
+		},
 		redisForJobQueue: config.redisForJobQueue ? convertRedisOptions(config.redisForJobQueue, host) : redis,
 		redisForTimelines: config.redisForTimelines ? convertRedisOptions(config.redisForTimelines, host) : redis,
 		redisForReactions: config.redisForReactions ? convertRedisOptions(config.redisForReactions, host) : redis,
@@ -386,5 +391,7 @@ function convertRedisOptions(options: RedisOptionsSource, host: string): RedisOp
 		family: options.family ?? 0,
 		keyPrefix: `${options.prefix ?? host}:`,
 		db: options.db ?? 0,
+		// ioredis v6 の既定 (RESP3) ではなく、v5 と同じ RESP2 を既定にする
+		protocol: options.protocol ?? 2,
 	};
 }
