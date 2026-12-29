@@ -1,0 +1,17 @@
+{
+	"$schema": "https://json.schemastore.org/tsconfig",
+	"extends": "./tsconfig.app.json",
+	"compilerOptions": {
+		"allowImportingTsExtensions": true,
+		"types": [
+			"node"
+		],
+		"lib": [
+			"esnext"
+		]
+	},
+	"include": [
+		"./rolldown.config.ts",
+		"./lib/**/*.ts"
+	]
+}

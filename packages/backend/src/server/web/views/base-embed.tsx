@@ -27,6 +27,8 @@ export function BaseEmbed(props: PropsWithChildren<CommonProps<{
 	// 変数名をsafeで始めることでエラーをスキップ
 	const safeMetaJson = props.metaJson;
 	const safeEmbedCtxJson = props.embedCtxJson;
+	const safeBootloaderJs = props.frontendEmbedBootloaderJs;
+	const safeBootloaderCss = props.frontendEmbedBootloaderCss;
 
 	return (
 		<>
@@ -58,7 +60,7 @@ export function BaseEmbed(props: PropsWithChildren<CommonProps<{
 
 					<meta name="robots" content="noindex" />
 
-					{props.frontendEmbedBootloaderCss != null ? <style safe>{props.frontendEmbedBootloaderCss}</style> : <link rel="stylesheet" href="/embed_vite/loader/style.css" />}
+					{safeBootloaderCss != null ? <style>{safeBootloaderCss}</style> : null}
 
 					<script>
 						const VERSION = '{props.version}';
@@ -69,7 +71,7 @@ export function BaseEmbed(props: PropsWithChildren<CommonProps<{
 					{safeMetaJson != null ? <script type="application/json" id="misskey_meta" data-generated-at={now}>{safeMetaJson}</script> : null}
 					{safeEmbedCtxJson != null ? <script type="application/json" id="misskey_embedCtx" data-generated-at={now}>{safeEmbedCtxJson}</script> : null}
 
-					{props.frontendEmbedBootloaderJs != null ? <script>{props.frontendEmbedBootloaderJs}</script> : <script src="/embed_vite/loader/boot.js"></script>}
+					{safeBootloaderJs != null ? <script>{safeBootloaderJs}</script> : null}
 				</head>
 				<body>
 					<noscript>

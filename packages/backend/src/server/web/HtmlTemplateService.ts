@@ -11,23 +11,24 @@ import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
 import { htmlSafeJsonStringify } from '@/misc/json-stringify-html-safe.js';
 import { MetaEntityService } from '@/core/entities/MetaEntityService.js';
+import type { OnModuleInit } from '@nestjs/common';
 import type { Config } from '@/config.js';
 import type { MiMeta } from '@/models/Meta.js';
 import type { FastifyReply } from 'fastify';
 import type { Manifest, ManifestChunk } from 'vite';
 import type { CommonData, ViteFiles } from './views/_.js';
 
+type Bootloaders = Pick<CommonData, 'frontendBootloaderJs' | 'frontendBootloaderCss' | 'frontendEmbedBootloaderJs' | 'frontendEmbedBootloaderCss'>;
+
 @Injectable()
-export class HtmlTemplateService {
+export class HtmlTemplateService implements OnModuleInit {
 	private frontendAssetsReady?: Promise<void>;
 	private readonly frontendViteBuilt: string;
 	private readonly frontendEmbedViteBuilt: string;
+	private readonly frontendBootloaderBuilt: string;
+	private bootloaders: Bootloaders | null = null;
 	public frontendViteFiles: ViteFiles | null = null;
-	public frontendBootloaderJs: string | null = null;
-	public frontendBootloaderCss: string | null = null;
 	public frontendEmbedViteFiles: ViteFiles | null = null;
-	public frontendEmbedBootloaderJs: string | null = null;
-	public frontendEmbedBootloaderCss: string | null = null;
 
 	constructor(
 		@Inject(DI.config)
@@ -40,6 +41,48 @@ export class HtmlTemplateService {
 	) {
 		this.frontendViteBuilt = resolve(this.config.rootDir, 'built/_frontend_vite_');
 		this.frontendEmbedViteBuilt = resolve(this.config.rootDir, 'built/_frontend_embed_vite_');
+		this.frontendBootloaderBuilt = resolve(this.config.rootDir, 'built/_frontend_bootloader_');
+	}
+
+	@bindThis
+	public async onModuleInit() {
+		// ブートローダーが無いとクライアントが一切起動しないため、本番では起動時に読み込んで欠落を検知する
+		if (process.env.NODE_ENV === 'production') {
+			this.bootloaders = await this.loadBootloaders();
+		}
+	}
+
+	@bindThis
+	private async readBootloaderFile(path: string): Promise<string | null> {
+		try {
+			return await fsp.readFile(resolve(this.frontendBootloaderBuilt, path), 'utf-8');
+		} catch (error) {
+			// バックエンドのみビルドしてテストする場合がある
+			if (process.env.NODE_ENV === 'test') return null;
+			throw new Error(`Failed to load the frontend bootloader (${path}). Did you build the frontend-bootloader package?`, { cause: error });
+		}
+	}
+
+	@bindThis
+	private async loadBootloaders(): Promise<Bootloaders> {
+		const [
+			frontendBootloaderJs,
+			frontendBootloaderCss,
+			frontendEmbedBootloaderJs,
+			frontendEmbedBootloaderCss,
+		] = await Promise.all([
+			this.readBootloaderFile('frontend/boot.js'),
+			this.readBootloaderFile('frontend/style.css'),
+			this.readBootloaderFile('embed/boot.js'),
+			this.readBootloaderFile('embed/style.css'),
+		]);
+
+		return {
+			frontendBootloaderJs,
+			frontendBootloaderCss,
+			frontendEmbedBootloaderJs,
+			frontendEmbedBootloaderCss,
+		};
 	}
 
 	// 初期ロードで読み込むべきファイルのパスを収集する。
@@ -80,18 +123,6 @@ export class HtmlTemplateService {
 
 	@bindThis
 	private async prepareFrontendAssets() {
-		const [
-			bootJs,
-			bootCss,
-			embedBootJs,
-			embedBootCss,
-		] = await Promise.all([
-			fsp.readFile(resolve(this.frontendViteBuilt, 'loader/boot.js'), 'utf-8').catch(() => null),
-			fsp.readFile(resolve(this.frontendViteBuilt, 'loader/style.css'), 'utf-8').catch(() => null),
-			fsp.readFile(resolve(this.frontendEmbedViteBuilt, 'loader/boot.js'), 'utf-8').catch(() => null),
-			fsp.readFile(resolve(this.frontendEmbedViteBuilt, 'loader/style.css'), 'utf-8').catch(() => null),
-		]);
-
 		let feViteManifest: Manifest | null = null;
 		let embedFeViteManifest: Manifest | null = null;
 
@@ -109,24 +140,8 @@ export class HtmlTemplateService {
 			this.frontendViteFiles = this.collectViteAssetFiles(feViteManifest);
 		}
 
-		if (bootJs != null) {
-			this.frontendBootloaderJs = bootJs;
-		}
-
-		if (bootCss != null) {
-			this.frontendBootloaderCss = bootCss;
-		}
-
 		if (embedFeViteManifest != null) {
 			this.frontendEmbedViteFiles = this.collectViteAssetFiles(embedFeViteManifest);
-		}
-
-		if (embedBootJs != null) {
-			this.frontendEmbedBootloaderJs = embedBootJs;
-		}
-
-		if (embedBootCss != null) {
-			this.frontendEmbedBootloaderCss = embedBootCss;
 		}
 	}
 
@@ -153,11 +168,9 @@ export class HtmlTemplateService {
 			now: Date.now(),
 			federationEnabled: this.meta.federation !== 'none',
 			frontendViteFiles: this.frontendViteFiles,
-			frontendBootloaderJs: this.frontendBootloaderJs,
-			frontendBootloaderCss: this.frontendBootloaderCss,
 			frontendEmbedViteFiles: this.frontendEmbedViteFiles,
-			frontendEmbedBootloaderJs: this.frontendEmbedBootloaderJs,
-			frontendEmbedBootloaderCss: this.frontendEmbedBootloaderCss,
+			// 本番以外ではwatchによる再ビルドを反映するため毎回読み直す
+			...(this.bootloaders ?? await this.loadBootloaders()),
 		};
 	}
 

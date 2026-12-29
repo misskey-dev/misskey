@@ -1,0 +1,23 @@
+{
+	"name": "frontend-bootloader",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"build": "rolldown -c",
+		"watch": "rolldown -c --watch",
+		"typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
+		"eslint": "eslint --quiet \"{src,lib}/**/*.{ts,tsx}\"",
+		"lint": "pnpm typecheck && pnpm eslint"
+	},
+	"dependencies": {
+		"@kitajs/html": "4.2.13",
+		"i18n": "workspace:*",
+		"lightningcss": "1.33.0",
+		"rolldown": "1.5.1"
+	},
+	"devDependencies": {
+		"@types/node": "26.6.12",
+		"@typescript-eslint/eslint-plugin": "8.76.0",
+		"@typescript-eslint/parser": "8.76.0"
+	}
+}

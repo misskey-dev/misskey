@@ -222,6 +222,12 @@ try {
 			stdout: process.stdout,
 			stderr: process.stderr,
 		}),
+		// バックエンドがHTMLに埋め込むため、バックエンドの起動前に必要
+		runChildProcess('pnpm', ['--filter', 'frontend-bootloader', 'build'], {
+			cwd: _dirname + '/../',
+			stdout: process.stdout,
+			stderr: process.stderr,
+		}),
 	]);
 
 	startChildProcess('pnpm', ['build-pre', '--watch'], {
@@ -249,6 +255,12 @@ try {
 	});
 
 	startChildProcess('pnpm', ['--filter', 'frontend-embed', 'watch'], {
+		cwd: _dirname + '/../',
+		stdout: process.stdout,
+		stderr: process.stderr,
+	});
+
+	startChildProcess('pnpm', ['--filter', 'frontend-bootloader', 'watch'], {
 		cwd: _dirname + '/../',
 		stdout: process.stdout,
 		stderr: process.stderr,
