@@ -29,7 +29,7 @@ export type ImageFrameParams = {
 	bgColor: [r: number, g: number, b: number];
 	fgColor: [r: number, g: number, b: number];
 	font: 'serif' | 'sans-serif';
-	borderRadius: number; // TODO
+	borderRadius: number;
 };
 
 export type ImageFramePreset = {
@@ -234,6 +234,7 @@ export class ImageFrameRenderer {
 				paddingRight: paddingRight / renderWidth,
 				paddingTop: paddingTop / renderHeight,
 				paddingBottom: paddingBottom / renderHeight,
+				borderRadius: params.borderRadius,
 				bg: params.bgColor,
 			},
 		}]);

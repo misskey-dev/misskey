@@ -8,6 +8,7 @@ process.env.NODE_ENV = 'test';
 import * as assert from 'assert';
 import { beforeAll, beforeEach, describe, test } from 'vitest';
 import { api, channel, clip, galleryPost, page, play, post, signup, simpleGet, uploadFile } from '../utils.js';
+import { findMetaContent } from '@/misc/parse-untrusted-html.js';
 import type { SimpleGetResponse } from '../utils.js';
 import type * as misskey from 'misskey-js';
 
@@ -73,8 +74,8 @@ describe('Webリソース', () => {
 		});
 	};
 
-	const metaTag = (res: SimpleGetResponse, key: string, superkey = 'name'): string => {
-		return res.body.querySelector('meta[' + superkey + '="' + key + '"]')?.attributes.content;
+	const metaTag = (res: SimpleGetResponse, key: string, superkey: 'name' | 'property' = 'name'): string | undefined => {
+		return findMetaContent(res.body, superkey, key);
 	};
 
 	beforeAll(async () => {

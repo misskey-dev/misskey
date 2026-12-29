@@ -281,7 +281,10 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 							break;
 						}
 						case 'position': {
-							if (!advancedMfm) break;
+							if (!advancedMfm) {
+								style = '';
+								break;
+							}
 							const x = safeParseFloat(token.props.args.x) ?? 0;
 							const y = safeParseFloat(token.props.args.y) ?? 0;
 							style = `transform: translateX(${x}em) translateY(${y}em);`;

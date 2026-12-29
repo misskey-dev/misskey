@@ -24,6 +24,7 @@ describe('クリップ', () => {
 	let bobHomeNote: Misskey.entities.Note;
 	let bobFollowersNote: Misskey.entities.Note;
 	let bobSpecifiedNote: Misskey.entities.Note;
+	let bobSpecifiedMentionNote: Misskey.entities.Note;
 
 	const compareBy = <T extends { id: string }, >(selector: (s: T) => string = (s: T): string => s.id) => (a: T, b: T): number => {
 		return selector(a).localeCompare(selector(b));
@@ -129,6 +130,7 @@ describe('クリップ', () => {
 		bobHomeNote = await post(bob, { text: 'home only', visibility: 'home' });
 		bobFollowersNote = await post(bob, { text: 'followers only', visibility: 'followers' });
 		bobSpecifiedNote = await post(bob, { text: 'specified only', visibility: 'specified' });
+		bobSpecifiedMentionNote = await post(bob, { text: '@alice specified only', visibility: 'specified' });
 	}, 1000 * 60 * 2);
 
 	afterEach(async () => {
@@ -383,18 +385,22 @@ describe('クリップ', () => {
 	});
 
 	test.each([
-		{ label: '' },
+		{ label: '本人アカウントから', user: () => alice },
 		{ label: '他人アカウントから', user: () => bob },
-	])('の一覧が$label取得できる', async () => {
+	])('の一覧が$label取得できる', async ({ user }) => {
 		const clips = await createMany({ isPublic: true });
+		const viewer = user();
 		const res = await usersClips({
 			userId: alice.id,
-		});
+		}, { user: viewer });
+
+		// notesCount は所有者本人にだけ返る。
+		const expected = viewer.id === alice.id ? clips : clips.map(({ notesCount, ...clip }) => clip);
 
 		// 返ってくる配列には順序保障がないのでidでソートして厳密比較
 		assert.deepStrictEqual(
 			res.sort(compareBy<Misskey.entities.Clip>(s => s.id)),
-			clips.sort(compareBy(s => s.id)));
+			expected.sort(compareBy(s => s.id)));
 
 		// 認証状態で見たときだけisFavoritedが入っている
 		for (const clip of res) {
@@ -880,7 +886,7 @@ describe('クリップ', () => {
 		}));
 
 		test('を取得できる。', async () => {
-			const noteList = sampleNotes();
+			const noteList = [...sampleNotes(), bobSpecifiedMentionNote];
 			for (const note of noteList) {
 				await addNote({ clipId: aliceClip.id, noteId: note.id });
 			}
@@ -888,7 +894,7 @@ describe('クリップ', () => {
 			const res = await notes({ clipId: aliceClip.id });
 
 			// 自分のノートは非公開でも入れられるし、見える
-			// 他人の非公開ノートは入れられるけど、除外される
+			// 他人の非公開ノートは入れられるけど、除外される (メンションされていても指定されていない specified ノートを含む)
 			const expects = [
 				aliceNote, aliceHomeNote, aliceFollowersNote, aliceSpecifiedNote,
 				bobNote, bobHomeNote,

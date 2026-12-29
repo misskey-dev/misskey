@@ -11,7 +11,7 @@ import sharp from 'sharp';
 import { In, IsNull } from 'typeorm';
 import fastifyStatic from '@fastify/static';
 import { errorCodes as fastifyErrorCodes } from 'fastify';
-import vary from 'vary';
+import { vary } from 'vary';
 import { summarizeServiceError } from '@/logging/log-error-reasons.js';
 import { projectLogError } from '@/logging/project-log-error.js';
 import type { Config } from '@/config.js';

@@ -4,6 +4,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
+import type { OnApplicationShutdown } from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { ClipsRepository, MiNote, MiClip, ClipNotesRepository, NotesRepository } from '@/models/_.js';
@@ -11,11 +12,11 @@ import { bindThis } from '@/decorators.js';
 import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
 import { RoleService } from '@/core/RoleService.js';
 import { IdService } from '@/core/IdService.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import type { MiLocalUser } from '@/models/User.js';
 
 @Injectable()
-export class ClipService {
+export class ClipService implements OnApplicationShutdown {
 	public static NoSuchNoteError = class extends Error {};
 	public static NoSuchClipError = class extends Error {};
 	public static AlreadyAddedError = class extends Error {};
@@ -39,7 +40,7 @@ export class ClipService {
 
 		private roleService: RoleService,
 		private idService: IdService,
-		private globalEventService: GlobalEventService,
+		private globalEventPublishService: GlobalEventPublishService,
 	) {
 	}
 
@@ -48,7 +49,7 @@ export class ClipService {
 		const pending = this.pendingUpdated.get(clipId);
 		if (pending == null) {
 			// バースト先頭は即時配信し、静穏化ウィンドウを開始する
-			this.globalEventService.publishClipStream(clipId, 'updated');
+			this.globalEventPublishService.publishClipStream(clipId, 'updated');
 			this.pendingUpdated.set(clipId, {
 				trailing: false,
 				timer: setTimeout(() => this.flushUpdated(clipId), ClipService.UPDATED_THROTTLE_MS),
@@ -66,8 +67,22 @@ export class ClipService {
 		const pending = this.pendingUpdated.get(clipId);
 		this.pendingUpdated.delete(clipId);
 		if (pending?.trailing) {
-			this.globalEventService.publishClipStream(clipId, 'updated');
+			this.globalEventPublishService.publishClipStream(clipId, 'updated');
 		}
+	}
+
+	@bindThis
+	public dispose(): void {
+		// 停止後に保留中の末尾配信が発火すると、クローズ済みの Redis へ publish してしまうため破棄する
+		for (const { timer } of this.pendingUpdated.values()) {
+			clearTimeout(timer);
+		}
+		this.pendingUpdated.clear();
+	}
+
+	@bindThis
+	public onApplicationShutdown(signal?: string | undefined): void {
+		this.dispose();
 	}
 
 	@bindThis
@@ -126,7 +141,7 @@ export class ClipService {
 			clearTimeout(pending.timer);
 			this.pendingUpdated.delete(clip.id);
 		}
-		this.globalEventService.publishClipStream(clip.id, 'deleted');
+		this.globalEventPublishService.publishClipStream(clip.id, 'deleted');
 
 		await this.clipsRepository.delete(clip.id);
 	}

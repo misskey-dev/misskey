@@ -5,7 +5,8 @@
 
 import { URL } from 'node:url';
 import { Inject, Injectable } from '@nestjs/common';
-import * as htmlParser from 'node-html-parser';
+import { isTag, isText } from 'domhandler';
+import { findOne, removeElement } from 'domutils';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import { intersperse } from '@/misc/prelude/array.js';
@@ -13,7 +14,8 @@ import { normalizeTag } from '@/misc/normalize-tag.js';
 import type { IMentionedRemoteUsers } from '@/models/Note.js';
 import { bindThis } from '@/decorators.js';
 import { escapeHtml } from '@/misc/escape-html.js';
-import { parseUntrustedHtml } from '@/misc/parse-untrusted-html.js';
+import { hasClass, parseUntrustedHtml } from '@/misc/parse-untrusted-html.js';
+import type { ChildNode } from 'domhandler';
 import type * as mfm from 'mfm-js';
 
 const urlRegex = /^https?:\/\/[\w\/:%#@$&?!()\[\]~.,=+\-]+/;
@@ -40,66 +42,58 @@ export class MfmService {
 
 		const normalizedHashtagNames = options.hashtagNames == null ? undefined : new Set<string>(options.hashtagNames.map(x => normalizeTag(x)));
 
-		const doc = parseUntrustedHtml(`<div>${html}</div>`);
+		const doc = parseUntrustedHtml(html);
 
 		let text = '';
 
 		if (options.hasQuote) {
-			for (const n of doc.children[0].children) {
-				if (n.classList.contains('quote-inline') && n.querySelector('a') != null) {
-					n.remove();
+			for (const n of doc.children) {
+				if (isTag(n) && hasClass(n, 'quote-inline') && findOne(el => el.name === 'a', n.children) != null) {
+					removeElement(n);
 					break;
 				}
 			}
 		}
 
-		for (const n of doc.childNodes) {
-			analyze(n);
-		}
+		analyzeChildren(doc.children);
 
 		return text.trim();
 
-		function getText(node: htmlParser.Node): string {
-			if (node instanceof htmlParser.TextNode) return node.textContent;
-			if (!(node instanceof htmlParser.HTMLElement)) return '';
-			if (node.tagName === 'BR') return '\n';
+		function getText(node: ChildNode): string {
+			if (isText(node)) return node.data;
+			if (!isTag(node)) return '';
+			if (node.name === 'br') return '\n';
 
-			if (node.childNodes != null) {
-				return node.childNodes.map(n => getText(n)).join('');
-			}
-
-			return '';
+			return node.children.map(n => getText(n)).join('');
 		}
 
-		function analyzeChildren(childNodes: htmlParser.Node[] | null): void {
-			if (childNodes != null) {
-				for (const n of childNodes) {
-					analyze(n);
-				}
+		function analyzeChildren(childNodes: ChildNode[]): void {
+			for (const n of childNodes) {
+				analyze(n);
 			}
 		}
 
-		function analyze(node: htmlParser.Node) {
-			if (node instanceof htmlParser.TextNode) {
-				text += node.textContent;
+		function analyze(node: ChildNode) {
+			if (isText(node)) {
+				text += node.data;
 				return;
 			}
 
 			// Skip comment or document type node
-			if (!(node instanceof htmlParser.HTMLElement)) {
+			if (!isTag(node)) {
 				return;
 			}
 
-			switch (node.tagName) {
-				case 'BR': {
+			switch (node.name) {
+				case 'br': {
 					text += '\n';
 					break;
 				}
 
-				case 'A': {
+				case 'a': {
 					const txt = getText(node);
-					const rel = node.attributes.rel;
-					const href = node.attributes.href;
+					const rel = node.attribs.rel;
+					const href = node.attribs.href;
 
 					// ハッシュタグ
 					if (normalizedHashtagNames && href != null && normalizedHashtagNames.has(normalizeTag(txt))) {
@@ -110,8 +104,8 @@ export class MfmService {
 
 						if (part.length === 2 && href) {
 							//#region ホスト名部分が省略されているので復元する
-							const acct = `${txt}@${(new URL(href)).hostname}`;
-							text += acct;
+							const hostname = URL.parse(href)?.hostname;
+							text += hostname ? `${txt}@${hostname}` : txt;
 							//#endregion
 						} else if (part.length === 3) {
 							text += txt;
@@ -144,64 +138,65 @@ export class MfmService {
 					break;
 				}
 
-				case 'H1': {
+				case 'h1': {
 					text += '【';
-					analyzeChildren(node.childNodes);
+					analyzeChildren(node.children);
 					text += '】\n';
 					break;
 				}
 
-				case 'B':
-				case 'STRONG': {
+				case 'b':
+				case 'strong': {
 					text += '**';
-					analyzeChildren(node.childNodes);
+					analyzeChildren(node.children);
 					text += '**';
 					break;
 				}
 
-				case 'SMALL': {
+				case 'small': {
 					text += '<small>';
-					analyzeChildren(node.childNodes);
+					analyzeChildren(node.children);
 					text += '</small>';
 					break;
 				}
 
-				case 'S':
-				case 'DEL': {
+				case 's':
+				case 'del': {
 					text += '~~';
-					analyzeChildren(node.childNodes);
+					analyzeChildren(node.children);
 					text += '~~';
 					break;
 				}
 
-				case 'I':
-				case 'EM': {
+				case 'i':
+				case 'em': {
 					text += '<i>';
-					analyzeChildren(node.childNodes);
+					analyzeChildren(node.children);
 					text += '</i>';
 					break;
 				}
 
-				case 'RUBY': {
+				case 'ruby': {
 					let ruby: [string, string][] = [];
-					for (const child of node.childNodes) {
-						if ((child instanceof htmlParser.TextNode) && !/\s|\[|\]/.test(child.textContent)) {
-							ruby.push([child.textContent, '']);
+					for (const child of node.children) {
+						if (isText(child) && !/\s|\[|\]/.test(child.data)) {
+							ruby.push([child.data, '']);
 							continue;
 						}
 
-						if (!(child instanceof htmlParser.HTMLElement)) continue;
+						if (!isTag(child)) continue;
 
-						if (child.tagName === 'RP') {
+						if (child.name === 'rp') {
 							continue;
 						}
 
-						if (child.tagName === 'RT' && ruby.length > 0) {
+						// 要素を含むrtは、部分木の走査を避けるため通常のテキストとして扱う
+						if (child.name === 'rt' && ruby.length > 0 && !child.children.some(n => isTag(n))) {
 							const rt = getText(child);
 							if (/\s|\[|\]/.test(rt)) {
 								// If any space is included in rt, it is treated as a normal text
 								ruby = [];
-								analyzeChildren(node.childNodes);
+								analyzeChildren(node.children);
 								break;
 							} else {
 								ruby.at(-1)![1] = rt;
@@ -210,7 +205,7 @@ export class MfmService {
 						}
 						// If any other element is included in ruby, it is treated as a normal text
 						ruby = [];
-						analyzeChildren(node.childNodes);
+						analyzeChildren(node.children);
 						break;
 					}
 					for (const [base, rt] of ruby) {
@@ -220,30 +215,27 @@ export class MfmService {
 				}
 
 				// block code (<pre><code>)
-				case 'PRE': {
-					if (node.childNodes.length === 1 && (node.childNodes[0] instanceof htmlParser.HTMLElement) && node.childNodes[0].tagName === 'CODE') {
+				case 'pre': {
+					const firstChild = node.children[0];
+					if (node.children.length === 1 && isTag(firstChild) && firstChild.name === 'code') {
 						text += '\n```\n';
-						text += getText(node.childNodes[0]);
-						text += '\n```\n';
-					} else if (node.childNodes.length === 1 && (node.childNodes[0] instanceof htmlParser.TextNode) && node.childNodes[0].textContent.startsWith('<code>') && node.childNodes[0].textContent.endsWith('</code>')) {
-						text += '\n```\n';
-						text += node.childNodes[0].textContent.slice(6, -7);
+						text += getText(firstChild);
 						text += '\n```\n';
 					} else {
-						analyzeChildren(node.childNodes);
+						analyzeChildren(node.children);
 					}
 					break;
 				}
 
 				// inline code (<code>)
-				case 'CODE': {
+				case 'code': {
 					text += '`';
-					analyzeChildren(node.childNodes);
+					analyzeChildren(node.children);
 					text += '`';
 					break;
 				}
 
-				case 'BLOCKQUOTE': {
+				case 'blockquote': {
 					const t = getText(node);
 					if (t) {
 						text += '\n> ';
@@ -252,33 +244,33 @@ export class MfmService {
 					break;
 				}
 
-				case 'P':
-				case 'H2':
-				case 'H3':
-				case 'H4':
-				case 'H5':
-				case 'H6': {
+				case 'p':
+				case 'h2':
+				case 'h3':
+				case 'h4':
+				case 'h5':
+				case 'h6': {
 					text += '\n\n';
-					analyzeChildren(node.childNodes);
+					analyzeChildren(node.children);
 					break;
 				}
 
 				// other block elements
-				case 'DIV':
-				case 'HEADER':
-				case 'FOOTER':
-				case 'ARTICLE':
-				case 'LI':
-				case 'DT':
-				case 'DD': {
+				case 'div':
+				case 'header':
+				case 'footer':
+				case 'article':
+				case 'li':
+				case 'dt':
+				case 'dd': {
 					text += '\n';
-					analyzeChildren(node.childNodes);
+					analyzeChildren(node.children);
 					break;
 				}
 
 				default:	// includes inline elements
 				{
-					analyzeChildren(node.childNodes);
+					analyzeChildren(node.children);
 					break;
 				}
 			}

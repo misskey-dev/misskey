@@ -150,7 +150,7 @@ export class SigninWithPasskeyApiService {
 			host: IsNull(),
 		}) as MiLocalUser | null;
 
-		if (user == null) {
+		if (user == null || user.isDeleted) {
 			return error(403, {
 				id: '652f899f-66d4-490e-993e-6606c8ec04c3',
 			});
