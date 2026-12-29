@@ -32,6 +32,10 @@ export type SearchIndexMutation = {
 const deduplicationId = 'meilisearch-note-index-maintenance';
 const mutationFields = ['jobId', 'id', 'taskUid', 'noteIds', 'cleanup', 'batchSucceeded'];
 
+function isValidTaskUid(uid: number): boolean {
+	return Number.isSafeInteger(uid) && uid >= 0;
+}
+
 // Completion releases the reservation before BullMQ removes its deduplication key.
 // Read both together so an already completed write never looks unresolved.
 const readMaintenanceState = `
@@ -189,8 +193,9 @@ export class SearchIndexMaintenanceQueue {
 
 	private parseMutation([jobId, id, taskUid, noteIds, cleanup, batchSucceeded]: (string | null)[]): SearchIndexMutation | null {
 		if (jobId == null && id == null && taskUid == null) return null;
-		const uid = taskUid == null ? undefined : Number(taskUid);
-		if (!jobId || !id || (uid != null && (!Number.isSafeInteger(uid) || uid < 0))) {
+		// Older workers could store an absent ID as an empty string. Task 0 is a real task.
+		const uid = taskUid == null || taskUid.trim() === '' ? undefined : Number(taskUid);
+		if (!jobId || !id || (uid != null && (!isValidTaskUid(uid) || String(uid) !== taskUid))) {
 			throw new Error('Invalid Meilisearch write reservation. Check the pending-mutation Redis hash.');
 		}
 
@@ -239,6 +244,9 @@ export class SearchIndexMaintenanceQueue {
 	}
 
 	public async recordTask(mutation: SearchIndexMutation, taskUid: number): Promise<void> {
+		// An invalid receipt leaves submission uncertain. Keep the reservation without a task ID.
+		if (!isValidTaskUid(taskUid)) throw new Error('Invalid Meilisearch task ID. See docs/meilisearch-maintenance.md before retrying.');
+
 		const client = await this.getClient();
 		const result = await client.runCommand('misskeyRecordSearchTask', [this.mutationKey, mutation.id, taskUid]);
 		if (result !== 1) throw new Error(`Lost the Meilisearch write reservation for task ${taskUid}.`);

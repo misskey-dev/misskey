@@ -107,13 +107,8 @@ function renderJob(job?: Bull.Job) {
 export function createSearchIndexMaintenanceWorker(
 	config: Config, processor: SearchIndexMaintenanceProcessorService, telemetry: TelemetryService, logger: Logger,
 ): Bull.Worker<SearchIndexMaintenanceJobData> {
-	function reportFailure(job: Bull.Job<SearchIndexMaintenanceJobData>, err: Error) {
+	function logFailure(job: Bull.Job<SearchIndexMaintenanceJobData>, err: Error) {
 		logger.error(`Search index maintenance failed id=${job.id}`, { job: renderJob(job), e: renderError(err) });
-		// SDK errors may contain the full request. Keep those details out of telemetry.
-		telemetry.captureMessage(`Queue: Search index maintenance: ${job.name}: ${err.name}`, {
-			level: 'error',
-			extra: { jobId: job.id, error: err.name },
-		});
 	}
 
 	const worker = new Bull.Worker<SearchIndexMaintenanceJobData>(
@@ -122,7 +117,7 @@ export function createSearchIndexMaintenanceWorker(
 			telemetry,
 			'Queue: Search index maintenance: ' + job.name,
 			() => processor.process(job, signal),
-			err => reportFailure(job, err),
+			err => logFailure(job, err),
 		),
 		{
 			...baseWorkerOptions(config, QUEUE.SEARCH_INDEX_MAINTENANCE),
@@ -134,9 +129,17 @@ export function createSearchIndexMaintenanceWorker(
 	worker
 		.on('completed', job => processor.notifyResult(job, 'completed'))
 		.on('failed', (job, err) => {
+			if (job == null) return;
 			// BullMQ skips the processor when the stall limit is exceeded.
-			if (job?.deferredFailure) reportFailure(job, err);
+			if (job.deferredFailure) logFailure(job, err);
 			processor.notifyResult(job, 'failed');
+
+			// A worker that lost its lock can throw while another finishes the job.
+			// Report only confirmed failures, without serializing SDK requests.
+			telemetry.captureMessage(`Queue: Search index maintenance: ${job.name}: ${err.name}`, {
+				level: 'error',
+				extra: { jobId: job.id, error: err.name },
+			});
 		})
 		.on('stalled', jobId => logger.warn(`Search index maintenance stalled id=${jobId}`))
 		.on('error', err => logger.error(err))

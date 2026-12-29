@@ -80,6 +80,35 @@ describe('SearchIndexMaintenanceQueue', () => {
 		await expect(maintenance.enqueue({ operation: 'reset' }, null)).rejects.toMatchObject({ code: 'SEARCH_INDEX_RECOVERY_REQUIRED' });
 	});
 
+	test.each([undefined, null, '', '0', -1, 1.5, Number.MAX_SAFE_INTEGER + 1])('不正なタスクID（%s）は記録せず、未確認の予約を維持する', async taskUid => {
+		const { job, processor, search, finish } = await startJob('reset');
+		const submit = vi.fn().mockResolvedValue(taskUid);
+		search.clearNoteIndex.mockImplementation(async run => (await run(submit)).taskUid);
+
+		await expect(processor.process(job)).rejects.toThrow(/invalid Meilisearch task/i);
+		const client = await maintenance.queue.getBackend().client;
+		expect(await client.hget(maintenance.queue.toKey('pending-mutation'), 'taskUid')).toBeNull();
+		await expect(processor.process(job)).rejects.toThrow('may have been submitted');
+		expect(submit).toHaveBeenCalledOnce();
+		expect(search.waitForMeilisearchTask).not.toHaveBeenCalled();
+		await finish();
+		await expect(maintenance.enqueue({ operation: 'reset' }, null)).rejects.toMatchObject({ code: 'SEARCH_INDEX_RECOVERY_REQUIRED' });
+	});
+
+	test.each(['', '   '])('既存の空のタスクID（"%s"）をタスク0として再開しない', async taskUid => {
+		const { job, processor, search, finish } = await startJob('reset');
+		const mutation = await maintenance.beginMutation(job);
+		const client = await maintenance.queue.getBackend().client;
+		await client.hset(maintenance.queue.toKey('pending-mutation'), { taskUid });
+
+		await expect(processor.process(job)).rejects.toThrow('may have been submitted');
+		expect(search.waitForMeilisearchTask).not.toHaveBeenCalled();
+		expect(search.clearNoteIndex).not.toHaveBeenCalled();
+		expect(await maintenance.getPendingMutation()).toMatchObject({ id: mutation.id, taskUid: undefined });
+		await finish();
+		await expect(maintenance.enqueue({ operation: 'reindex' }, null)).rejects.toMatchObject({ code: 'SEARCH_INDEX_RECOVERY_REQUIRED' });
+	});
+
 	test('タスクIDの記録に失敗しても送信済みの予約を解除しない', async () => {
 		const { job, processor, search } = await startJob('reset');
 		search.clearNoteIndex.mockImplementation(async run => (await run(async () => 42)).taskUid);

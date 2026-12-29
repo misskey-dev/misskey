@@ -86,6 +86,31 @@ describe('SearchIndexMaintenanceWorker', () => {
 		}
 	});
 
+	test.each(['completed', 'failed'] as const)('ロック喪失後は後任の結果（%s）だけを報告する', async status => {
+		const { jobId } = await maintenance.enqueue({ operation: 'reindex' }, { id: 'admin' });
+		const first = (await worker.getNextJob('first', { block: false }))!;
+		const batch = await maintenance.beginMutation(first, ['note']);
+		await maintenance.recordTask(batch, 42);
+		vi.spyOn(processor, 'notifyResult');
+		search.waitForMeilisearchTask.mockImplementationOnce(async (_, signal) => {
+			await stall(jobId);
+			worker.emit('lockRenewalFailed', [jobId]);
+			signal?.throwIfAborted();
+		});
+
+		await worker.processJob(first, 'first', () => false);
+		expect(search.waitForMeilisearchTask.mock.calls[0][1]?.aborted).toBe(true);
+		expect(processor.notifyResult).not.toHaveBeenCalled();
+		expect(telemetry.captureMessage).not.toHaveBeenCalled();
+
+		const next = (await worker.getNextJob('next', { block: false }))!;
+		if (status === 'failed') search.reIndexNotes.mockRejectedValueOnce(new Error('test failure'));
+		await worker.processJob(next, 'next', () => false);
+		expect(await next.getState()).toBe(status);
+		expect(processor.notifyResult).toHaveBeenCalledExactlyOnceWith(next, status);
+		expect(telemetry.captureMessage).toHaveBeenCalledTimes(status === 'failed' ? 1 : 0);
+	});
+
 	test.each([null, { id: 'admin' }])('実行者が%sのジョブの失敗を一度だけ報告する', async actor => {
 		const { jobId } = await maintenance.enqueue({ operation: 'reset' }, actor);
 		const job = (await worker.getNextJob('owner', { block: false }))!;
@@ -95,6 +120,6 @@ describe('SearchIndexMaintenanceWorker', () => {
 		expect(telemetry.captureMessage).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('resetNoteIndex'), {
 			level: 'error', extra: { jobId, error: 'Error' },
 		});
-		expect(processor.notifyResult).toHaveBeenCalledWith(job, 'failed');
+		expect(processor.notifyResult).toHaveBeenCalledExactlyOnceWith(job, 'failed');
 	});
 });
