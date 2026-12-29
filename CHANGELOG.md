@@ -4,7 +4,7 @@
 -
 
 ### Client
--
+- Fix: 2026.12.1でMisskey Webが起動できないことがある問題を修正
 
 ### Server
 -
