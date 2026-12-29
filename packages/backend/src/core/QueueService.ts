@@ -21,6 +21,7 @@ import { SearchIndexMaintenanceQueue } from '@/queue/SearchIndexMaintenanceQueue
 import { ApRequestCreator } from '@/core/activitypub/ApRequestService.js';
 import { type SystemWebhookPayload } from '@/core/SystemWebhookService.js';
 import type { Packed } from '@/misc/json-schema.js';
+import type { DeepReadonly } from '@/types.js';
 import { type UserWebhookPayload } from './UserWebhookService.js';
 import type {
 	DbJobData,
@@ -730,7 +731,7 @@ export class QueueService {
 	 */
 	@bindThis
 	public userWebhookDeliver<T extends WebhookEventTypes>(
-		webhook: MiWebhook,
+		webhook: DeepReadonly<MiWebhook>,
 		type: T,
 		content: UserWebhookPayload<T>,
 		opts?: { attempts?: number },
@@ -768,7 +769,7 @@ export class QueueService {
 	 */
 	@bindThis
 	public systemWebhookDeliver<T extends SystemWebhookEventType>(
-		webhook: MiSystemWebhook,
+		webhook: DeepReadonly<MiSystemWebhook>,
 		type: T,
 		content: SystemWebhookPayload<T>,
 		opts?: { attempts?: number },

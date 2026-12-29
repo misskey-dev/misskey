@@ -1305,6 +1305,7 @@ keepOriginalFilenameDescription: "Disattivandola, i file verranno caricati usand
 cannotSelectSensitiveMedia: "Impossibile selezionare il media esplicito"
 cannotSelectSensitiveMediaDescription: "Se si ottiene questo errore senza aver contrassegnato il contenuto come sensibile, il file potrebbe essere stato automaticamente classificato come tale.\nConsiderando il regolamento del server, valutare se rimuovere l'attributo \"contenuto esplicito\" e riprovare."
 noDescription: "Manca la descrizione"
+driveFileSelectionLimitReached: "Puoi scegliere fino a {max} file alla volta"
 alwaysConfirmFollow: "Richiedi conferma per i Follow"
 inquiry: "Contattaci"
 tryAgain: "Per favore riprova"

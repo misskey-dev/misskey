@@ -68,13 +68,19 @@ return redis.call('DEL', KEYS[1])
 `;
 
 export class SearchIndexMaintenanceQueue {
-	public readonly queue: Queue<SearchIndexMaintenanceJobData>;
 	private readonly mutationKey: string;
 	private redisClient?: Promise<RedisClient>;
 
-	constructor(private readonly config: Config, failFast = false) {
+	constructor(
+		private readonly config: Config,
+		public readonly queue = new Queue<SearchIndexMaintenanceJobData>(QUEUE.SEARCH_INDEX_MAINTENANCE, baseQueueOptions(config, QUEUE.SEARCH_INDEX_MAINTENANCE)),
+	) {
+		this.mutationKey = queue.toKey('pending-mutation');
+	}
+
+	public static forCli(config: Config): SearchIndexMaintenanceQueue {
 		const options = baseQueueOptions(config, QUEUE.SEARCH_INDEX_MAINTENANCE);
-		this.queue = new Queue(QUEUE.SEARCH_INDEX_MAINTENANCE, failFast ? {
+		const queue = new Queue<SearchIndexMaintenanceJobData>(QUEUE.SEARCH_INDEX_MAINTENANCE, {
 			...options,
 			connection: {
 				...config.redisForJobQueue,
@@ -85,8 +91,8 @@ export class SearchIndexMaintenanceQueue {
 				enableOfflineQueue: false,
 				retryStrategy: () => null,
 			},
-		} : options);
-		this.mutationKey = this.queue.toKey('pending-mutation');
+		});
+		return new SearchIndexMaintenanceQueue(config, queue);
 	}
 
 	public async enqueue(request: SearchIndexMaintenanceRequest, actor: ThinUser | null): Promise<{ jobId: string }> {

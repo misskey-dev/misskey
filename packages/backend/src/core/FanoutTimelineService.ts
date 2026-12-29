@@ -36,7 +36,7 @@ export type FanoutTimelineName = (
 	| `channelTimeline:${string}` // replies are included
 
 	// role timelines
-	| `roleTimeline:${string}` // any notes are included
+	| `roleTimeline:${string}` // only public notes are included
 );
 
 @Injectable()

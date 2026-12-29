@@ -7,33 +7,25 @@
 
 import { afterEach, beforeEach, describe, expect, beforeAll, afterAll, test } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
+import { createChannelFixture, clearChannelFixture } from '../prelude/channel-fixture.js';
 import { GlobalModule } from '@/GlobalModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { IdService } from '@/core/IdService.js';
 import { ChannelMutingService } from '@/core/ChannelMutingService.js';
 import {
 	ChannelMutingRepository,
-	ChannelsRepository,
-	DriveFilesRepository,
 	MiChannel,
 	MiChannelMuting,
 	MiDriveFile,
 	MiUser,
-	UserProfilesRepository,
-	UsersRepository,
 } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
-import { setTimeout } from 'node:timers/promises';
 
 describe('ChannelMutingService', () => {
 	let app: TestingModule;
 	let service: ChannelMutingService;
-	let channelsRepository: ChannelsRepository;
 	let channelMutingRepository: ChannelMutingRepository;
-	let usersRepository: UsersRepository;
-	let userProfilesRepository: UserProfilesRepository;
-	let driveFilesRepository: DriveFilesRepository;
 	let idService: IdService;
 
 	let alice: MiUser;
@@ -43,32 +35,6 @@ describe('ChannelMutingService', () => {
 	let channel3: MiChannel;
 	let driveFile1: MiDriveFile;
 	let driveFile2: MiDriveFile;
-
-	async function createUser(data: Partial<MiUser> = {}) {
-		const user = await usersRepository
-			.insert({
-				id: idService.gen(),
-				username: 'username',
-				usernameLower: 'username',
-				...data,
-			})
-			.then(x => usersRepository.findOneByOrFail(x.identifiers[0]));
-
-		await userProfilesRepository.insert({
-			userId: user.id,
-		});
-
-		return user;
-	}
-
-	async function createChannel(data: Partial<MiChannel> = {}) {
-		return await channelsRepository
-			.insert({
-				id: idService.gen(),
-				...data,
-			})
-			.then(x => channelsRepository.findOneByOrFail(x.identifiers[0]));
-	}
 
 	async function createChannelMuting(data: Partial<MiChannelMuting> = {}) {
 		return await channelMutingRepository
@@ -83,21 +49,6 @@ describe('ChannelMutingService', () => {
 		return await channelMutingRepository.findBy({});
 	}
 
-	async function createDriveFile(data: Partial<MiDriveFile> = {}) {
-		return await driveFilesRepository
-			.insert({
-				id: idService.gen(),
-				md5: 'md5',
-				name: 'name',
-				size: 0,
-				type: 'type',
-				storedInternal: false,
-				url: 'url',
-				...data,
-			})
-			.then(x => driveFilesRepository.findOneByOrFail(x.identifiers[0]));
-	}
-
 	beforeAll(async () => {
 		app = await Test.createTestingModule({
 			imports: [
@@ -105,7 +56,7 @@ describe('ChannelMutingService', () => {
 				CoreModule,
 			],
 			providers: [
-				GlobalEventService,
+				GlobalEventPublishService,
 				IdService,
 				ChannelMutingService,
 			],
@@ -115,11 +66,7 @@ describe('ChannelMutingService', () => {
 
 		service = app.get<ChannelMutingService>(ChannelMutingService);
 		idService = app.get<IdService>(IdService);
-		channelsRepository = app.get<ChannelsRepository>(DI.channelsRepository);
 		channelMutingRepository = app.get<ChannelMutingRepository>(DI.channelMutingRepository);
-		usersRepository = app.get<UsersRepository>(DI.usersRepository);
-		userProfilesRepository = app.get<UserProfilesRepository>(DI.userProfilesRepository);
-		driveFilesRepository = app.get<DriveFilesRepository>(DI.driveFilesRepository);
 	});
 
 	afterAll(async () => {
@@ -127,20 +74,12 @@ describe('ChannelMutingService', () => {
 	});
 
 	beforeEach(async () => {
-		alice = await createUser({ username: 'alice' });
-		bob = await createUser({ username: 'bob' });
-		driveFile1 = await createDriveFile();
-		driveFile2 = await createDriveFile();
-		channel1 = await createChannel({ name: 'channel1', userId: alice.id, bannerId: driveFile1.id });
-		channel2 = await createChannel({ name: 'channel2', userId: alice.id, bannerId: driveFile2.id });
-		channel3 = await createChannel({ name: 'channel3', userId: alice.id, bannerId: driveFile2.id });
+		({ alice, bob, channel1, channel2, channel3, driveFile1, driveFile2 } = await createChannelFixture(app));
 	});
 
 	afterEach(async () => {
 		await channelMutingRepository.deleteAll();
-		await channelsRepository.deleteAll();
-		await userProfilesRepository.deleteAll();
-		await usersRepository.deleteAll();
+		await clearChannelFixture(app);
 	});
 
 	describe('list', () => {
@@ -271,7 +210,7 @@ describe('ChannelMutingService', () => {
 			await service.mute({ requestUserId: alice.id, targetChannelId: channel1.id });
 			await service.mute({ requestUserId: alice.id, targetChannelId: channel2.id });
 
-			await setTimeout(500);
+			await expect.poll(() => service.isMuted({ requestUserId: alice.id, targetChannelId: channel2.id })).toBe(true);
 
 			const result = await service.isMuted({ requestUserId: alice.id, targetChannelId: channel1.id });
 
@@ -281,7 +220,7 @@ describe('ChannelMutingService', () => {
 		test('isMuted: false', async () => {
 			await service.mute({ requestUserId: alice.id, targetChannelId: channel2.id });
 
-			await setTimeout(500);
+			await expect.poll(() => service.isMuted({ requestUserId: alice.id, targetChannelId: channel2.id })).toBe(true);
 
 			const result = await service.isMuted({ requestUserId: alice.id, targetChannelId: channel1.id });
 

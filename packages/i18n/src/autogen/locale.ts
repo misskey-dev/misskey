@@ -5830,6 +5830,10 @@ export interface Locale extends ILocale {
          */
         "borderThickness": string;
         /**
+         * 角丸
+         */
+        "borderRadius": string;
+        /**
          * ラベルの幅
          */
         "labelThickness": string;
@@ -13413,6 +13417,10 @@ export interface Locale extends ILocale {
              * 彩度
              */
             "saturation": string;
+            /**
+             * ホワイトバランス
+             */
+            "whiteBalance": string;
             /**
              * 最大値
              */

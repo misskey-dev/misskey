@@ -67,7 +67,7 @@ async function runCommand() {
 
 	if (searchRequest != null) {
 		// Only a queue producer is needed. Booting CoreModule also updates Meilisearch index settings.
-		const maintenance = new SearchIndexMaintenanceQueue(loadConfig(), true);
+		const maintenance = SearchIndexMaintenanceQueue.forCli(loadConfig());
 		try {
 			const { jobId } = await maintenance.enqueue(searchRequest, null);
 			console.log(`Meilisearch maintenance job queued: ${jobId}`);

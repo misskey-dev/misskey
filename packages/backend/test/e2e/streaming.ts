@@ -6,7 +6,7 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
-import { describe, beforeAll, test } from 'vitest';
+import { describe, beforeAll, afterAll, test } from 'vitest';
 import { WebSocket } from 'ws';
 import { api, connectStream, createAppToken, initTestDb, port, post, signup, waitFire } from '../utils.js';
 import type * as misskey from 'misskey-js';
@@ -47,8 +47,14 @@ describe('Streaming', () => {
 		let takumiNote: misskey.entities.Note;
 		let list: any;
 
+		let connection: Awaited<ReturnType<typeof initTestDb>> | undefined;
+
+		afterAll(async () => {
+			await connection?.destroy();
+		});
+
 		beforeAll(async () => {
-			const connection = await initTestDb(true);
+			connection = await initTestDb(true);
 			Followings = connection.getRepository(MiFollowing);
 
 			ayano = await signup({ username: 'ayano' });
@@ -149,7 +155,7 @@ describe('Streaming', () => {
 
 			test('フォローしているユーザーの投稿が流れる', async () => {
 				const fired = await waitFire(
-					ayano, 'homeTimeline',		// ayano:home
+					ayano, 'homeTimeline',	// ayano:home
 					() => api('notes/create', { text: 'foo' }, kyoko),	// kyoko posts
 					msg => msg.type === 'note' && msg.body.userId === kyoko.id,	// wait kyoko
 				);
@@ -159,7 +165,7 @@ describe('Streaming', () => {
 
 			test('フォローしているユーザーの visibility: followers な投稿が流れる', async () => {
 				const fired = await waitFire(
-					ayano, 'homeTimeline',		// ayano:home
+					ayano, 'homeTimeline',	// ayano:home
 					() => api('notes/create', { text: 'foo', visibility: 'followers' }, kyoko),	// kyoko posts
 					msg => msg.type === 'note' && msg.body.userId === kyoko.id,	// wait kyoko
 				);
@@ -171,7 +177,7 @@ describe('Streaming', () => {
 				const note = await post(kyoko, { text: 'foo', visibility: 'followers' });
 
 				const fired = await waitFire(
-					ayano, 'homeTimeline',		// ayano:home
+					ayano, 'homeTimeline',	// ayano:home
 					() => api('notes/create', { text: 'bar', visibility: 'followers', replyId: note.id }, kyoko),	// kyoko posts
 					msg => msg.type === 'note' && msg.body.userId === kyoko.id && msg.body.replyId === note.id,
 				);
@@ -649,7 +655,7 @@ describe('Streaming', () => {
 
 			test('withReplies = falseでフォローしてる人によるリプライが流れてくる', async () => {
 				const fired = await waitFire(
-					ayano, 'globalTimeline',		// ayano:Global
+					ayano, 'globalTimeline',	// ayano:Global
 					() => api('notes/create', { text: 'foo', replyId: kanakoNote.id }, kyoko),	// kyoko posts
 					msg => msg.type === 'note' && msg.body.userId === kyoko.id,	// wait kyoko
 				);
@@ -707,10 +713,16 @@ describe('Streaming', () => {
 
 			// #10443
 			test('チャンネル投稿は流れない', async () => {
-				// リスインしている kyoko が 任意のチャンネルに投降した時の動きを見たい
+				const channel = await api('channels/create', { name: 'test' }, kyoko);
+				assert.strictEqual(channel.status, 200);
+				assert.ok(channel.body.id);
 				const fired = await waitFire(
 					chitose, 'userList',
-					() => api('notes/create', { text: 'foo', channelId: 'dummy' }, kyoko),
+					async () => {
+						const res = await api('notes/create', { text: 'foo', channelId: channel.body.id }, kyoko);
+						assert.strictEqual(res.status, 200);
+						assert.strictEqual(res.body.createdNote.channelId, channel.body.id);
+					},
 					msg => msg.type === 'note' && msg.body.userId === kyoko.id,
 					{ listId: list.id },
 				);
@@ -878,6 +890,73 @@ describe('Streaming', () => {
 			);
 
 			assert.strictEqual(fired, true);
+		});
+
+		describe('凍結・削除・トークン失効による切断', () => {
+			/** 接続が閉じられたらそのクローズコードを、指定時間内に閉じられなければ null を返す */
+			const waitForClose = (ws: WebSocket, timeout = 3000) => new Promise<number | null>(resolve => {
+				const timer = setTimeout(() => resolve(null), timeout);
+				ws.once('close', (code: number) => {
+					clearTimeout(timer);
+					resolve(code);
+				});
+			});
+
+			test('凍結されると既存の接続が切断される', async () => {
+				const user = await signup();
+				const ws = await connectStream(user, 'homeTimeline', () => {});
+
+				const closed = waitForClose(ws);
+				// ayano は最初に登録されたユーザーなので root (管理者)
+				await api('admin/suspend-user', { userId: user.id }, ayano);
+
+				assert.strictEqual(await closed, 1008);
+			});
+
+			test('アカウントを削除すると既存の接続が切断される', async () => {
+				const user = await signup();
+				const ws = await connectStream(user, 'homeTimeline', () => {});
+
+				const closed = waitForClose(ws);
+				await api('i/delete-account', { password: 'test' }, user);
+
+				assert.strictEqual(await closed, 1008);
+			});
+
+			test('トークンを再発行すると旧トークンによる接続のみ切断される', async () => {
+				const user = await signup();
+				const application = await createAppToken(user, ['read:account']);
+				const nativeWs = await connectStream(user, 'homeTimeline', () => {});
+				const appWs = await connectStream({ token: application }, 'homeTimeline', () => {});
+
+				const nativeClosed = waitForClose(nativeWs);
+				const appClosed = waitForClose(appWs, 1000);
+				await api('i/regenerate-token', { password: 'test' }, user);
+
+				assert.strictEqual(await nativeClosed, 1008);
+				assert.strictEqual(await appClosed, null);
+				appWs.close();
+			});
+
+			test('アクセストークンを失効させるとそのトークンによる接続のみ切断される', async () => {
+				const user = await signup();
+				const application = await createAppToken(user, ['read:account']);
+				const application2 = await createAppToken(user, ['read:account']);
+				const nativeWs = await connectStream(user, 'homeTimeline', () => {});
+				const appWs = await connectStream({ token: application }, 'homeTimeline', () => {});
+				const appWs2 = await connectStream({ token: application2 }, 'homeTimeline', () => {});
+
+				const appClosed = waitForClose(appWs);
+				const nativeClosed = waitForClose(nativeWs, 1000);
+				const appClosed2 = waitForClose(appWs2, 1000);
+				await api('i/revoke-token', { token: application }, user);
+
+				assert.strictEqual(await appClosed, 1008);
+				assert.strictEqual(await nativeClosed, null);
+				assert.strictEqual(await appClosed2, null);
+				nativeWs.close();
+				appWs2.close();
+			});
 		});
 
 		describe('Hashtag Timeline', () => {
