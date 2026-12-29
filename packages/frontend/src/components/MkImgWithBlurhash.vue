@@ -5,7 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div ref="root" :class="['chromatic-ignore', $style.root, { [$style.cover]: cover }]" :title="title ?? ''">
-	<TransitionGroup
+	<component
+		:is="shouldTransition ? TransitionGroup : XPassThrough"
 		:duration="prefer.s.animation && props.transition?.duration || undefined"
 		:enterActiveClass="prefer.s.animation && props.transition?.enterActiveClass || undefined"
 		:leaveActiveClass="prefer.s.animation && (props.transition?.leaveActiveClass ?? $style.transition_leaveActive) || undefined"
@@ -40,12 +41,35 @@ SPDX-License-Identifier: AGPL-3.0-only
 			tabindex="-1"
 			style="-webkit-user-drag: none;"
 		/>
-	</TransitionGroup>
+	</component>
 </div>
 </template>
 
+<script lang="ts">
+import type { FunctionalComponent } from 'vue';
+
+const onMeasuredSymbol = Symbol();
+
+type MeasurableElement = HTMLElement & {
+	[onMeasuredSymbol]?: (width: number) => void;
+};
+
+// 要素の表示幅を、レイアウトを強制せずに取得するためのもの
+const observer = new ResizeObserver((entries) => {
+	for (const entry of entries) {
+		const el = entry.target as MeasurableElement;
+		// NOTE: レイアウト計算の直後に呼ばれるので、ここでclientWidthを読んでもレイアウトは強制されない
+		el[onMeasuredSymbol]?.(el.clientWidth);
+	}
+});
+
+/** 子要素をそのまま描画するだけのコンポーネント */
+const XPassThrough: FunctionalComponent = (_props, { slots }) => slots.default?.();
+XPassThrough.inheritAttrs = false;
+</script>
+
 <script lang="ts" setup>
-import { computed, nextTick, useTemplateRef, watch, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, useTemplateRef, watch, ref, TransitionGroup } from 'vue';
 import { prefer } from '@/preferences.js';
 import MkBlurhash from '@/components/MkBlurhash.vue';
 
@@ -81,11 +105,14 @@ const props = withDefaults(defineProps<{
 	onlyAvgColor: false,
 });
 
+const shouldTransition = computed(() => prefer.s.animation && props.transition != null);
+
 const root = useTemplateRef('root');
 const img = useTemplateRef('img');
 const loaded = ref(false);
-const imgWidth = ref(props.width);
-const imgHeight = ref(props.height);
+const rootWidth = ref<number | null>(null);
+const imgWidth = computed(() => rootWidth.value ?? 300);
+const imgHeight = computed(() => Math.round(imgWidth.value / (props.width / props.height)));
 const hide = computed(() => !loaded.value || props.forceBlurhash);
 
 function waitForDecode() {
@@ -102,13 +129,34 @@ function waitForDecode() {
 	}
 }
 
-watch([() => props.width, () => props.height, root], () => {
-	const ratio = props.width / props.height;
-	const clientWidth = root.value?.clientWidth ?? 300;
-	imgWidth.value = clientWidth;
-	imgHeight.value = Math.round(clientWidth / ratio);
+function unobserve(el: MeasurableElement | null) {
+	if (el == null) return;
+	observer.unobserve(el);
+	delete el[onMeasuredSymbol];
+}
+
+/** 表示幅を一度だけ計測する */
+function measure(el: MeasurableElement) {
+	el[onMeasuredSymbol] = (width) => {
+		rootWidth.value = width;
+		unobserve(el);
+	};
+	observer.observe(el);
+}
+
+watch(root, (el: MeasurableElement | null, oldEl: MeasurableElement | null | undefined) => {
+	unobserve(oldEl ?? null);
+	if (el != null) measure(el);
 }, {
 	immediate: true,
+});
+
+watch([() => props.width, () => props.height], () => {
+	if (root.value != null) measure(root.value);
+});
+
+onBeforeUnmount(() => {
+	unobserve(root.value);
 });
 
 watch(() => props.src, () => {
