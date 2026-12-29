@@ -5,6 +5,7 @@
 
 import { cleanup, render, waitFor } from '@testing-library/vue';
 import { afterEach, expect, test, vi } from 'vitest';
+import { i18n } from '@/i18n.js';
 import PublicList from '@/pages/list.vue';
 import { pendingApiRequestsCount } from '@/utility/misskey-api.js';
 
@@ -45,6 +46,24 @@ test('公開リストのメンバーを100人ずつ取得し、リストの順�
 	await page.findByText('member-100');
 	expect(batches).toEqual([ids.slice(0, 100), ids.slice(100)]);
 	expect(page.getAllByText(/^member-/).map(el => el.textContent)).toEqual(ids);
+});
+
+test('空の公開リストに切り替えると表示済みのメンバーが消える', async () => {
+	const empty = Promise.withResolvers<Response>();
+	vi.spyOn(window, 'fetch')
+		.mockResolvedValueOnce(Response.json({ userIds: ids }))
+		.mockResolvedValueOnce(Response.json(ids.slice(0, 100).map(id => ({ id, username: id }))))
+		.mockResolvedValueOnce(Response.json(ids.slice(100).map(id => ({ id, username: id }))))
+		.mockReturnValueOnce(empty.promise);
+
+	const page = renderList();
+	await page.findByText('member-100');
+	await page.rerender({ listId: 'empty' });
+	expect.soft(page.queryByText(i18n.ts.members)).toBeNull();
+
+	empty.resolve(Response.json({ userIds: [] }));
+	await page.findByText(i18n.ts.members);
+	expect(page.queryAllByText(/^member-/)).toHaveLength(0);
 });
 
 test('空の公開リストに切り替えるとすべての分割取得を中断し、古い応答を表示しない', async () => {

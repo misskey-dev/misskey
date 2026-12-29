@@ -99,7 +99,7 @@ describe('requestApi', () => {
 		await expect(requestApi('meta', {})).resolves.toEqual({ ok: false, failure: { kind: 'network', raw: err } });
 	});
 
-	test('signal で中断したら aborted (fetch 中)', async () => {
+	test.each(['GET', 'POST'] as const)('%s で fetch に signal を渡し、通信中に中断したら aborted', async (method) => {
 		const controller = new AbortController();
 		// AbortError 以外でも signal の状態を優先することを確かめる。
 		const err = new TypeError('Failed to fetch');
@@ -107,7 +107,8 @@ describe('requestApi', () => {
 			controller.abort();
 			throw err;
 		});
-		const result = await requestApi('meta', {}, { signal: controller.signal });
+		const result = await requestApi('meta', {}, { method, signal: controller.signal });
+		expect(lastFetchInit().signal).toBe(controller.signal);
 		expect(result).toEqual({ ok: false, failure: { kind: 'aborted', raw: err } });
 	});
 
