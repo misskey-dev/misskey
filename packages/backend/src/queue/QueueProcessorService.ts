@@ -78,6 +78,74 @@ function getJobInfo(job: Bull.Job | undefined, increment = false): string {
 	return `id=${job.id} attempts=${currentAttempts}/${maxAttempts} age=${formated}`;
 }
 
+function renderError(e?: Error) {
+	// 何故かeがundefinedで来ることがある
+	if (!e) return '?';
+
+	if (e instanceof Bull.UnrecoverableError || e.name === 'AbortError') {
+		return `${e.name}: ${e.message}`;
+	}
+
+	return {
+		stack: e.stack,
+		message: e.message,
+		name: e.name,
+	};
+}
+
+function renderJob(job?: Bull.Job) {
+	if (!job) return '?';
+
+	return {
+		name: job.name || undefined,
+		info: getJobInfo(job),
+		failedReason: job.failedReason || undefined,
+		data: job.data,
+	};
+}
+
+export function createSearchIndexMaintenanceWorker(
+	config: Config, processor: SearchIndexMaintenanceProcessorService, telemetry: TelemetryService, logger: Logger,
+): Bull.Worker<SearchIndexMaintenanceJobData> {
+	function reportFailure(job: Bull.Job<SearchIndexMaintenanceJobData>, err: Error) {
+		logger.error(`Search index maintenance failed id=${job.id}`, { job: renderJob(job), e: renderError(err) });
+		// SDK errors may contain the full request. Keep those details out of telemetry.
+		telemetry.captureMessage(`Queue: Search index maintenance: ${job.name}: ${err.name}`, {
+			level: 'error',
+			extra: { jobId: job.id, error: err.name },
+		});
+	}
+
+	const worker = new Bull.Worker<SearchIndexMaintenanceJobData>(
+		QUEUE.SEARCH_INDEX_MAINTENANCE,
+		(job, _token, signal) => runQueueJob(
+			telemetry,
+			'Queue: Search index maintenance: ' + job.name,
+			() => processor.process(job, signal),
+			err => reportFailure(job, err),
+		),
+		{
+			...baseWorkerOptions(config, QUEUE.SEARCH_INDEX_MAINTENANCE),
+			autorun: false,
+			// Allow multiple restarts during a long reindex, but bound repeated scans.
+			maxStalledCount: 5,
+		},
+	);
+	worker
+		.on('completed', job => processor.notifyResult(job, 'completed'))
+		.on('failed', (job, err) => {
+			// BullMQ skips the processor when the stall limit is exceeded.
+			if (job?.deferredFailure) reportFailure(job, err);
+			processor.notifyResult(job, 'failed');
+		})
+		.on('stalled', jobId => logger.warn(`Search index maintenance stalled id=${jobId}`))
+		.on('error', err => logger.error(err))
+		.on('lockRenewalFailed', jobIds => {
+			for (const id of jobIds) worker.cancelJob(id, 'Lost the search maintenance job lock.');
+		});
+	return worker;
+}
+
 @Injectable()
 export class QueueProcessorService implements OnApplicationShutdown {
 	private logger: Logger;
@@ -138,32 +206,6 @@ export class QueueProcessorService implements OnApplicationShutdown {
 		private searchIndexMaintenanceProcessorService: SearchIndexMaintenanceProcessorService,
 	) {
 		this.logger = this.queueLoggerService.logger;
-
-		function renderError(e?: Error) {
-			// 何故かeがundefinedで来ることがある
-			if (!e) return '?';
-
-			if (e instanceof Bull.UnrecoverableError || e.name === 'AbortError') {
-				return `${e.name}: ${e.message}`;
-			}
-
-			return {
-				stack: e.stack,
-				message: e.message,
-				name: e.name,
-			};
-		}
-
-		function renderJob(job?: Bull.Job) {
-			if (!job) return '?';
-
-			return {
-				name: job.name || undefined,
-				info: getJobInfo(job),
-				failedReason: job.failedReason || undefined,
-				data: job.data,
-			};
-		}
 
 		// 以下の各 Worker はジョブの実処理全体を worker span で囲む。
 		//#region system
@@ -267,23 +309,9 @@ export class QueueProcessorService implements OnApplicationShutdown {
 		}
 		//#endregion
 
-		this.searchIndexMaintenanceWorker = new Bull.Worker<SearchIndexMaintenanceJobData>(
-			QUEUE.SEARCH_INDEX_MAINTENANCE,
-			(job, _token, signal) => runQueueJob(
-				this.telemetryService,
-				'Queue: Search index maintenance: ' + job.name,
-				() => this.searchIndexMaintenanceProcessorService.process(job, signal),
-				err => this.logger.error(`Search index maintenance failed id=${job.id}`, { job: renderJob(job), e: renderError(err) }),
-			),
-			{ ...baseWorkerOptions(this.config, QUEUE.SEARCH_INDEX_MAINTENANCE), autorun: false },
+		this.searchIndexMaintenanceWorker = createSearchIndexMaintenanceWorker(
+			this.config, this.searchIndexMaintenanceProcessorService, this.telemetryService, this.logger,
 		);
-		this.searchIndexMaintenanceWorker
-			.on('completed', job => this.searchIndexMaintenanceProcessorService.notifyResult(job, 'completed'))
-			.on('failed', job => this.searchIndexMaintenanceProcessorService.notifyResult(job, 'failed'))
-			.on('error', err => this.logger.error(err))
-			.on('lockRenewalFailed', jobIds => {
-				for (const id of jobIds) this.searchIndexMaintenanceWorker.cancelJob(id, 'Lost the search maintenance job lock.');
-			});
 
 		//#region deliver
 		{

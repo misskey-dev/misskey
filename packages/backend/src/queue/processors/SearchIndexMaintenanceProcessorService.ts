@@ -4,6 +4,7 @@
  */
 
 import { Injectable } from '@nestjs/common';
+import { MeilisearchApiError } from 'meilisearch';
 import { MeilisearchTaskFailedError, SearchService } from '@/core/SearchService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { bindThis } from '@/decorators.js';
@@ -17,6 +18,21 @@ import type { SearchIndexMaintenanceJobData } from '../types.js';
 
 function isResetMutationForJob(mutation: SearchIndexMutation, job: Job<SearchIndexMaintenanceJobData>): boolean {
 	return job.data.operation === 'reset' && mutation.jobId === job.id && mutation.noteIds == null && !mutation.cleanup;
+}
+
+// Only accept explicit Meilisearch rejections before a task could have been queued.
+// A proxy error or an interrupted response does not establish that the write was rejected.
+function isSubmissionRejected(error: unknown): boolean {
+	if (!(error instanceof MeilisearchApiError)) return false;
+	const code = error.cause?.code;
+	switch (error.response.status) {
+		case 400: return code === 'missing_payload' || code === 'malformed_payload';
+		case 401: return code === 'missing_authorization_header';
+		case 403: return code === 'invalid_api_key';
+		case 413: return code === 'payload_too_large';
+		case 415: return code === 'invalid_content_type' || code === 'missing_content_type';
+		default: return false;
+	}
 }
 
 @Injectable()
@@ -90,20 +106,35 @@ export class SearchIndexMaintenanceProcessorService {
 	): ReturnType<RunSearchIndexMutation> {
 		signal?.throwIfAborted();
 		const mutation = await this.maintenanceQueue.beginMutation(job, noteIds);
-		if (signal?.aborted) {
-			// This execution knows it has not sent the write.
-			await this.maintenanceQueue.releaseMutation(mutation);
-			signal.throwIfAborted();
-		}
-
-		const taskUid = await this.submitMutation(mutation, submit);
+		const taskUid = await this.submitMutation(mutation, submit, signal);
 		const indexedCount = await this.finishMutation(job, mutation, taskUid, signal);
 		return { taskUid, indexedCount };
 	}
 
-	private async submitMutation(mutation: SearchIndexMutation, submit: () => Promise<number>): Promise<number> {
-		// An interrupted response may mean Meilisearch accepted the write. Keep the reservation on errors.
-		const taskUid = await submit();
+	private async submitMutation(
+		mutation: SearchIndexMutation, submit: () => Promise<number>, signal?: AbortSignal, batchTaskUid?: number,
+	): Promise<number> {
+		const rollback = () => batchTaskUid == null
+			? this.maintenanceQueue.releaseUnsubmittedMutation(mutation)
+			: this.maintenanceQueue.rollbackUnsubmittedCleanup(mutation, batchTaskUid);
+
+		// Cancellation is only proof of non-submission before calling submit().
+		if (signal?.aborted) {
+			await rollback();
+			signal.throwIfAborted();
+		}
+
+		let taskUid: number;
+		try {
+			taskUid = await submit();
+		} catch (err) {
+			if (isSubmissionRejected(err)) {
+				await rollback().catch(rollbackError => {
+					this.logger.error('Failed to roll back a rejected Meilisearch write.', { rollbackError });
+				});
+			}
+			throw err;
+		}
 		await this.maintenanceQueue.recordTask(mutation, taskUid);
 		return taskUid;
 	}
@@ -121,26 +152,26 @@ export class SearchIndexMaintenanceProcessorService {
 		} catch (err) {
 			// A failed cleanup leaves the deleted documents unreconciled.
 			if (err instanceof MeilisearchTaskFailedError && !mutation.cleanup) {
-				await this.maintenanceQueue.releaseMutation(mutation);
+				await this.maintenanceQueue.releaseMutation(job, mutation);
 			}
 			throw err;
 		}
 		let indexedCount: number | undefined;
+		let completed = mutation;
 		if (mutation.noteIds != null && !mutation.cleanup) {
+			if (!mutation.batchSucceeded) {
+				await this.maintenanceQueue.markBatchSucceeded(job, mutation, taskUid);
+			}
 			indexedCount = await this.searchService.reconcileIndexedNotes(mutation.noteIds, async submit => {
 				signal?.throwIfAborted();
 				const cleanup = await this.maintenanceQueue.beginCleanup(job, mutation);
-				if (signal?.aborted) {
-					await this.maintenanceQueue.rollbackUnsubmittedCleanup(cleanup, taskUid);
-					signal.throwIfAborted();
-				}
-				const cleanupTaskUid = await this.submitMutation(cleanup, submit);
+				const cleanupTaskUid = await this.submitMutation(cleanup, submit, signal, taskUid);
 				await this.searchService.waitForMeilisearchTask(cleanupTaskUid, signal);
-				await this.maintenanceQueue.releaseMutation(cleanup);
+				completed = cleanup;
 				return { taskUid: cleanupTaskUid };
 			});
 		}
-		await this.maintenanceQueue.releaseMutation(mutation);
+		await this.maintenanceQueue.releaseMutation(job, completed);
 		return indexedCount;
 	}
 }

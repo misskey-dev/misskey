@@ -867,6 +867,8 @@ describe('SearchService', () => {
 				await client.set(lockKey, job.token);
 				await expect(processor.process(job)).rejects.toThrow('Missing response');
 				const resumed = (await maintenance.queue.getJob(jobId))!;
+				resumed.token = 'replacement-worker';
+				await client.set(lockKey, resumed.token);
 				await expect(processor.process(resumed)).rejects.toThrow('may have been submitted');
 
 				const pending = await maintenance.getPendingMutation();
@@ -972,7 +974,7 @@ describe('SearchService', () => {
 				await expect(processor.process(job, controller.signal)).rejects.toThrow('Lost the job lock');
 				expect((await meilisearchIndex.getDocuments()).results.map(doc => doc.id)).toEqual([note.id]);
 				// The old reservation must no longer be able to release the recovered batch.
-				await maintenance.releaseMutation(mutation);
+				await expect(maintenance.releaseMutation(job, mutation)).rejects.toThrow(/lost.*lock/i);
 				expect(await maintenance.getPendingMutation()).toMatchObject({
 					jobId, taskUid: task.taskUid, noteIds: [note.id], cleanup: false,
 				});

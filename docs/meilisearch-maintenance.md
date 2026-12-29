@@ -2,7 +2,14 @@
 
 Misskey runs note reindexing and index clearing in the `searchIndexMaintenance` job queue. The CLI reads the server configuration and enqueues a job. A running Misskey queue worker executes it. The control panel can show the result under **Performance** or **Job Queue**.
 
-A Meilisearch request may reach the server even when its response is lost. Before sending a write, the worker records a reservation in the job queue's Redis database. Misskey keeps it until Meilisearch reports a terminal task status. The reservation remains after the job fails if the submission or task result is unknown. Subsequent requests then return `SEARCH_INDEX_RECOVERY_REQUIRED`. If the worker is canceled just after reserving cleanup for a successful reindex batch and before sending the request, the next job can resume cleanup automatically.
+A Meilisearch request may reach the server even when its response is lost. Before sending a write, the worker records a reservation in the job queue's Redis database to prevent conflicting writes.
+
+## When to retry
+
+- If a job is already queued or running, Misskey returns `ALREADY_RUNNING`. Check its status in **Job Queue**. BullMQ can restart a stalled job up to five times. The worker checks any recorded task before continuing. Reindexing scans the requested range again from the beginning.
+- If Meilisearch explicitly rejects a write before creating a task, for example because the API key lacks permission, correct the problem and submit a new job. Misskey releases the reservation for recognized authentication and request format errors.
+- Once a batch succeeds, Misskey records `batchSucceeded` before checking PostgreSQL for deleted notes. If the check fails, submit a new job after the database recovers. The new job finishes the check and any necessary cleanup before starting its own operation. This also works if cleanup was canceled before submission or explicitly rejected.
+- If Misskey cannot verify a write, or a submitted cleanup task fails, the reservation stays in Redis. A new request returns `SEARCH_INDEX_RECOVERY_REQUIRED`. Follow the recovery steps below before retrying. A worker with no recorded task ID will never resend an uncertain write automatically.
 
 ## Recover after an unverified write
 
