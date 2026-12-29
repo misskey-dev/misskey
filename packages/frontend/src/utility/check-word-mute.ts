@@ -41,7 +41,7 @@ function getCleanedKeywords(filter: string[]): string[] {
 	return keywords;
 }
 
-export function checkWordMute(note: Misskey.entities.Note, me: Misskey.entities.UserLite | null | undefined, mutedWords: Array<string | string[]>): WordMuteResult {
+export function checkWordMute(note: Pick<Misskey.entities.Note, 'userId' | 'text' | 'cw'>, me: Misskey.entities.UserLite | null | undefined, mutedWords: Array<string | string[]>): WordMuteResult {
 	// 自分自身
 	if (me && (note.userId === me.id)) return false;
 
@@ -68,6 +68,25 @@ export function checkWordMute(note: Misskey.entities.Note, me: Misskey.entities.
 		});
 
 		if (matched.length > 0) return matched;
+	}
+
+	return false;
+}
+
+export function checkNoteWordMute(
+	noteToCheck: Misskey.entities.Note,
+	user: Misskey.entities.UserLite | null | undefined,
+	mutedWords: Array<string | string[]> | null,
+): WordMuteResult {
+	if (mutedWords != null) {
+		const result = checkWordMute(noteToCheck, user, mutedWords);
+		if (Array.isArray(result)) return result;
+
+		const replyResult = noteToCheck.reply && checkWordMute(noteToCheck.reply, user, mutedWords);
+		if (Array.isArray(replyResult)) return replyResult;
+
+		const renoteResult = noteToCheck.renote && checkWordMute(noteToCheck.renote, user, mutedWords);
+		if (Array.isArray(renoteResult)) return renoteResult;
 	}
 
 	return false;

@@ -8,6 +8,7 @@ import * as Redis from 'ioredis';
 import * as Reversi from 'misskey-reversi';
 import type { MiChannel } from '@/models/Channel.js';
 import type { MiUser } from '@/models/User.js';
+import type { MiAccessToken } from '@/models/AccessToken.js';
 import type { MiUserProfile } from '@/models/UserProfile.js';
 import type { MiNote } from '@/models/Note.js';
 import type { MiAntenna } from '@/models/Antenna.js';
@@ -238,6 +239,7 @@ export interface InternalEventTypes {
 	userChangeSuspendedState: { id: MiUser['id']; isSuspended: MiUser['isSuspended']; };
 	userChangeDeletedState: { id: MiUser['id']; isDeleted: MiUser['isDeleted']; };
 	userTokenRegenerated: { id: MiUser['id']; oldToken: string; newToken: string; };
+	accessTokenRevoked: { id: MiAccessToken['id']; userId: MiUser['id']; };
 	remoteUserUpdated: { id: MiUser['id']; };
 	localUserUpdated: { id: MiUser['id']; };
 	follow: { followerId: MiUser['id']; followeeId: MiUser['id']; };
@@ -353,7 +355,7 @@ export type StreamEventEmitter = UnionToIntersection<EventEmitterDictionary[keyo
 export type StreamChannels = GlobalEvents[keyof GlobalEvents]['name'];
 
 @Injectable()
-export class GlobalEventService {
+export class GlobalEventPublishService {
 	constructor(
 		@Inject(DI.config)
 		private config: Config,
@@ -369,10 +371,14 @@ export class GlobalEventService {
 			{ type: type, body: null } :
 			{ type: type, body: value };
 
-		this.redisForPub.publish(this.config.host, JSON.stringify({
-			channel: channel,
-			message: message,
-		}));
+		const channels = this.config.redisEventChannels;
+		if (channel === 'internal') {
+			this.redisForPub.publish(channels.internal, JSON.stringify({ channel, message }));
+			return;
+		}
+
+		// 本文を文字列化する前に受信側で購読者の有無を判定できるよう、チャンネル名と JSON を LF で区切る
+		this.redisForPub.publish(channels.streaming, channel + '\n' + JSON.stringify(message));
 	}
 
 	@bindThis

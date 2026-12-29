@@ -10,9 +10,8 @@ in vec2 in_uv;
 uniform sampler2D in_texture;
 uniform vec2 in_resolution;
 uniform int u_amount;
-uniform float u_shiftStrengths[128];
-uniform vec2 u_shiftOrigins[128];
-uniform vec2 u_shiftSizes[128];
+uniform highp sampler2D u_shifts;
+uniform vec2 u_shiftSize;
 uniform float u_channelShift;
 out vec4 out_color;
 
@@ -25,13 +24,16 @@ void main() {
 	float v = 0.0;
 
 	for (int i = 0; i < u_amount; i++) {
+		vec3 shift = texelFetch(u_shifts, ivec2(i, 0), 0).xyz;
+		vec2 origin = shift.xy;
+		float strength = shift.z;
 		if (
-			in_uv.x * aspect_ratio_x > ((u_shiftOrigins[i].x * aspect_ratio_x) - u_shiftSizes[i].x) &&
-			in_uv.x * aspect_ratio_x < ((u_shiftOrigins[i].x * aspect_ratio_x) + u_shiftSizes[i].x) &&
-			in_uv.y * aspect_ratio_y > ((u_shiftOrigins[i].y * aspect_ratio_y) - u_shiftSizes[i].y) &&
-			in_uv.y * aspect_ratio_y < ((u_shiftOrigins[i].y * aspect_ratio_y) + u_shiftSizes[i].y)
+			in_uv.x * aspect_ratio_x > ((origin.x * aspect_ratio_x) - u_shiftSize.x) &&
+			in_uv.x * aspect_ratio_x < ((origin.x * aspect_ratio_x) + u_shiftSize.x) &&
+			in_uv.y * aspect_ratio_y > ((origin.y * aspect_ratio_y) - u_shiftSize.y) &&
+			in_uv.y * aspect_ratio_y < ((origin.y * aspect_ratio_y) + u_shiftSize.y)
 		) {
-			v += u_shiftStrengths[i];
+			v += strength;
 		}
 	}
 

@@ -7,14 +7,14 @@
 		"generate": "tsx src/generator.ts && eslint ./built/**/*.ts --fix"
 	},
 	"devDependencies": {
-		"@readme/openapi-parser": "11.0.0",
+		"@readme/openapi-parser": "12.0.0",
 		"@scalar/openapi-types": "0.9.10",
-		"@types/node": "26.6.11",
-		"@typescript-eslint/eslint-plugin": "8.74.0",
-		"@typescript-eslint/parser": "8.74.0",
+		"@types/node": "26.6.12",
+		"@typescript-eslint/eslint-plugin": "8.76.0",
+		"@typescript-eslint/parser": "8.76.0",
 		"openapi-typescript": "7.13.0",
 		"ts-case-convert": "3.0.0",
-		"tsx": "4.23.15",
+		"tsx": "4.23.16",
 		"eslint": "9.39.5"
 	},
 	"files": [

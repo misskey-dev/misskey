@@ -4,22 +4,13 @@
  */
 
 import * as assert from 'assert';
-import { describe, test, beforeAll } from 'vitest';
-import { Test } from '@nestjs/testing';
-
-import { CoreModule } from '@/core/CoreModule.js';
+import { describe, test } from 'vitest';
+import { loadConfig } from '@/config.js';
+import { MfmService } from '@/core/MfmService.js';
 import { ApMfmService } from '@/core/activitypub/ApMfmService.js';
-import { GlobalModule } from '@/GlobalModule.js';
 
 describe('ApMfmService', () => {
-	let apMfmService: ApMfmService;
-
-	beforeAll(async () => {
-		const app = await Test.createTestingModule({
-			imports: [GlobalModule, CoreModule],
-		}).compile();
-		apMfmService = app.get<ApMfmService>(ApMfmService);
-	});
+	const apMfmService = new ApMfmService(new MfmService(loadConfig()));
 
 	describe('getNoteHtml', () => {
 		test('Do not provide _misskey_content for simple text', () => {

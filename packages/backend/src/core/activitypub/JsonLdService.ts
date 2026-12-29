@@ -17,6 +17,7 @@ import type { JsonLd as JsonLdObject, RemoteDocument } from 'jsonld/jsonld-spec.
 
 // RsaSignature2017 implementation is based on https://github.com/transmute-industries/RsaSignature2017
 
+const JSON_LD_COMPACTION_TIMEOUT_MS = 5000;
 const LD_SIGNATURE_CANONICALIZATION_TIMEOUT_MS = 5000;
 
 export class JsonLdError extends IdentifiableError {
@@ -139,12 +140,15 @@ export class JsonLd {
 
 	@bindThis
 	public async compact(data: any, context: any = CONTEXT): Promise<JsonLdDocument> {
-		const customLoader = this.getLoader();
+		// Share one deadline across all remote contexts, including nested references.
+		const deadline = performance.now() + JSON_LD_COMPACTION_TIMEOUT_MS;
 		// XXX: Importing jsonld dynamically since Jest frequently fails to import it statically
 		// https://github.com/misskey-dev/misskey/pull/9894#discussion_r1103753595
-		return (await import('jsonld')).default.compact(data, context, {
-			documentLoader: customLoader,
+		const compacted = await (await import('jsonld')).default.compact(data, context, {
+			documentLoader: this.getLoader(deadline),
 		});
+		if (performance.now() >= deadline) throw new Error('JSON-LD compaction timed out');
+		return compacted;
 	}
 
 	@bindThis
@@ -188,7 +192,7 @@ export class JsonLd {
 	}
 
 	@bindThis
-	private getLoader() {
+	private getLoader(deadline = Infinity) {
 		return async (url: string): Promise<RemoteDocument> => {
 			if (!/^https?:\/\//.test(url)) throw new Error(`Invalid URL ${url}`);
 
@@ -213,7 +217,9 @@ export class JsonLd {
 
 			if (this.frozen) throw new JsonLdCacheFrozenError();
 
-			const document = await this.fetchDocument(url);
+			const remaining = deadline - performance.now();
+			if (remaining <= 0) throw new Error('JSON-LD compaction timed out');
+			const document = await this.fetchDocument(url, Math.min(this.loderTimeout, remaining));
 			this.checkForForbiddenDirectives(document);
 
 			const remoteDocument = {
@@ -228,14 +234,14 @@ export class JsonLd {
 	}
 
 	@bindThis
-	private async fetchDocument(url: string): Promise<JsonLdObject> {
+	private async fetchDocument(url: string, timeout: number): Promise<JsonLdObject> {
 		const json = await this.httpRequestService.send(
 			url,
 			{
 				headers: {
 					Accept: 'application/ld+json, application/json',
 				},
-				timeout: this.loderTimeout,
+				timeout,
 			},
 			{
 				throwErrorWhenResponseNotOk: false,

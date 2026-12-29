@@ -44,6 +44,11 @@ export const federationWidgets = [
 	'instanceCloud',
 ] as const;
 
+export const moderatorWidgets = [
+	'serverMetric',
+	'jobQueue',
+] as const satisfies readonly WidgetName[];
+
 export const widgets = [
 	'profile',
 	'instanceInfo',
