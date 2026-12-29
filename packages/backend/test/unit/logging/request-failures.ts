@@ -4,7 +4,7 @@
  */
 
 import Fastify from 'fastify';
-import { FetchError } from 'node-fetch';
+import { FetchError, Response } from 'node-fetch';
 import pg from 'pg';
 import { QueryFailedError } from 'typeorm';
 import { expect, it, vi } from 'vitest';
@@ -13,13 +13,16 @@ import type { Config } from '@/config.js';
 import type { IObject } from '@/core/activitypub/type.js';
 import type { ApLoggerService } from '@/core/activitypub/ApLoggerService.js';
 import type { Resolver } from '@/core/activitypub/ApResolverService.js';
+import type { HttpRequestService } from '@/core/HttpRequestService.js';
 import type { NotesRepository } from '@/models/_.js';
 import type { ClientLoggerService } from '@/server/web/ClientLoggerService.js';
 import { ApNoteService } from '@/core/activitypub/models/ApNoteService.js';
+import { LoggerService } from '@/core/LoggerService.js';
 import { JsonConsoleBackend } from '@/logging/JsonConsoleBackend.js';
 import { LogManager } from '@/logging/LogManager.js';
 import { logManager } from '@/logging/logging-runtime.js';
 import Logger from '@/logger.js';
+import { OAuth2ProviderService } from '@/server/oauth/OAuth2ProviderService.js';
 import { ClientServerService } from '@/server/web/ClientServerService.js';
 
 function captureFailureLogs() {
@@ -29,6 +32,59 @@ function captureFailureLogs() {
 	vi.spyOn(logManager, 'write').mockImplementation(input => manager.write(input));
 	return output;
 }
+
+const clientId = 'https://client.example:8443/private-path?key=private-query';
+
+it.each([
+	{
+		metadata: { client_id: 'private-other-client' },
+		description: 'client_id in the document does not match the client_id URL',
+		reason: 'Client ID does not match the metadata URL',
+	},
+	...['https://private-other.example/', undefined].map(clientUri => ({
+		metadata: { client_id: clientId, client_uri: clientUri },
+		description: 'client_uri is not a prefix of client_id',
+		reason: 'Client URI is not a prefix of the client ID',
+	})),
+	{
+		metadata: null,
+		description: 'Failed to parse client information',
+		reason: 'Request failed (ENOTFOUND)',
+	},
+])('logs the OAuth client host and safe failure reason ($reason, case %#)', async ({ metadata, description, reason }) => {
+	const output = captureFailureLogs();
+	const http = mockDeep<HttpRequestService>();
+	if (metadata) {
+		http.send.mockResolvedValue(new Response(JSON.stringify(metadata), { headers: { 'content-type': 'application/json' } }));
+	} else {
+		http.send.mockRejectedValue(new FetchError(`request to ${clientId} failed`, 'system', { code: 'ENOTFOUND' }));
+	}
+	const service = new OAuth2ProviderService(
+		{} as Config, mockDeep(), mockDeep(), mockDeep(), http,
+		mockDeep(), mockDeep(), mockDeep(), mockDeep(), new LoggerService(),
+	);
+	const server = Fastify();
+	try {
+		server.register(service.createServer);
+		const response = await server.inject({ url: '/authorize', query: { response_type: 'code', client_id: clientId } });
+		expect(response.statusCode).toBe(metadata ? 400 : 500);
+		expect(response.json()).toMatchObject({
+			error: metadata ? 'invalid_request' : 'server_error',
+			error_description: description,
+		});
+		expect(output).toHaveBeenCalledTimes(1);
+		const line = output.mock.calls[0][0];
+		expect(JSON.parse(line)).toMatchObject({
+			eventName: 'oauth.client_metadata.discovery.failed',
+			attributes: { 'server.address': 'client.example' },
+			error: { type: metadata ? 'ClientMetadataValidationError' : 'FetchError', message: reason },
+		});
+		expect(line).not.toMatch(/private-|:8443/);
+	} finally {
+		service.dispose();
+		await server.close();
+	}
+});
 
 it.each(['40P01', '57014'])('correlates a Web 500 log and retains Postgres SQLSTATE %s without logging input', async sqlstate => {
 	const output = captureFailureLogs();

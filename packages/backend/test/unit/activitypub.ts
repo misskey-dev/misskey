@@ -17,6 +17,7 @@ import { MockResolver } from '../misc/mock-resolver.js';
 import type { IActor, IApDocument, ICollection, IObject, IPost } from '@/core/activitypub/type.js';
 import type { MiRemoteUser } from '@/models/User.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
+import type { EmojisRepository } from '@/models/_.js';
 import { ApImageService } from '@/core/activitypub/models/ApImageService.js';
 import { ApNoteService } from '@/core/activitypub/models/ApNoteService.js';
 import { ApPersonService } from '@/core/activitypub/models/ApPersonService.js';
@@ -97,6 +98,7 @@ async function createRandomRemoteUser(
 }
 
 describe('ActivityPub', () => {
+	let emojisRepository: EmojisRepository;
 	let userProfilesRepository: UserProfilesRepository;
 	let imageService: ApImageService;
 	let noteService: ApNoteService;
@@ -150,6 +152,7 @@ describe('ActivityPub', () => {
 		app.enableShutdownHooks();
 
 		userProfilesRepository = app.get(DI.userProfilesRepository);
+		emojisRepository = app.get(DI.emojisRepository);
 
 		noteService = app.get<ApNoteService>(ApNoteService);
 		personService = app.get<ApPersonService>(ApPersonService);
@@ -274,6 +277,38 @@ describe('ActivityPub', () => {
 
 			const updatedUser = await personService.fetchPerson(actor.id);
 			assert.deepStrictEqual(updatedUser?.alsoKnownAs, [updatedActor.alsoKnownAs]);
+		});
+	});
+
+	describe('Person emojis', () => {
+		test.each([
+			{ type: 'EmojiUpdateError', message: 'Emoji not found after update' },
+			{ type: 'Error', message: '' },
+		])('logs only a known reason for $type during Person emoji extraction', async ({ type, message }) => {
+			const actor = createRandomActor();
+			const name = secureRndstr(12);
+			actor.tag = [{ type: 'Emoji', name, icon: { url: `${host}/private-emoji.png` } }];
+			resolver.register(actor.id, actor);
+			vi.spyOn(emojisRepository, 'findBy').mockResolvedValueOnce([emojisRepository.create({ name, updatedAt: null })]);
+			const lookup = vi.spyOn(emojisRepository, 'findOneBy');
+			if (type === 'EmojiUpdateError') {
+				lookup.mockResolvedValueOnce(null);
+			} else {
+				lookup.mockRejectedValueOnce(new Error('private-lookup-error'));
+			}
+			const lines: string[] = [];
+			const manager = new LogManager(new JsonConsoleBackend({ output: line => lines.push(line) }), { isQuiet: () => false });
+			manager.configure({ level: 'error' });
+			vi.spyOn(logManager, 'write').mockImplementation(input => manager.write(input));
+
+			const user = await personService.createPerson(actor.id, resolver);
+			expect(user.emojis).toEqual([]);
+			const event = lines.map(line => JSON.parse(line)).find(entry => entry.eventName === 'activitypub.person.emojis.fetch.failed');
+			expect(event).toMatchObject({
+				attributes: { 'server.address': 'host1.test' },
+				error: { type, message },
+			});
+			expect(JSON.stringify(event)).not.toMatch(/private-emoji|private-lookup-error/);
 		});
 	});
 

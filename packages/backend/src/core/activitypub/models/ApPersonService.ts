@@ -45,6 +45,7 @@ import { summarizeServiceError } from '@/logging/log-error-reasons.js';
 import { projectLogError } from '@/logging/project-log-error.js';
 import { getApId, getApType, getOneApHrefNullable, isActor, isCollection, isCollectionOrOrderedCollection, isEmoji, isPropertyValue } from '../type.js';
 import { extractApHashtags } from './tag.js';
+import { EmojiUpdateError } from './EmojiUpdateError.js';
 import type { OnModuleInit } from '@nestjs/common';
 import type { ApNoteService } from './ApNoteService.js';
 import type { ApMfmService } from '../ApMfmService.js';
@@ -394,7 +395,7 @@ export class ApPersonService implements OnModuleInit {
 					message: 'Failed to fetch ActivityPub Person emojis',
 					eventName: 'activitypub.person.emojis.fetch.failed',
 					...(serverAddress ? { attributes: { 'server.address': serverAddress } } : {}),
-					error: projectLogError(err, summarizeServiceError),
+					error: projectLogError(err, cause => cause instanceof EmojiUpdateError ? { message: 'Emoji not found after update' } : summarizeServiceError(cause)),
 				});
 				return [];
 			});
