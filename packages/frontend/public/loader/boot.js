@@ -18,6 +18,20 @@
 		renderError('SOMETHING_HAPPENED_IN_PROMISE', e.reason || e);
 	};
 
+	//#region Style
+	// 起動に必要なスタイルシートは <link rel="preload"> として出力されており
+	// こちらで実際に読み込む（こうすることで描画をブロックしなくなる）
+	// アプリ本体はこれらの読み込みが終わってから実行する
+	const stylesLoaded = Promise.all(Array.from(document.querySelectorAll('link[data-boot-style]'), preload => new Promise(resolve => {
+		const link = document.createElement('link');
+		link.rel = 'stylesheet';
+		link.href = preload.href;
+		link.addEventListener('load', resolve);
+		link.addEventListener('error', resolve);
+		preload.after(link);
+	})));
+	//#endregion
+
 	let forceError = localStorage.getItem('forceError');
 	if (forceError != null) {
 		renderError('FORCED_ERROR', 'This error is forced by having forceError in local storage.');
@@ -80,13 +94,12 @@
 	}
 
 	// タイミングによっては、この時点でDOMの構築が済んでいる場合とそうでない場合とがある
-	if (document.readyState !== 'loading') {
-		importAppScript();
-	} else {
-		window.addEventListener('DOMContentLoaded', () => {
-			importAppScript();
-		});
-	}
+	const domReady = document.readyState !== 'loading'
+		? Promise.resolve()
+		: new Promise(resolve => window.addEventListener('DOMContentLoaded', resolve));
+
+	// スタイルシートが適用されていない状態でアプリが描画されることがないよう、読み込みを待ってから実行する
+	Promise.all([domReady, stylesLoaded]).then(importAppScript);
 	//#endregion
 
 	let isSafeMode = (localStorage.getItem('isSafeMode') === 'true');
