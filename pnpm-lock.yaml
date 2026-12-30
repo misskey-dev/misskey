@@ -814,8 +814,8 @@ importers:
         specifier: 0.8.19
         version: 0.8.19(@types/dlv@1.1.5)
       buraha:
-        specifier: 0.0.1
-        version: 0.0.1
+        specifier: 0.0.3
+        version: 0.0.3
       canvas-confetti:
         specifier: 1.9.4
         version: 1.9.4
@@ -1179,8 +1179,8 @@ importers:
   packages/frontend-embed:
     dependencies:
       buraha:
-        specifier: 0.0.1
-        version: 0.0.1
+        specifier: 0.0.3
+        version: 0.0.3
       frontend-shared:
         specifier: workspace:*
         version: link:../frontend-shared
@@ -4609,8 +4609,8 @@ packages:
     resolution: {integrity: sha512-DdH81/zPLVS11EUgWq3tEu/xn+EzljlMYooDNdzWEnFha3R3NBMpMV1UqYIpjYHV/SgpFKMIX1Oh7o06SjM/oA==}
     engines: {node: '>=18'}
 
-  buraha@0.0.1:
-    resolution: {integrity: sha512-G563A0mTbzknm2jDaNxfZuNKIdeArs8T+XQN6t+KbmgnOoevXSXhKDkyf8Md/36Jrx99ikwbCag37VGe3myExQ==}
+  buraha@0.0.3:
+    resolution: {integrity: sha512-dXQ1c3zFvQXxiAE29PEq35/jtGcwMyMcaSBmLX63Mp1HK+y7QFh1rtsrkxKp9606hTUsqAgvdBHPyRY9w0vcFw==}
 
   byte-counter@0.1.0:
     resolution: {integrity: sha512-jheRLVMeUKrDBjVw2O5+k4EvR4t9wtxHL+bo/LxfkxsVeuGMy3a5SEGgXdAFA4FSzTrU8rQXQIrsZ3oBq5a0pQ==}
@@ -11783,7 +11783,7 @@ snapshots:
     dependencies:
       run-applescript: 7.1.0
 
-  buraha@0.0.1: {}
+  buraha@0.0.3: {}
 
   byte-counter@0.1.0: {}
 

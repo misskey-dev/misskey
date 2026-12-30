@@ -25,12 +25,10 @@ import { WorkerMultiDispatch } from '@@/js/worker-multi-dispatch.js';
 // @ts-expect-error
 const isTest = (import.meta.env.MODE === 'test' || window.isPlaywright);
 
-const canvasPromise = new Promise<WorkerMultiDispatch | HTMLCanvasElement>(resolve => {
+// Worker で描画できない環境では null になり、メインスレッドで表示用キャンバスへ直接描画する
+const workersPromise = new Promise<WorkerMultiDispatch | null>(resolve => {
 	if (isTest) {
-		const canvas = window.document.createElement('canvas');
-		canvas.width = 64;
-		canvas.height = 64;
-		resolve(canvas);
+		resolve(null);
 		return;
 	}
 
@@ -43,10 +41,7 @@ const canvasPromise = new Promise<WorkerMultiDispatch | HTMLCanvasElement>(resol
 			);
 			resolve(workers);
 		} else {
-			const canvas = window.document.createElement('canvas');
-			canvas.width = 64;
-			canvas.height = 64;
-			resolve(canvas);
+			resolve(null);
 		}
 		testWorker.terminate();
 	});
@@ -78,6 +73,8 @@ const canvasWidth = ref(64);
 const canvasHeight = ref(64);
 const viewId = genId();
 const bitmapTmp = shallowRef<CanvasImageSource | undefined>();
+// メインスレッドで描画しようとしたときに canvas がまだなかった
+let renderPending = false;
 
 watch([() => props.width, () => props.height, canvas], () => {
 	const ratio = props.width / props.height;
@@ -136,9 +133,9 @@ async function draw() {
 
 	if (props.onlyAvgColor) return;
 
-	const work = await canvasPromise;
-	if (work instanceof WorkerMultiDispatch) {
-		work.postMessage(
+	const workers = await workersPromise;
+	if (workers != null) {
+		workers.postMessage(
 			{
 				id: viewId,
 				hash: props.blurhash,
@@ -146,13 +143,23 @@ async function draw() {
 			undefined,
 		);
 	} else {
-		try {
-			const { render } = await import('buraha');
-			render(props.blurhash, work);
-			drawImage(work);
-		} catch (error) {
-			console.error('Error occurred during drawing blurhash', error);
+		await renderOnMainThread();
+	}
+}
+
+async function renderOnMainThread() {
+	try {
+		const { render } = await import('buraha');
+		// 読み込みを待つ間に表示内容が変わっているかもしれないので、最新の状態を見る
+		if (props.blurhash == null || props.onlyAvgColor) return;
+		if (!canvas.value) {
+			renderPending = true;
+			return;
 		}
+		renderPending = false;
+		render(props.blurhash, canvas.value);
+	} catch (error) {
+		console.error('Error occurred during drawing blurhash', error);
 	}
 }
 
@@ -161,9 +168,9 @@ function workerOnMessage(event: MessageEvent) {
 	drawImage(event.data.bitmap as ImageBitmap);
 }
 
-canvasPromise.then(work => {
-	if (work instanceof WorkerMultiDispatch) {
-		work.addListener(workerOnMessage);
+workersPromise.then(workers => {
+	if (workers != null) {
+		workers.addListener(workerOnMessage);
 	}
 
 	draw();
@@ -174,12 +181,17 @@ onMounted(() => {
 	if (bitmapTmp.value) {
 		drawImage(bitmapTmp.value);
 	}
+	if (renderPending) {
+		// マウント前は平均色も塗れていないので、描画に失敗したときのために先に塗っておく
+		drawAvg();
+		renderOnMainThread();
+	}
 });
 
 onUnmounted(() => {
-	canvasPromise.then(work => {
-		if (work instanceof WorkerMultiDispatch) {
-			work.removeListener(workerOnMessage);
+	workersPromise.then(workers => {
+		if (workers != null) {
+			workers.removeListener(workerOnMessage);
 		}
 	});
 });
