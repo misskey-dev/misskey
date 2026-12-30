@@ -157,6 +157,7 @@ import { ref, computed } from 'vue';
 import JSON5 from 'json5';
 import * as Misskey from 'misskey-js';
 import { host } from '@@/js/config.js';
+import { parseThemeCode } from '@@/js/theme-code.js';
 import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import * as os from '@/os.js';
@@ -194,6 +195,24 @@ const feedbackUrl = ref(meta.feedbackUrl);
 const manifestJsonOverride = ref(meta.manifestJsonOverride === '' ? '{}' : JSON.stringify(JSON.parse(meta.manifestJsonOverride), null, '\t'));
 
 function save() {
+	for (const [code, label] of [
+		[defaultLightTheme.value, i18n.ts.instanceDefaultLightTheme],
+		[defaultDarkTheme.value, i18n.ts.instanceDefaultDarkTheme],
+	] as const) {
+		if (code == null || code === '') continue;
+		try {
+			// サーバー側ではJSON5として解釈されるため、テーマのインストール時と同じ規則で検証する
+			parseThemeCode(code);
+		} catch {
+			os.alert({
+				type: 'error',
+				title: label,
+				text: i18n.ts._theme.invalid,
+			});
+			return;
+		}
+	}
+
 	os.apiWithDialog('admin/update-meta', {
 		clientOptions: {
 			entrancePageStyle: entrancePageStyle.value,

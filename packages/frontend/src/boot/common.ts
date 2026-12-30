@@ -6,6 +6,7 @@
 import { watch, version as vueVersion } from 'vue';
 import { compareVersions } from 'compare-versions';
 import { version, lang, isSafeMode } from '@@/js/config.js';
+import { parseServerDefaultTheme } from '@@/js/theme.js';
 import defaultLightTheme from '@@/themes/l-light.json5';
 import defaultDarkTheme from '@@/themes/d-green-lime.json5';
 import { storeBootloaderErrors } from '@@/js/store-boot-errors';
@@ -155,9 +156,23 @@ export async function common(createVue: () => Promise<App<Element>>) {
 	//#endregion
 
 	if (!isSafeMode) {
-		// TODO: instance.defaultLightTheme/instance.defaultDarkThemeが不正な形式だった場合のケア
-		if (prefer.s.lightTheme == null && instance.defaultLightTheme != null) prefer.commit('lightTheme', JSON.parse(instance.defaultLightTheme));
-		if (prefer.s.darkTheme == null && instance.defaultDarkTheme != null) prefer.commit('darkTheme', JSON.parse(instance.defaultDarkTheme));
+		// 不正な形式の場合は無視し、組み込みのデフォルトテーマを使う
+		if (prefer.s.lightTheme == null && instance.defaultLightTheme != null) {
+			const theme = parseServerDefaultTheme(instance.defaultLightTheme);
+			if (theme != null) {
+				prefer.commit('lightTheme', theme);
+			} else {
+				console.warn('The server default light theme is invalid. Using the built-in default theme.');
+			}
+		}
+		if (prefer.s.darkTheme == null && instance.defaultDarkTheme != null) {
+			const theme = parseServerDefaultTheme(instance.defaultDarkTheme);
+			if (theme != null) {
+				prefer.commit('darkTheme', theme);
+			} else {
+				console.warn('The server default dark theme is invalid. Using the built-in default theme.');
+			}
+		}
 	}
 
 	// NOTE: この処理は必ずクライアント更新チェック処理より後に来ること(テーマ再構築のため)
