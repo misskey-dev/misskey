@@ -59,7 +59,7 @@ class ThemeManager extends EventEmitter<ThemeManagerEvents> {
 
 	/** テーマを更新し、同時に適用します。 */
 	public updateTheme(newTheme: Theme) {
-		if (newTheme.id === this.theme?.id && version === miLocalStorage.getItem('themeCachedVersion')) return; // 変更なし
+		if (this.isSameTheme(newTheme) && version === miLocalStorage.getItem('themeCachedVersion')) return; // 変更なし
 
 		this.isPreviewMode = false;
 
@@ -73,6 +73,13 @@ class ThemeManager extends EventEmitter<ThemeManagerEvents> {
 		this._currentCompiledTheme = deepClone(compiled);
 
 		this.applyTheme();
+	}
+
+	/** 常用しているテーマと同じテーマかどうか (idが無いテーマは内容で比較する) */
+	private isSameTheme(newTheme: Theme) {
+		if (this.theme == null) return false;
+		if (newTheme.id != null && this.theme.id != null) return newTheme.id === this.theme.id;
+		return JSON.stringify(newTheme) === JSON.stringify(this.theme);
 	}
 
 	/** プレビュー用のテーマを適用します。 */
