@@ -5,9 +5,9 @@
 
 import { setImmediate } from 'node:timers/promises';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
-import { IsNull } from 'typeorm';
+import { DataSource } from 'typeorm';
 import { CacheService } from '@/core/CacheService.js';
 import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
@@ -20,9 +20,12 @@ import { UserFollowingService } from '@/core/UserFollowingService.js';
 import { UserListService } from '@/core/UserListService.js';
 import { UserService } from '@/core/UserService.js';
 import { DI } from '@/di-symbols.js';
+import { MiFollowing } from '@/models/Following.js';
 import { MiNote } from '@/models/Note.js';
 import { MiUser, type MiLocalUser } from '@/models/User.js';
 import { MiUserList } from '@/models/UserList.js';
+import { MiUserListMembership } from '@/models/UserListMembership.js';
+import { entities } from '@/postgres.js';
 import { QueueLoggerService } from '@/queue/QueueLoggerService.js';
 import { DeleteAccountProcessorService } from '@/queue/processors/DeleteAccountProcessorService.js';
 import { GetterService } from '@/server/api/GetterService.js';
@@ -31,6 +34,11 @@ import UpdateAllFollowings from '@/server/api/endpoints/following/update-all.js'
 import DeleteList from '@/server/api/endpoints/users/lists/delete.js';
 
 describe('note delivery', () => {
+	const db = new DataSource({ type: 'postgres', entities });
+	beforeAll(async () => {
+		await db['buildMetadatas']();
+	});
+
 	const author = { id: 'author', username: 'author', host: null, isBot: false };
 	const follower = { followerId: 'follower', withReplies: false };
 	const list = { userListId: 'list', userListUserId: 'follower', withReplies: false };
@@ -58,6 +66,12 @@ describe('note delivery', () => {
 		followers.mockResolvedValue([follower]);
 		memberships.mockResolvedValue([list]);
 		findUsers.mockResolvedValue([]);
+		// 実際の PostgreSQL 用 SQL を生成し、実行結果だけを差し替える。
+		const runner = db.createQueryRunner();
+		vi.spyOn(runner, 'query').mockImplementation(async (sql, params) => {
+			const query = sql.includes('"user_list_membership"') ? memberships : sql.includes('"notify"') ? notifications : followers;
+			return { records: await query(sql, params) };
+		});
 		const listeners = new Set<typeof emit>();
 		emit = async event => {
 			await Promise.all([...listeners].map(listener => listener(event)));
@@ -119,7 +133,7 @@ describe('note delivery', () => {
 				{ provide: DI.userListsRepository, useValue: { findOneBy: async () => userList, delete: vi.fn() } },
 				{ provide: DI.channelFollowingsRepository, useValue: { find: vi.fn().mockResolvedValue([]) } },
 				{ provide: DI.followingsRepository, useValue: {
-					find: (query: { where: { notify?: string } }) => query.where.notify ? notifications(query) : followers(query),
+					createQueryBuilder: (alias: string) => db.createQueryBuilder(MiFollowing, alias, runner),
 					findOneBy: async () => ({ id: 'following' }),
 					findOne: async () => ({ id: 'following', follower: me, followee: target }),
 					delete: vi.fn(),
@@ -127,7 +141,7 @@ describe('note delivery', () => {
 					update: updateFollowings,
 				} },
 				{ provide: DI.userListMembershipsRepository, useValue: {
-					find: memberships,
+					createQueryBuilder: (alias: string) => db.createQueryBuilder(MiUserListMembership, alias, runner),
 					findOneBy: async () => ({ id: 'membership' }),
 					countBy: async () => 0,
 					insert: vi.fn(),
@@ -168,18 +182,23 @@ describe('note delivery', () => {
 	test('reuses the three queries across public and home notes for each author', async () => {
 		await post();
 		await post({ visibility: 'home' });
-		expect(notifications).toHaveBeenCalledExactlyOnceWith({
-			where: { followeeId: author.id, notify: 'normal' },
-			select: { followerId: true },
-		});
-		expect(followers).toHaveBeenCalledExactlyOnceWith({
-			where: { followeeId: author.id, followerHost: IsNull(), isFollowerHibernated: false },
-			select: { followerId: true, withReplies: true },
-		});
-		expect(memberships).toHaveBeenCalledExactlyOnceWith({
-			where: { userId: author.id },
-			select: { userListId: true, userListUserId: true, withReplies: true },
-		});
+		expectQueries(1);
+		const [notificationSql, notificationParams] = notifications.mock.calls[0];
+		const [homeSql, homeParams] = followers.mock.calls[0];
+		const [listSql, listParams] = memberships.mock.calls[0];
+		const columns = (sql: string) => Array.from(sql.matchAll(/"([^"]+)" AS "([^"]+)"/g), ([, column, alias]) => [column, alias]);
+		expect(columns(notificationSql)).toEqual([['followerId', 'followerId']]);
+		expect(notificationSql).toContain('"followeeId" = $1');
+		expect(notificationSql).toContain('"notify" = $2');
+		expect(notificationParams).toEqual([author.id, 'normal']);
+		expect(columns(homeSql)).toEqual([['followerId', 'followerId'], ['withReplies', 'withReplies']]);
+		expect(homeSql).toContain('"followeeId" = $1');
+		expect(homeSql).toContain('"followerHost" IS NULL');
+		expect(homeSql).toContain('"isFollowerHibernated" = $2');
+		expect(homeParams).toEqual([author.id, false]);
+		expect(columns(listSql)).toEqual([['userListId', 'userListId'], ['userListUserId', 'userListUserId'], ['withReplies', 'withReplies']]);
+		expect(listSql).toContain('"userId" = $1');
+		expect(listParams).toEqual([author.id]);
 		expect(notify).toHaveBeenCalledTimes(2);
 		expect(push.mock.calls.filter(([key]) => key === 'homeTimeline:follower')).toHaveLength(2);
 		expect(push.mock.calls.filter(([key]) => key === 'userListTimeline:list')).toHaveLength(2);
@@ -241,6 +260,25 @@ describe('note delivery', () => {
 		expect(notifications).toHaveBeenCalledTimes(2);
 		expect(followers).toHaveBeenCalledTimes(3);
 		expect(memberships).toHaveBeenCalledTimes(3);
+	});
+
+	test('only delivers to the author’s own lists when there are no eligible followers', async () => {
+		followers.mockResolvedValue([]);
+		memberships.mockResolvedValue([list, { ...list, userListId: 'own', userListUserId: author.id }]);
+		await post({ visibility: 'followers' });
+		expect(recipients()).toEqual(['userListTimeline:own', 'homeTimeline:author']);
+	});
+
+	test('checks list ownership before applying the independent reply preferences on followers-only notes', async () => {
+		memberships.mockResolvedValue([
+			{ ...list, userListId: 'first', withReplies: true },
+			{ ...list, userListId: 'second', withReplies: true },
+			{ ...list, userListId: 'no-replies' },
+			{ ...list, userListId: 'own', userListUserId: author.id, withReplies: true },
+			{ ...list, userListId: 'other', userListUserId: 'other', withReplies: true },
+		]);
+		await post({ visibility: 'followers', reply: new MiNote({ id: 'reply' }), replyId: 'reply', replyUserId: 'target' });
+		expect(recipients()).toEqual(['userListTimeline:first', 'userListTimeline:second', 'userListTimeline:own', 'homeTimeline:author']);
 	});
 
 	test('uses withReplies and the reply target independently for each timeline without notifying', async () => {

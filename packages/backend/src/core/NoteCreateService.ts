@@ -13,7 +13,7 @@ import { extractCustomEmojisFromMfm } from '@/misc/extract-custom-emojis-from-mf
 import { extractHashtags } from '@/misc/extract-hashtags.js';
 import type { IMentionedRemoteUsers } from '@/models/Note.js';
 import { MiNote } from '@/models/Note.js';
-import type { BlockingsRepository, ChannelFollowingsRepository, ChannelsRepository, DriveFilesRepository, FollowingsRepository, InstancesRepository, MiFollowing, MiMeta, MutingsRepository, NotesRepository, NoteThreadMutingsRepository, UserListMembershipsRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
+import type { BlockingsRepository, ChannelFollowingsRepository, ChannelsRepository, DriveFilesRepository, FollowingsRepository, InstancesRepository, MiFollowing, MiMeta, MiUserListMembership, MutingsRepository, NotesRepository, NoteThreadMutingsRepository, UserListMembershipsRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
 import type { MiApp } from '@/models/App.js';
 import { concat } from '@/misc/prelude/array.js';
@@ -811,10 +811,11 @@ export class NoteCreateService implements OnApplicationShutdown {
 		}
 
 		if (data.reply == null && note.visibility !== 'specified') {
-			fetchNoteRecipients(note, this.cacheService.noteNotificationFollowersCache, () => this.followingsRepository.find({
-				where: { followeeId: user.id, notify: 'normal' },
-				select: { followerId: true },
-			})).then(async followings => {
+			fetchNoteRecipients(note, this.cacheService.noteNotificationFollowersCache, () => this.followingsRepository.createQueryBuilder('f')
+				.select('f.followerId', 'followerId')
+				.where({ followeeId: user.id, notify: 'normal' })
+				.getRawMany<Pick<MiFollowing, 'followerId'>>(),
+			).then(async followings => {
 				const isPureRenote = this.isRenote(data) && !this.isQuote(data);
 				for (const following of followings) {
 					if (isPureRenote) {
@@ -1121,36 +1122,32 @@ export class NoteCreateService implements OnApplicationShutdown {
 			}
 		} else {
 			const [followings, memberships] = await Promise.all([
-				fetchNoteRecipients(note, this.cacheService.noteTimelineFollowersCache, () => this.followingsRepository.find({
-					where: {
-						followeeId: user.id,
-						followerHost: IsNull(),
-						isFollowerHibernated: false,
-					},
-					select: {
-						followerId: true,
-						withReplies: true,
-					},
-				})),
-				fetchNoteRecipients(note, this.cacheService.noteListMembershipsCache, () => this.userListMembershipsRepository.find({
-					where: {
-						userId: user.id,
-					},
-					select: {
-						userListId: true,
-						userListUserId: true,
-						withReplies: true,
-					},
-				})),
+				fetchNoteRecipients(note, this.cacheService.noteTimelineFollowersCache, () => this.followingsRepository.createQueryBuilder('f')
+					.select('f.followerId', 'followerId')
+					.addSelect('f.withReplies', 'withReplies')
+					.where({ followeeId: user.id, followerHost: IsNull(), isFollowerHibernated: false })
+					.getRawMany<Pick<MiFollowing, 'followerId' | 'withReplies'>>(),
+				),
+				fetchNoteRecipients(note, this.cacheService.noteListMembershipsCache, () => this.userListMembershipsRepository.createQueryBuilder('m')
+					.select('m.userListId', 'userListId')
+					.addSelect('m.userListUserId', 'userListUserId')
+					.addSelect('m.withReplies', 'withReplies')
+					.where({ userId: user.id })
+					.getRawMany<Pick<MiUserListMembership, 'userListId' | 'userListUserId' | 'withReplies'>>(),
+				),
 			]);
 
-			const userListMemberships = note.visibility === 'followers'
-				// TODO: 重そうだから何とかしたい Set 使う？
-				? memberships.filter(x => x.userListUserId === user.id || followings.some(f => f.followerId === x.userListUserId))
-				: memberships;
+			// フォロワー限定では、リスト所有者のうち投稿者本人とフォロワーを除いた人には配信しない。
+			const excludedListOwners = note.visibility === 'followers' && memberships.length > 0
+				? new Set(memberships.map(m => m.userListUserId))
+				: null;
+			excludedListOwners?.delete(user.id);
 
 			// TODO: あまりにも数が多いと redisPipeline.exec に失敗する(理由は不明)ため、3万件程度を目安に分割して実行するようにする
 			for (const following of followings) {
+				// ホームとリストの返信設定は独立しているので、返信の判定より先に照合する。
+				excludedListOwners?.delete(following.followerId);
+
 				// 基本的にvisibleUserIdsには自身のidが含まれている前提であること
 				if (note.visibility === 'specified' && !note.visibleUserIds.some(v => v === following.followerId)) continue;
 
@@ -1165,7 +1162,9 @@ export class NoteCreateService implements OnApplicationShutdown {
 				}
 			}
 
-			for (const userListMembership of userListMemberships) {
+			for (const userListMembership of memberships) {
+				if (excludedListOwners?.has(userListMembership.userListUserId)) continue;
+
 				// ダイレクトのとき、そのリストが対象外のユーザーの場合
 				if (
 					note.visibility === 'specified' &&
