@@ -10,7 +10,7 @@
 		"lint": "pnpm typecheck && pnpm eslint"
 	},
 	"dependencies": {
-		"buraha": "0.0.1",
+		"buraha": "0.0.3",
 		"frontend-shared": "workspace:*",
 		"i18n": "workspace:*",
 		"icons-subsetter": "workspace:*",
@@ -18,37 +18,37 @@
 		"mfm-js": "0.28.0",
 		"misskey-js": "workspace:*",
 		"punycode.js": "2.3.1",
-		"shiki": "4.6.1",
+		"shiki": "4.8.2",
 		"tinycolor2": "1.6.0",
 		"uuid": "14.0.3",
-		"vue": "3.5.47"
+		"vue": "3.5.48"
 	},
 	"devDependencies": {
 		"@misskey-dev/emoji-assets": "17.0.3",
 		"@misskey-dev/summaly": "6.0.0",
 		"@rollup/plugin-json": "6.2.0",
 		"@rollup/pluginutils": "5.6.1",
-		"@tabler/icons-webfont": "3.35.0",
+		"@tabler/icons-webfont": "3.61.0",
 		"@testing-library/vue": "8.1.0",
 		"@types/node": "26.6.12",
 		"@types/punycode.js": "npm:@types/punycode@2.1.4",
 		"@types/tinycolor2": "1.4.6",
 		"@types/ws": "8.18.2",
-		"@typescript-eslint/eslint-plugin": "8.76.0",
-		"@typescript-eslint/parser": "8.76.0",
-		"@vitejs/plugin-vue": "6.1.1",
+		"@typescript-eslint/eslint-plugin": "8.77.0",
+		"@typescript-eslint/parser": "8.77.0",
+		"@vitejs/plugin-vue": "6.1.2",
 		"@vitest/coverage-v8": "5.1.2",
-		"@vue/runtime-core": "3.5.47",
+		"@vue/runtime-core": "3.5.48",
 		"eslint-plugin-import": "2.32.0",
-		"eslint-plugin-vue": "10.13.0",
+		"eslint-plugin-vue": "10.14.0",
 		"intersection-observer": "0.12.2",
 		"lightningcss": "1.33.0",
 		"sass-embedded": "1.109.0",
 		"tsx": "4.23.16",
 		"typescript": "6.0.3",
-		"vite": "8.4.4",
-		"vue-component-type-helpers": "3.4.2",
+		"vite": "8.4.6",
+		"vue-component-type-helpers": "3.4.4",
 		"vue-eslint-parser": "10.5.1",
-		"vue-tsc": "3.4.2"
+		"vue-tsc": "3.4.4"
 	}
 }

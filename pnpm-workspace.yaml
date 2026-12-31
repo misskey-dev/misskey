@@ -54,7 +54,9 @@ minimumReleaseAgeExclude:
   - slacc-win32-arm64-msvc
   - slacc-win32-x64-msvc
   # そのうち消す
-  - tar@8.0.5
+  - tar@8.2.1
+  - '@isaacs/nonrecursive-glob-match@1.1.13'
+  - minimatch@11.0.25
 overrides:
   '@aiscript-dev/aiscript-languageserver': '-'
   chokidar: 5.0.0
