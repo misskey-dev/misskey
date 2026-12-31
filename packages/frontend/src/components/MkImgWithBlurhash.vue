@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="root" :class="['chromatic-ignore', $style.root, { [$style.cover]: cover }]" :title="title ?? ''">
+<div :class="['chromatic-ignore', $style.root, { [$style.cover]: cover }]" :title="title ?? ''">
 	<MkBlurhash
 		:class="$style.canvas"
 		:blurhash="hash ?? null"
@@ -15,8 +15,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<img
 		v-show="!hide"
 		ref="img"
-		:height="imgHeight ?? undefined"
-		:width="imgWidth ?? undefined"
+		:height="props.height"
+		:width="props.width"
 		:class="$style.img"
 		:src="src ?? undefined"
 		:title="title ?? undefined"
@@ -31,25 +31,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </div>
 </template>
 
-<script lang="ts">
-const onMeasuredSymbol = Symbol();
-
-type MeasurableElement = HTMLElement & {
-	[onMeasuredSymbol]?: (width: number) => void;
-};
-
-// 要素の表示幅を、レイアウトを強制せずに取得するためのもの
-const observer = new ResizeObserver((entries) => {
-	for (const entry of entries) {
-		const el = entry.target as MeasurableElement;
-		// NOTE: レイアウト計算の直後に呼ばれるので、ここでclientWidthを読んでもレイアウトは強制されない
-		el[onMeasuredSymbol]?.(el.clientWidth);
-	}
-});
-</script>
-
 <script lang="ts" setup>
-import { computed, nextTick, onBeforeUnmount, useTemplateRef, watch, ref } from 'vue';
+import { computed, nextTick, useTemplateRef, watch, ref } from 'vue';
 import MkBlurhash from '@/components/MkBlurhash.vue';
 
 const props = withDefaults(defineProps<{
@@ -72,12 +55,8 @@ const props = withDefaults(defineProps<{
 	forceBlurhash: false,
 });
 
-const root = useTemplateRef('root');
 const img = useTemplateRef('img');
 const loaded = ref(false);
-const rootWidth = ref<number | null>(null);
-const imgWidth = computed(() => rootWidth.value ?? 300);
-const imgHeight = computed(() => Math.round(imgWidth.value / (props.width / props.height)));
 const hide = computed(() => !loaded.value || props.forceBlurhash);
 
 function waitForDecode() {
@@ -93,36 +72,6 @@ function waitForDecode() {
 		loaded.value = false;
 	}
 }
-
-function unobserve(el: MeasurableElement | null) {
-	if (el == null) return;
-	observer.unobserve(el);
-	delete el[onMeasuredSymbol];
-}
-
-/** 表示幅を一度だけ計測する */
-function measure(el: MeasurableElement) {
-	el[onMeasuredSymbol] = (width) => {
-		rootWidth.value = width;
-		unobserve(el);
-	};
-	observer.observe(el);
-}
-
-watch(root, (el: MeasurableElement | null, oldEl: MeasurableElement | null | undefined) => {
-	unobserve(oldEl ?? null);
-	if (el != null) measure(el);
-}, {
-	immediate: true,
-});
-
-watch([() => props.width, () => props.height], () => {
-	if (root.value != null) measure(root.value);
-});
-
-onBeforeUnmount(() => {
-	unobserve(root.value);
-});
 
 watch(() => props.src, () => {
 	waitForDecode();
