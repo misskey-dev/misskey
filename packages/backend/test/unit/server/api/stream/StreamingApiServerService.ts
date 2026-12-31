@@ -8,7 +8,7 @@ import * as http from 'node:http';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as WebSocket from 'ws';
 import { loadConfig } from '@/config.js';
-import { GlobalEventSubscriber } from '@/core/GlobalEventSubscriber.js';
+import { GlobalEventSubscribeService } from '@/core/GlobalEventSubscribeService.js';
 import { StreamingApiServerService } from '@/server/api/StreamingApiServerService.js';
 import type { AuthenticateService } from '@/server/api/AuthenticateService.js';
 import type { UserService } from '@/core/UserService.js';
@@ -40,7 +40,7 @@ function createAccessToken(id: string): MiAccessToken {
 describe('StreamingApiServerService', () => {
 	const config = loadConfig();
 	let redisForSub: Redis.Redis;
-	let subscriber: GlobalEventSubscriber;
+	let subscriber: GlobalEventSubscribeService;
 	let credentials: Map<string, Credential>;
 	let moduleRef: { registerRequestByContextId: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn> };
 	let server: http.Server;
@@ -52,7 +52,7 @@ describe('StreamingApiServerService', () => {
 		redisForSub = new EventEmitter() as Redis.Redis;
 		redisForSub.subscribe = vi.fn().mockResolvedValue(2);
 		redisForSub.unsubscribe = vi.fn().mockResolvedValue(1);
-		subscriber = new GlobalEventSubscriber(redisForSub, config);
+		subscriber = new GlobalEventSubscribeService(redisForSub, config);
 		credentials = new Map();
 
 		moduleRef = {

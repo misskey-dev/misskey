@@ -20,7 +20,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:blurhash="hash ?? null"
 			:height="props.height"
 			:width="props.width"
-			:onlyAvgColor="props.onlyAvgColor"
 			:show="hide"
 		/>
 		<img
@@ -67,7 +66,6 @@ const props = withDefaults(defineProps<{
 	width?: number;
 	cover?: boolean;
 	forceBlurhash?: boolean;
-	onlyAvgColor?: boolean; // 軽量化のためにBlurhashを使わずに平均色だけを描画
 	marker?: string;
 }>(), {
 	transition: null,
@@ -78,7 +76,6 @@ const props = withDefaults(defineProps<{
 	width: 64,
 	cover: true,
 	forceBlurhash: false,
-	onlyAvgColor: false,
 });
 
 const root = useTemplateRef('root');

@@ -50,6 +50,9 @@ class ThemeManager extends EventEmitter<ThemeManagerEvents> {
 		}
 	}
 
+	/** 何らかのテーマを一度でも適用したかどうか */
+	private hasApplied = false;
+
 	constructor() {
 		super();
 	}
@@ -110,9 +113,13 @@ class ThemeManager extends EventEmitter<ThemeManagerEvents> {
 	private applyTheme() {
 		if (this.currentTheme == null || this.currentCompiledTheme == null) return;
 
+		// 起動時の最初の適用ではトランジションしない
+		const shouldAnimate = this.hasApplied;
+		this.hasApplied = true;
+
 		// visibilityStateがhiddenな状態でstartViewTransitionするとブラウザによってはエラーになる
 		// 通常hiddenな時に呼ばれることはないが、iOSのPWAだとアプリ切り替え時に(何故か)hiddenな状態で(何故か)一瞬デバイスのダークモード判定が変わりapplyThemeが呼ばれる場合がある
-		if (window.document.startViewTransition != null && window.document.visibilityState === 'visible') {
+		if (shouldAnimate && window.document.startViewTransition != null && window.document.visibilityState === 'visible') {
 			window.document.documentElement.classList.add('_themeChanging_');
 			try {
 				window.document.startViewTransition(async () => {
