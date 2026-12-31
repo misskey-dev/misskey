@@ -17,7 +17,6 @@ import type { Config } from '@/config.js';
 import { proxyForHpagent } from '@/misc/hpagent-proxy.js';
 import { isPrivateIp } from '@/misc/is-private-ip.js';
 import { StatusError } from '@/misc/status-error.js';
-import { bindThis } from '@/decorators.js';
 import { validateContentTypeSetAsActivityPub } from '@/core/activitypub/misc/validator.js';
 import { assertActivityMatchesUrl, FetchAllowSoftFailMask } from '@/core/activitypub/misc/check-against-url.js';
 import type { IObject } from '@/core/activitypub/type.js';
@@ -42,7 +41,6 @@ class HttpRequestServiceAgent extends http.Agent {
 		super(options);
 	}
 
-	@bindThis
 	public createConnection(options: http.ClientRequestArgs, callback?: (err: Error | null, stream: stream.Duplex) => void): stream.Duplex {
 		const socket = super.createConnection(options, callback);
 
@@ -73,7 +71,6 @@ class HttpsRequestServiceAgent extends https.Agent {
 		super(options);
 	}
 
-	@bindThis
 	public createConnection(options: http.ClientRequestArgs, callback?: (err: Error | null, stream: stream.Duplex) => void): stream.Duplex {
 		const socket = super.createConnection(options, callback);
 
@@ -141,7 +138,7 @@ export class HttpRequestService {
 		const agentOption = {
 			keepAlive: true,
 			keepAliveMsecs: 30 * 1000,
-			lookup: cache.lookup as unknown as net.LookupFunction,
+			lookup: cache.lookup.bind(cache) as unknown as net.LookupFunction,
 			localAddress: config.outgoingAddress,
 		};
 
@@ -188,7 +185,6 @@ export class HttpRequestService {
 	 * @param bypassProxy Always bypass proxy
 	 * @param isLocalAddressAllowed
 	 */
-	@bindThis
 	public getAgentByUrl(url: URL, bypassProxy = false, isLocalAddressAllowed = false): http.Agent | https.Agent {
 		if (bypassProxy || (this.config.proxyBypassHosts ?? []).includes(url.hostname)) {
 			if (isLocalAddressAllowed) {
@@ -208,7 +204,6 @@ export class HttpRequestService {
 	 * @param url URL
 	 * @param isLocalAddressAllowed
 	 */
-	@bindThis
 	public getAgentForHttp(url: URL, isLocalAddressAllowed = false): http.Agent {
 		if ((this.config.proxyBypassHosts ?? []).includes(url.hostname)) {
 			return isLocalAddressAllowed
@@ -224,7 +219,6 @@ export class HttpRequestService {
 	 * @param url URL
 	 * @param isLocalAddressAllowed
 	 */
-	@bindThis
 	public getAgentForHttps(url: URL, isLocalAddressAllowed = false): https.Agent {
 		if ((this.config.proxyBypassHosts ?? []).includes(url.hostname)) {
 			return isLocalAddressAllowed
@@ -235,7 +229,6 @@ export class HttpRequestService {
 		}
 	}
 
-	@bindThis
 	public async getActivityJson(url: string, isLocalAddressAllowed = false, allowSoftfail: FetchAllowSoftFailMask = FetchAllowSoftFailMask.Strict): Promise<IObject> {
 		const res = await this.send(url, {
 			method: 'GET',
@@ -258,7 +251,6 @@ export class HttpRequestService {
 		return activity;
 	}
 
-	@bindThis
 	public async getJson<T = unknown>(url: string, accept = 'application/json, */*', headers?: Record<string, string>, isLocalAddressAllowed = false): Promise<T> {
 		const res = await this.send(url, {
 			method: 'GET',
@@ -273,7 +265,6 @@ export class HttpRequestService {
 		return await res.json() as T;
 	}
 
-	@bindThis
 	public async getHtml(url: string, accept = 'text/html, */*', headers?: Record<string, string>, isLocalAddressAllowed = false): Promise<string> {
 		const res = await this.send(url, {
 			method: 'GET',
@@ -287,7 +278,6 @@ export class HttpRequestService {
 		return await res.text();
 	}
 
-	@bindThis
 	public async send(
 		url: string,
 		args: {

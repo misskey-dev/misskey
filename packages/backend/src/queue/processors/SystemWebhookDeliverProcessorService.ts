@@ -11,7 +11,6 @@ import type { Config } from '@/config.js';
 import type Logger from '@/logger.js';
 import { discardResponseBody, HttpRequestService } from '@/core/HttpRequestService.js';
 import { StatusError } from '@/misc/status-error.js';
-import { bindThis } from '@/decorators.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import { SystemWebhookDeliverJobData } from '../types.js';
 
@@ -32,7 +31,6 @@ export class SystemWebhookDeliverProcessorService {
 		this.logger = this.queueLoggerService.logger.createSubLogger('webhook');
 	}
 
-	@bindThis
 	public async process(job: Bull.Job<SystemWebhookDeliverJobData>): Promise<string> {
 		try {
 			this.logger.debug(`delivering ${job.data.webhookId}`);

@@ -11,7 +11,6 @@ import type { Config } from '@/config.js';
 import type { InstancesRepository, AccessTokensRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
-import { bindThis } from '@/decorators.js';
 import { endpointRegistry, type EndpointHandler, type RegisteredEndpoint } from './endpoint-registry.js';
 import type { IEndpoint } from './endpoints.js';
 import { ApiCallService } from './ApiCallService.js';
@@ -64,12 +63,9 @@ export class ApiServerService {
 		private signupApiService: SignupApiService,
 		private signinApiService: SigninApiService,
 		private signinWithPasskeyApiService: SigninWithPasskeyApiService,
-	) {
-		//this.createServer = this.createServer.bind(this);
-	}
+	) {}
 
-	@bindThis
-	public createServer(fastify: FastifyInstance, options: FastifyPluginOptions, done: (err?: Error) => void) {
+	public readonly createServer = (fastify: FastifyInstance, options: FastifyPluginOptions, done: (err?: Error) => void) => {
 		fastify.register(cors, {
 			origin: '*',
 		});
@@ -229,5 +225,5 @@ export class ApiServerService {
 		});
 
 		done();
-	}
+	};
 }

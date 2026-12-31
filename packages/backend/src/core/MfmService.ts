@@ -12,7 +12,6 @@ import type { Config } from '@/config.js';
 import { intersperse } from '@/misc/prelude/array.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
 import type { IMentionedRemoteUsers } from '@/models/Note.js';
-import { bindThis } from '@/decorators.js';
 import { escapeHtml } from '@/misc/escape-html.js';
 import { hasClass, parseUntrustedHtml } from '@/misc/parse-untrusted-html.js';
 import type { ChildNode } from 'domhandler';
@@ -29,7 +28,6 @@ export class MfmService {
 	) {
 	}
 
-	@bindThis
 	public fromHtml(
 		html: string,
 		options: {
@@ -277,7 +275,6 @@ export class MfmService {
 		}
 	}
 
-	@bindThis
 	public toHtml(nodes: mfm.MfmNode[] | null, mentionedRemoteUsers: IMentionedRemoteUsers = [], extraHtml: string | null = null) {
 		if (nodes == null) {
 			return null;

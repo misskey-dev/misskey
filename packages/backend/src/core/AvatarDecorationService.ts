@@ -8,7 +8,6 @@ import type { AvatarDecorationsRepository, MiAvatarDecoration, MiUser } from '@/
 import { IdService } from '@/core/IdService.js';
 import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import { MemorySingleCache } from '@/misc/cache.js';
 import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
@@ -29,10 +28,9 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 	) {
 		this.cache = new MemorySingleCache<MiAvatarDecoration[]>(1000 * 60 * 30); // 30s
 
-		this.unsubscribe = globalEventSubscribeService.subscribeInternal(this.onInternalEvent);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(event => this.onInternalEvent(event));
 	}
 
-	@bindThis
 	private onInternalEvent({ type }: InternalEvent): void {
 		switch (type) {
 			case 'avatarDecorationCreated':
@@ -46,7 +44,6 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	public async create(options: Partial<MiAvatarDecoration>, moderator?: MiUser): Promise<MiAvatarDecoration> {
 		const created = await this.avatarDecorationsRepository.insertOne({
 			id: this.idService.gen(),
@@ -65,7 +62,6 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		return created;
 	}
 
-	@bindThis
 	public async update(id: MiAvatarDecoration['id'], params: Partial<MiAvatarDecoration>, moderator?: MiUser): Promise<void> {
 		const avatarDecoration = await this.avatarDecorationsRepository.findOneByOrFail({ id });
 
@@ -87,7 +83,6 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	public async delete(id: MiAvatarDecoration['id'], moderator?: MiUser): Promise<void> {
 		const avatarDecoration = await this.avatarDecorationsRepository.findOneByOrFail({ id });
 
@@ -102,7 +97,6 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	public async getAll(noCache = false): Promise<MiAvatarDecoration[]> {
 		if (noCache) {
 			this.cache.delete();
@@ -110,12 +104,10 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		return this.cache.fetch(() => this.avatarDecorationsRepository.find());
 	}
 
-	@bindThis
 	public dispose(): void {
 		this.unsubscribe();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

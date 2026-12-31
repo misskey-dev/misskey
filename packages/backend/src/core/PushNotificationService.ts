@@ -12,7 +12,6 @@ import type { Config } from '@/config.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { getNoteSummary } from '@/misc/get-note-summary.js';
 import type { MiMeta, MiSwSubscription, SwSubscriptionsRepository } from '@/models/_.js';
-import { bindThis } from '@/decorators.js';
 import { RedisKVCache } from '@/misc/cache.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 
@@ -93,7 +92,6 @@ export class PushNotificationService implements OnApplicationShutdown {
 		});
 	}
 
-	@bindThis
 	public isValidEndpoint(endpoint: string): boolean {
 		let url: URL;
 		try {
@@ -108,7 +106,6 @@ export class PushNotificationService implements OnApplicationShutdown {
 		return true;
 	}
 
-	@bindThis
 	public async pushNotification<T extends keyof PushNotificationsTypes>(userId: string, type: T, body: PushNotificationsTypes[T]) {
 		if (!this.meta.enableServiceWorker || this.meta.swPublicKey == null || this.meta.swPrivateKey == null) return;
 
@@ -162,7 +159,6 @@ export class PushNotificationService implements OnApplicationShutdown {
 	 *
 	 * 暗号化やヘッダーの生成は web-push に任せ、リクエストは自前で送り、開始から一定時間で打ち切る。
 	 */
-	@bindThis
 	private async sendPushNotification(subscription: push.PushSubscription, payload: string): Promise<number | undefined> {
 		const { endpoint, method, headers, body } = push.generateRequestDetails(subscription, payload);
 		const url = new URL(endpoint);
@@ -186,17 +182,14 @@ export class PushNotificationService implements OnApplicationShutdown {
 		});
 	}
 
-	@bindThis
 	public refreshCache(userId: string): void {
 		this.subscriptionsCache.refresh(userId);
 	}
 
-	@bindThis
 	public dispose(): void {
 		this.subscriptionsCache.dispose();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

@@ -12,7 +12,6 @@ import { MemoryKVCache } from '@/misc/cache.js';
 import type { MiApp } from '@/models/App.js';
 import { CacheService } from '@/core/CacheService.js';
 import { isNativeUserToken } from '@/misc/token.js';
-import { bindThis } from '@/decorators.js';
 
 export class AuthenticationError extends Error {
 	constructor(message: string) {
@@ -40,7 +39,6 @@ export class AuthenticateService implements OnApplicationShutdown {
 		this.appCache = new MemoryKVCache<MiApp>(1000 * 60 * 60 * 24 * 7); // 1w
 	}
 
-	@bindThis
 	public async authenticate(token: string | null | undefined): Promise<[MiLocalUser | null, MiAccessToken | null]> {
 		if (token == null) {
 			return [null, null];
@@ -96,7 +94,6 @@ export class AuthenticateService implements OnApplicationShutdown {
 	 * 通常の API リクエストの認証と同じくキャッシュを参照するため、失効の反映には同程度の遅延がありうる
 	 * @param token authenticate に渡したトークン
 	 */
-	@bindThis
 	public async isCredentialValid(token: string, userId: MiLocalUser['id'], accessToken: MiAccessToken | null): Promise<boolean> {
 		let latest: MiLocalUser | null;
 		if (accessToken == null) {
@@ -111,12 +108,10 @@ export class AuthenticateService implements OnApplicationShutdown {
 		return latest != null && latest.id === userId && !latest.isSuspended && !latest.isDeleted;
 	}
 
-	@bindThis
 	public dispose(): void {
 		this.appCache.dispose();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

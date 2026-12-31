@@ -18,7 +18,6 @@ import type {
 import type { Packed } from '@/misc/json-schema.js';
 import type { MiUser } from '@/models/User.js';
 import type { MiChannel } from '@/models/Channel.js';
-import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
 import { MAX_CHANNEL_PINNED_NOTES } from '@/const.js';
 import { DriveFileEntityService } from './DriveFileEntityService.js';
@@ -50,7 +49,6 @@ export class ChannelEntityService {
 	) {
 	}
 
-	@bindThis
 	public async pack(
 		src: MiChannel['id'] | MiChannel,
 		me?: { id: MiUser['id'] } | null | undefined,
@@ -136,7 +134,6 @@ export class ChannelEntityService {
 		};
 	}
 
-	@bindThis
 	public async packMany(
 		src: MiChannel['id'][] | MiChannel[],
 		me?: { id: MiUser['id'] } | null | undefined,

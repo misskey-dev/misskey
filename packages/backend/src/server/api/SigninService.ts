@@ -11,7 +11,6 @@ import { IdService } from '@/core/IdService.js';
 import type { MiLocalUser } from '@/models/User.js';
 import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { SigninEntityService } from '@/core/entities/SigninEntityService.js';
-import { bindThis } from '@/decorators.js';
 import { EmailService } from '@/core/email/EmailService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import type { FastifyRequest, FastifyReply } from 'fastify';
@@ -33,7 +32,6 @@ export class SigninService {
 	) {
 	}
 
-	@bindThis
 	public signin(request: FastifyRequest, reply: FastifyReply, user: MiLocalUser) {
 		setImmediate(async () => {
 			this.notificationService.createNotification(user.id, 'login', {});

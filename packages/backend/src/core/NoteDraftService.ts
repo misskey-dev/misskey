@@ -7,7 +7,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import { In } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { MiNoteDraft, NoteDraftsRepository, MiNote, MiDriveFile, MiChannel, UsersRepository, DriveFilesRepository, NotesRepository, BlockingsRepository, ChannelsRepository } from '@/models/_.js';
-import { bindThis } from '@/decorators.js';
 import { RoleService } from '@/core/RoleService.js';
 import { IdService } from '@/core/IdService.js';
 import type { MiLocalUser, MiUser } from '@/models/User.js';
@@ -46,7 +45,6 @@ export class NoteDraftService {
 	) {
 	}
 
-	@bindThis
 	public async get(me: MiLocalUser, draftId: MiNoteDraft['id']): Promise<MiNoteDraft | null> {
 		const draft = await this.noteDraftsRepository.findOneBy({
 			id: draftId,
@@ -56,7 +54,6 @@ export class NoteDraftService {
 		return draft;
 	}
 
-	@bindThis
 	public async create(me: MiLocalUser, data: NoteDraftOptions): Promise<MiNoteDraft> {
 		//#region check draft limit
 		const policies = await this.roleService.getUserPolicies(me.id);
@@ -94,7 +91,6 @@ export class NoteDraftService {
 		return draft;
 	}
 
-	@bindThis
 	public async update(me: MiLocalUser, draftId: MiNoteDraft['id'], data: Partial<NoteDraftOptions>): Promise<MiNoteDraft> {
 		const draft = await this.noteDraftsRepository.findOneBy({
 			id: draftId,
@@ -137,7 +133,6 @@ export class NoteDraftService {
 		return updatedDraft;
 	}
 
-	@bindThis
 	public async delete(me: MiLocalUser, draftId: MiNoteDraft['id']): Promise<void> {
 		const draft = await this.noteDraftsRepository.findOneBy({
 			id: draftId,
@@ -153,7 +148,6 @@ export class NoteDraftService {
 		this.clearSchedule(draftId);
 	}
 
-	@bindThis
 	public async getDraft(me: MiLocalUser, draftId: MiNoteDraft['id']): Promise<MiNoteDraft> {
 		const draft = await this.noteDraftsRepository.findOneBy({
 			id: draftId,
@@ -167,7 +161,6 @@ export class NoteDraftService {
 		return draft;
 	}
 
-	@bindThis
 	public async validate(
 		me: MiLocalUser,
 		data: Partial<NoteDraftOptions>,
@@ -304,7 +297,6 @@ export class NoteDraftService {
 		//#endregion
 	}
 
-	@bindThis
 	public async schedule(draft: MiNoteDraft): Promise<void> {
 		if (!draft.isActuallyScheduled) return;
 		if (draft.scheduledAt == null) return;
@@ -326,7 +318,6 @@ export class NoteDraftService {
 		});
 	}
 
-	@bindThis
 	public async clearSchedule(draftId: MiNoteDraft['id']): Promise<void> {
 		// TODO: 線形探索なのをどうにかする
 		const jobs = await this.queueService.postScheduledNoteQueue.getJobs(['delayed', 'waiting', 'active']);

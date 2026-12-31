@@ -8,7 +8,6 @@ import { promises as fsp } from 'node:fs';
 import { languages } from 'i18n/const';
 import { Injectable, Inject } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import { htmlSafeJsonStringify } from '@/misc/json-stringify-html-safe.js';
 import { MetaEntityService } from '@/core/entities/MetaEntityService.js';
 import type { Config } from '@/config.js';
@@ -44,7 +43,6 @@ export class HtmlTemplateService {
 
 	// 初期ロードで読み込むべきファイルのパスを収集する。
 	// See https://ja.vite.dev/guide/backend-integration
-	@bindThis
 	private collectViteAssetFiles(manifest: Manifest): ViteFiles {
 		const entryFile = Object.values(manifest).find(chunk => chunk.isEntry && chunk.name === 'entry');
 		if (!entryFile) return {
@@ -78,7 +76,6 @@ export class HtmlTemplateService {
 		};
 	}
 
-	@bindThis
 	private async prepareFrontendAssets() {
 		const [
 			bootJs,
@@ -130,7 +127,6 @@ export class HtmlTemplateService {
 		}
 	}
 
-	@bindThis
 	public async getCommonData(): Promise<CommonData> {
 		await (this.frontendAssetsReady ??= this.prepareFrontendAssets().catch(error => {
 			this.frontendAssetsReady = undefined;

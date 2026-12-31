@@ -6,7 +6,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { IsNull, In, MoreThan, Not } from 'typeorm';
 
-import { bindThis } from '@/decorators.js';
 import { DI } from '@/di-symbols.js';
 import type { MiLocalUser, MiRemoteUser, MiUser } from '@/models/User.js';
 import type { BlockingsRepository, FollowingsRepository, InstancesRepository, MiMeta, MutingsRepository, UsersRepository } from '@/models/_.js';
@@ -72,7 +71,6 @@ export class AccountMoveService {
 	 *
 	 * After delivering Move activity, its local followers unfollow the old account and then follow the new one.
 	 */
-	@bindThis
 	public async moveFromLocal(src: MiLocalUser, dst: MiLocalUser | MiRemoteUser): Promise<unknown> {
 		const _srcUri = this.userEntityService.getUserUri(src);
 		const dstUri = this.userEntityService.getUserUri(dst);
@@ -115,7 +113,6 @@ export class AccountMoveService {
 		return iObj;
 	}
 
-	@bindThis
 	public async postMoveProcess(src: MiUser, dst: MiUser): Promise<void> {
 		// Copy blockings and mutings, and update lists
 		try {
@@ -153,7 +150,6 @@ export class AccountMoveService {
 		this.queueService.createFollowJob(followJobs);
 	}
 
-	@bindThis
 	public async copyBlocking(src: ThinUser, dst: ThinUser): Promise<void> {
 		// Followers shouldn't overlap with blockers, but the destination account, different from the blockee (i.e., old account), may have followed the local user before moving.
 		// So block the destination account here.
@@ -170,7 +166,6 @@ export class AccountMoveService {
 		this.queueService.createBlockJob(blockJobs);
 	}
 
-	@bindThis
 	public async copyMutings(src: ThinUser, dst: ThinUser): Promise<void> {
 		// Insert new mutings with the same values except mutee
 		const oldMutings = await this.mutingsRepository.findBy([
@@ -206,7 +201,6 @@ export class AccountMoveService {
 		await this.mutingsRepository.insert(arrayToInsert);
 	}
 
-	@bindThis
 	public async copyRoles(src: ThinUser, dst: ThinUser): Promise<void> {
 		// Insert new roles with the same values except userId
 		// role service may have cache for roles so retrieve roles from service
@@ -241,12 +235,10 @@ export class AccountMoveService {
 	 * @param dst User (new account)
 	 * @returns Promise<void>
 	 */
-	@bindThis
 	public async updateLists(src: ThinUser, dst: MiUser): Promise<void> {
 		await this.userListService.copyMemberships(src, dst);
 	}
 
-	@bindThis
 	private async adjustFollowingCounts(localFollowerIds: string[], oldAccount: MiUser): Promise<void> {
 		if (localFollowerIds.length === 0) return;
 
@@ -288,7 +280,6 @@ export class AccountMoveService {
 	 * @param instant checkがtrueであるユーザーが最初に見つかったら即座にreturnするかどうか
 	 * @returns Promise<LocalUser | RemoteUser | null>
 	 */
-	@bindThis
 	public async validateAlsoKnownAs(
 		dst: MiLocalUser | MiRemoteUser,
 		check: (oldUser: MiLocalUser | MiRemoteUser | null, newUser: MiLocalUser | MiRemoteUser) => boolean | Promise<boolean> = () => true,

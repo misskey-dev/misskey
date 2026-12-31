@@ -23,7 +23,6 @@ import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import type { AccessTokensRepository, MiAccessToken, UsersRepository } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
 import { CacheService } from '@/core/CacheService.js';
@@ -573,8 +572,7 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 		};
 	}
 
-	@bindThis
-	public async createServer(fastify: FastifyInstance): Promise<void> {
+	public readonly createServer = async (fastify: FastifyInstance): Promise<void> => {
 		registerFormBodyParser(fastify);
 
 		fastify.addHook('onRequest', (request, reply, done) => {
@@ -699,10 +697,9 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 				},
 			});
 		});
-	}
+	};
 
-	@bindThis
-	public async createTokenServer(fastify: FastifyInstance): Promise<void> {
+	public readonly createTokenServer = async (fastify: FastifyInstance): Promise<void> => {
 		registerFormBodyParser(fastify);
 		fastify.register(fastifyCors);
 
@@ -795,15 +792,13 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 				sendOAuthProviderError(reply, normalizeOAuthProviderError(error));
 			}
 		});
-	}
+	};
 
-	@bindThis
 	public dispose(): void {
 		this.#authorizationTransactionCache.dispose();
 		this.#grantCodeCache.dispose();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

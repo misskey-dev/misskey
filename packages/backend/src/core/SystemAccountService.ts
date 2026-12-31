@@ -14,7 +14,6 @@ import type { MiMeta, UserProfilesRepository } from '@/models/_.js';
 import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
 import { MemoryKVCache } from '@/misc/cache.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import { generateNativeUserToken } from '@/misc/token.js';
 import { IdService } from '@/core/IdService.js';
 import { genRsaKeyPair } from '@/misc/gen-key-pair.js';
@@ -47,10 +46,9 @@ export class SystemAccountService implements OnApplicationShutdown {
 	) {
 		this.cache = new MemoryKVCache<MiLocalUser>(1000 * 60 * 10); // 10m
 
-		this.unsubscribe = globalEventSubscribeService.subscribeInternal(this.onInternalEvent);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(event => this.onInternalEvent(event));
 	}
 
-	@bindThis
 	private async onInternalEvent({ type, body }: InternalEvent): Promise<void> {
 		switch (type) {
 			case 'metaUpdated': {
@@ -68,14 +66,12 @@ export class SystemAccountService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	public async list(): Promise<MiSystemAccount[]> {
 		const accounts = await this.systemAccountsRepository.findBy({});
 
 		return accounts;
 	}
 
-	@bindThis
 	public async fetch(type: typeof SYSTEM_ACCOUNT_TYPES[number]): Promise<MiLocalUser> {
 		const cached = this.cache.get(type);
 		if (cached) return cached;
@@ -98,7 +94,6 @@ export class SystemAccountService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	private async createCorrespondingUser(type: typeof SYSTEM_ACCOUNT_TYPES[number], extra: {
 		username: MiUser['username'];
 		name?: MiUser['name'];
@@ -167,7 +162,6 @@ export class SystemAccountService implements OnApplicationShutdown {
 		return account as MiLocalUser;
 	}
 
-	@bindThis
 	public async updateCorrespondingUserProfile(type: typeof SYSTEM_ACCOUNT_TYPES[number], extra: {
 		name?: string | null;
 		description?: MiUserProfile['description'];
@@ -194,13 +188,11 @@ export class SystemAccountService implements OnApplicationShutdown {
 		return updated;
 	}
 
-	@bindThis
 	public dispose(): void {
 		this.unsubscribe();
 		this.cache.dispose();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string): void {
 		this.dispose();
 	}

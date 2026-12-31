@@ -16,7 +16,6 @@ import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEv
 import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { DI } from '@/di-symbols.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
-import { bindThis } from '@/decorators.js';
 import { QueueService } from '@/core/QueueService.js';
 import { RedisKVCache } from '@/misc/cache.js';
 import { RoleService } from '@/core/RoleService.js';
@@ -57,14 +56,13 @@ export class UserListService implements OnApplicationShutdown, OnModuleInit {
 			fromRedisConverter: (value) => new Set(JSON.parse(value)),
 		});
 
-		this.unsubscribe = globalEventSubscribeService.subscribeInternal(this.onInternalEvent);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(event => this.onInternalEvent(event));
 	}
 
 	async onModuleInit() {
 		this.roleService = this.moduleRef.get(RoleService.name);
 	}
 
-	@bindThis
 	private async onInternalEvent({ type, body }: InternalEvent): Promise<void> {
 		switch (type) {
 			case 'userListMemberAdded':
@@ -77,7 +75,6 @@ export class UserListService implements OnApplicationShutdown, OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public async addMember(target: MiUser, list: MiUserList, me: MiUser, options: { withReplies?: boolean } = {}) {
 		const currentCount = await this.userListMembershipsRepository.countBy({
 			userListId: list.id,
@@ -105,7 +102,6 @@ export class UserListService implements OnApplicationShutdown, OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public async removeMember(target: MiUser, list: MiUserList) {
 		await this.userListMembershipsRepository.delete({
 			userId: target.id,
@@ -117,7 +113,6 @@ export class UserListService implements OnApplicationShutdown, OnModuleInit {
 		this.globalEventPublishService.publishUserListStream(list.id, 'userRemoved', await this.userEntityService.pack(target));
 	}
 
-	@bindThis
 	public async updateMembership(target: MiUser, list: MiUserList, options: { withReplies?: boolean }) {
 		const membership = await this.userListMembershipsRepository.findOneBy({
 			userId: target.id,
@@ -137,7 +132,6 @@ export class UserListService implements OnApplicationShutdown, OnModuleInit {
 		this.globalEventPublishService.publishUserListStream(list.id, 'internalMembershipUpdated', { userId: target.id });
 	}
 
-	@bindThis
 	public async removeMemberFromAllLists(listOwner: { id: MiUser['id'] }, target: MiUser, options: { notifyClients?: boolean } = {}) {
 		const removed = await this.userListMembershipsRepository.createQueryBuilder()
 			.delete()
@@ -169,7 +163,6 @@ export class UserListService implements OnApplicationShutdown, OnModuleInit {
 	 * - src はリストから外さない
 	 * - リストのメンバー数の上限は確認しない
 	 */
-	@bindThis
 	public async copyMemberships(src: { id: MiUser['id'] }, dst: MiUser) {
 		// Return if there is no list to be updated.
 		const oldMemberships = await this.userListMembershipsRepository.find({
@@ -238,13 +231,11 @@ export class UserListService implements OnApplicationShutdown, OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public dispose(): void {
 		this.unsubscribe();
 		this.membersCache.dispose();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}
