@@ -10,14 +10,14 @@
 		"lint": "pnpm typecheck && pnpm eslint"
 	},
 	"dependencies": {
-		"@kitajs/html": "4.2.13",
+		"@kitajs/html": "5.0.3",
 		"i18n": "workspace:*",
 		"lightningcss": "1.33.0",
-		"rolldown": "1.5.1"
+		"rolldown": "1.6.0"
 	},
 	"devDependencies": {
 		"@types/node": "26.6.12",
-		"@typescript-eslint/eslint-plugin": "8.76.0",
-		"@typescript-eslint/parser": "8.76.0"
+		"@typescript-eslint/eslint-plugin": "8.77.0",
+		"@typescript-eslint/parser": "8.77.0"
 	}
 }
