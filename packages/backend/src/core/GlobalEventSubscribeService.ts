@@ -5,7 +5,6 @@
 
 import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import type { Config } from '@/config.js';
-import { bindThis } from '@/decorators.js';
 import { DI } from '@/di-symbols.js';
 import Logger from '@/logger.js';
 import type { DeepReadonly } from '@/types.js';
@@ -83,8 +82,7 @@ export class GlobalEventSubscribeService implements OnApplicationShutdown {
 		};
 	}
 
-	@bindThis
-	private onMessage(channel: Buffer, data: Buffer): void {
+	private readonly onMessage = (channel: Buffer, data: Buffer): void => {
 		if (channel.equals(this.internalChannel)) {
 			if (this.internalListeners.size === 0 && this.streamListeners.size === 0) return;
 			const event = parseJson(data) as GlobalEvent | undefined;
@@ -94,7 +92,7 @@ export class GlobalEventSubscribeService implements OnApplicationShutdown {
 		} else if (channel.equals(this.streamingChannel) && this.streamListeners.size > 0) {
 			this.dispatchStream(data);
 		}
-	}
+	};
 
 	private dispatchStream(data: Buffer): void {
 		const end = data.indexOf(0x0a); // LF
@@ -130,8 +128,7 @@ export class GlobalEventSubscribeService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
-	private onError(error: unknown): void {
+	private onError(this: void, error: unknown): void {
 		logger.error({ message: 'Failed to handle a global event', error });
 	}
 

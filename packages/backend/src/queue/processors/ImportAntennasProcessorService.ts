@@ -11,7 +11,6 @@ import Logger from '@/logger.js';
 import type { AntennasRepository } from '@/models/_.js';
 import { antennaKeywordsSchema, antennaUsersSchema } from '@/models/Antenna.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import { Schema, SchemaType } from '@/misc/json-schema.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import { DBAntennaImportJobData } from '../types.js';
@@ -60,7 +59,6 @@ export class ImportAntennasProcessorService {
 		this.logger = this.queueLoggerService.logger.createSubLogger('import-antennas');
 	}
 
-	@bindThis
 	public async process(job: Bull.Job<DBAntennaImportJobData>): Promise<void> {
 		const now = new Date();
 		try {

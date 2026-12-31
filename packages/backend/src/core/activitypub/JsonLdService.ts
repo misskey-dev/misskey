@@ -8,7 +8,6 @@ import { promisify } from 'node:util';
 import { Injectable } from '@nestjs/common';
 import { RsaKeyPair } from 'slacc';
 import { discardResponseBody, HttpRequestService } from '@/core/HttpRequestService.js';
-import { bindThis } from '@/decorators.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
 import { CONTEXT, PRELOADED_CONTEXTS } from './misc/contexts.js';
 import { validateContentTypeSetAsJsonLD } from './misc/validator.js';
@@ -69,7 +68,6 @@ export class JsonLd {
 	) {
 	}
 
-	@bindThis
 	public async signRsaSignature2017(data: any, privateKey: string, creator: string, domain?: string, created?: Date): Promise<any> {
 		const options: {
 			type: string;
@@ -90,7 +88,8 @@ export class JsonLd {
 
 		const toBeSigned = await this.createVerifyData(data, options);
 
-		const sign = promisify(RsaKeyPair.prototype.sign).bind(RsaKeyPair.fromPem(privateKey));
+		const keyPair = RsaKeyPair.fromPem(privateKey);
+		const sign = promisify(keyPair.sign.bind(keyPair));
 
 		const signature = await sign(Buffer.from(toBeSigned));
 
@@ -103,7 +102,6 @@ export class JsonLd {
 		};
 	}
 
-	@bindThis
 	public async verifyRsaSignature2017(data: any, publicKey: string): Promise<boolean> {
 		const signal = AbortSignal.timeout(LD_SIGNATURE_CANONICALIZATION_TIMEOUT_MS);
 		let toBeSigned: string;
@@ -118,7 +116,6 @@ export class JsonLd {
 		return verifier.verify(publicKey, data.signature.signatureValue, 'base64');
 	}
 
-	@bindThis
 	public async createVerifyData(data: any, options: any, signal?: AbortSignal): Promise<string> {
 		const transformedOptions = {
 			...options,
@@ -138,7 +135,6 @@ export class JsonLd {
 		return verifyData;
 	}
 
-	@bindThis
 	public async compact(data: any, context: any = CONTEXT): Promise<JsonLdDocument> {
 		// Share one deadline across all remote contexts, including nested references.
 		const deadline = performance.now() + JSON_LD_COMPACTION_TIMEOUT_MS;
@@ -151,7 +147,6 @@ export class JsonLd {
 		return compacted;
 	}
 
-	@bindThis
 	public async normalize(data: JsonLdDocument, signal?: AbortSignal): Promise<string> {
 		signal?.throwIfAborted();
 		const options = {
@@ -167,10 +162,8 @@ export class JsonLd {
 	 * Prevent any further HTTP requests from being made for the sake of
 	 * validating JSON-LD signatures.
 	 */
-	@bindThis
 	public freeze(): void { this.frozen = true; }
 
-	@bindThis
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	public checkForForbiddenDirectives(value: any): void {
 		if (typeof value === 'object' && value !== null) {
@@ -191,7 +184,6 @@ export class JsonLd {
 		}
 	}
 
-	@bindThis
 	private getLoader(deadline = Infinity) {
 		return async (url: string): Promise<RemoteDocument> => {
 			if (!/^https?:\/\//.test(url)) throw new Error(`Invalid URL ${url}`);
@@ -233,7 +225,6 @@ export class JsonLd {
 		};
 	}
 
-	@bindThis
 	private async fetchDocument(url: string, timeout: number): Promise<JsonLdObject> {
 		const json = await this.httpRequestService.send(
 			url,
@@ -259,7 +250,6 @@ export class JsonLd {
 		return json as JsonLdObject;
 	}
 
-	@bindThis
 	public sha256(data: string): string {
 		const hash = crypto.createHash('sha256');
 		hash.update(data);
@@ -274,7 +264,6 @@ export class JsonLdService {
 	) {
 	}
 
-	@bindThis
 	public use(): JsonLd {
 		return new JsonLd(this.httpRequestService);
 	}

@@ -6,7 +6,6 @@
 import { cpus } from 'node:os';
 import { Inject, Injectable } from '@nestjs/common';
 import Xev from 'xev';
-import { bindThis } from '@/decorators.js';
 import { MiMeta } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import type { OnApplicationShutdown } from '@nestjs/common';
@@ -31,7 +30,6 @@ export class ServerStatsService implements OnApplicationShutdown {
 	/**
 	 * Report server stats regularly
 	 */
-	@bindThis
 	public async start(): Promise<void> {
 		if (!this.meta.enableServerMachineStats) return;
 
@@ -72,14 +70,12 @@ export class ServerStatsService implements OnApplicationShutdown {
 		this.intervalId = setInterval(tick, interval);
 	}
 
-	@bindThis
 	public dispose(): void {
 		if (this.intervalId) {
 			clearInterval(this.intervalId);
 		}
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

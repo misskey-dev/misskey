@@ -36,7 +36,6 @@ import type {
 import type Logger from '@/logger.js';
 import { handleRequestRedirectToOmitSearch } from '@/misc/fastify-hook-handlers.js';
 import { htmlSafeJsonStringify } from '@/misc/json-stringify-html-safe.js';
-import { bindThis } from '@/decorators.js';
 import { FlashEntityService } from '@/core/entities/FlashEntityService.js';
 import { ReversiGameEntityService } from '@/core/entities/ReversiGameEntityService.js';
 import { AnnouncementEntityService } from '@/core/entities/AnnouncementEntityService.js';
@@ -128,7 +127,6 @@ export class ClientServerService {
 		private htmlTemplateService: HtmlTemplateService,
 		private clientLoggerService: ClientLoggerService,
 	) {
-		//this.createServer = this.createServer.bind(this);
 		const backendRootdir = resolve(this.config.rootDir, 'packages/backend');
 		const frontendRootdir = resolve(this.config.rootDir, 'packages/frontend');
 		this.staticAssets = resolve(backendRootdir, 'assets');
@@ -142,7 +140,6 @@ export class ClientServerService {
 		this.tarball = resolve(this.config.rootDir, 'built/tarball');
 	}
 
-	@bindThis
 	private async manifestHandler(reply: FastifyReply) {
 		let manifest = {
 			// 空文字列の場合右辺を使いたいため
@@ -202,8 +199,7 @@ export class ClientServerService {
 		return (manifest);
 	}
 
-	@bindThis
-	public createServer(fastify: FastifyInstance, options: FastifyPluginOptions, done: (err?: Error) => void) {
+	public readonly createServer = (fastify: FastifyInstance, options: FastifyPluginOptions, done: (err?: Error) => void) => {
 		const configUrl = new URL(this.config.url);
 
 		fastify.addHook('onRequest', (request, reply, done) => {
@@ -972,5 +968,5 @@ export class ClientServerService {
 		});
 
 		done();
-	}
+	};
 }

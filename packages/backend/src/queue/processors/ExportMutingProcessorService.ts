@@ -14,7 +14,6 @@ import { createTemp } from '@/misc/create-temp.js';
 import { formatDateTimeForFilename } from '@/misc/format-date.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { NotificationService } from '@/core/NotificationService.js';
-import { bindThis } from '@/decorators.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import type * as Bull from 'bullmq';
 import type { DbJobDataWithUser } from '../types.js';
@@ -38,7 +37,6 @@ export class ExportMutingProcessorService {
 		this.logger = this.queueLoggerService.logger.createSubLogger('export-muting');
 	}
 
-	@bindThis
 	public async process(job: Bull.Job<DbJobDataWithUser>): Promise<void> {
 		this.logger.info(`Exporting muting of ${job.data.user.id} ...`);
 

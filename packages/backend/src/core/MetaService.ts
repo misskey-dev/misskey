@@ -8,7 +8,6 @@ import { DataSource } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import { MiMeta } from '@/models/Meta.js';
 import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
-import { bindThis } from '@/decorators.js';
 import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
 import { FeaturedService } from '@/core/FeaturedService.js';
 import type { DeepReadonly } from '@/types.js';
@@ -37,10 +36,9 @@ export class MetaService implements OnApplicationShutdown {
 			}, 1000 * 60 * 5);
 		}
 
-		this.unsubscribe = globalEventSubscribeService.subscribeInternal(this.onInternalEvent);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(event => this.onInternalEvent(event));
 	}
 
-	@bindThis
 	private onInternalEvent({ type, body }: InternalEvent): void {
 		switch (type) {
 			case 'metaUpdated': {
@@ -58,7 +56,6 @@ export class MetaService implements OnApplicationShutdown {
 	// fetch(true) は必ずDBから取得するため、Redis由来の共有データを返さない
 	public async fetch(noCache: true): Promise<MiMeta>;
 	public async fetch(noCache?: boolean): Promise<DeepReadonly<MiMeta>>;
-	@bindThis
 	public async fetch(noCache = false): Promise<DeepReadonly<MiMeta>> {
 		if (!noCache && this.cache) return this.cache;
 
@@ -93,7 +90,6 @@ export class MetaService implements OnApplicationShutdown {
 		});
 	}
 
-	@bindThis
 	public async update(data: Partial<MiMeta>): Promise<MiMeta> {
 		let before: MiMeta | undefined;
 
@@ -144,13 +140,11 @@ export class MetaService implements OnApplicationShutdown {
 		return updated;
 	}
 
-	@bindThis
 	public dispose(): void {
 		clearInterval(this.intervalId);
 		this.unsubscribe();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

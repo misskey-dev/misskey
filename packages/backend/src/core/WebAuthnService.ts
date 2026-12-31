@@ -14,7 +14,6 @@ import { AttestationFormat, isoCBOR, isoUint8Array } from '@simplewebauthn/serve
 import { DI } from '@/di-symbols.js';
 import type { MiMeta, UserSecurityKeysRepository } from '@/models/_.js';
 import type { Config } from '@/config.js';
-import { bindThis } from '@/decorators.js';
 import { MiUser } from '@/models/_.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
 import type {
@@ -46,7 +45,6 @@ export class WebAuthnService {
 	) {
 	}
 
-	@bindThis
 	public getRelyingParty(): { origin: string; rpId: string; rpName: string; rpIcon?: string; } {
 		return {
 			origin: this.config.url,
@@ -56,7 +54,6 @@ export class WebAuthnService {
 		};
 	}
 
-	@bindThis
 	public async initiateRegistration(userId: MiUser['id'], userName: string, userDisplayName?: string): Promise<PublicKeyCredentialCreationOptionsJSON> {
 		const relyingParty = this.getRelyingParty();
 		const keys = await this.userSecurityKeysRepository.findBy({
@@ -84,7 +81,6 @@ export class WebAuthnService {
 		return registrationOptions;
 	}
 
-	@bindThis
 	public async verifyRegistration(userId: MiUser['id'], response: RegistrationResponseJSON): Promise<{
 		credentialID: string;
 		credentialPublicKey: Uint8Array;
@@ -141,7 +137,6 @@ export class WebAuthnService {
 		};
 	}
 
-	@bindThis
 	public async initiateAuthentication(userId: MiUser['id']): Promise<PublicKeyCredentialRequestOptionsJSON> {
 		const relyingParty = this.getRelyingParty();
 		const keys = await this.userSecurityKeysRepository.findBy({
@@ -170,7 +165,6 @@ export class WebAuthnService {
 	 * Initiate Passkey Auth (Without specifying user)
 	 * @returns authenticationOptions
 	 */
-	@bindThis
 	public async initiateSignInWithPasskeyAuthentication(context: string): Promise<PublicKeyCredentialRequestOptionsJSON> {
 		const relyingParty = await this.getRelyingParty();
 
@@ -189,7 +183,6 @@ export class WebAuthnService {
 	 * @throws IdentifiableError
 	 * @returns If the challenge is successful, return the user ID. Otherwise, return null.
 	 */
-	@bindThis
 	public async verifySignInWithPasskeyAuthentication(context: string, response: AuthenticationResponseJSON): Promise<MiUser['id'] | null> {
 		const challenge = await this.redisClient.getdel(`webauthn:passkeyChallenge:${context}`);
 
@@ -248,7 +241,6 @@ export class WebAuthnService {
 		return key.userId;
 	}
 
-	@bindThis
 	public async verifyAuthentication(userId: MiUser['id'], response: AuthenticationResponseJSON): Promise<boolean> {
 		const challenge = await this.redisClient.getdel(`webauthn:authenticationChallenge:${userId}`);
 

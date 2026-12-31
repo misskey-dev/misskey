@@ -10,7 +10,7 @@ import type { IEndpoint, IEndpointMeta } from './endpoints.js';
 import type { Type } from '@nestjs/common';
 
 export interface EndpointHandler {
-	exec(...args: Parameters<Endpoint<IEndpointMeta, Schema>['exec']>): Promise<unknown>;
+	exec(this: void, ...args: Parameters<Endpoint<IEndpointMeta, Schema>['exec']>): Promise<unknown>;
 }
 
 export type RegisteredEndpoint = IEndpoint & { handler: Type<EndpointHandler> };

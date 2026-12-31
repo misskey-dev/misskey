@@ -7,7 +7,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import { In } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { MiSystemWebhook, SystemWebhooksRepository } from '@/models/_.js';
-import { bindThis } from '@/decorators.js';
 import { Packed } from '@/misc/json-schema.js';
 
 @Injectable()
@@ -18,7 +17,6 @@ export class SystemWebhookEntityService {
 	) {
 	}
 
-	@bindThis
 	public async pack(
 		src: MiSystemWebhook['id'] | MiSystemWebhook,
 		opts?: {
@@ -42,7 +40,6 @@ export class SystemWebhookEntityService {
 		};
 	}
 
-	@bindThis
 	public async packMany(src: MiSystemWebhook['id'][] | MiSystemWebhook[]): Promise<Packed<'SystemWebhook'>[]> {
 		if (src.length === 0) {
 			return [];

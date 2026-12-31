@@ -5,7 +5,6 @@
 
 import Xev from 'xev';
 import { Inject, Injectable, Scope } from '@nestjs/common';
-import { bindThis } from '@/decorators.js';
 import { isJsonObject } from '@/misc/json-value.js';
 import type { JsonObject, JsonValue } from '@/misc/json-value.js';
 import Channel, { type ChannelRequest } from '../channel.js';
@@ -26,21 +25,16 @@ export class ServerStatsChannel extends Channel {
 		request: ChannelRequest,
 	) {
 		super(request);
-		//this.onStats = this.onStats.bind(this);
-		//this.onMessage = this.onMessage.bind(this);
 	}
 
-	@bindThis
 	public async init(params: JsonObject) {
 		ev.addListener('serverStats', this.onStats);
 	}
 
-	@bindThis
-	private onStats(stats: JsonObject) {
+	private readonly onStats = (stats: JsonObject) => {
 		this.send('stats', stats);
-	}
+	};
 
-	@bindThis
 	public onMessage(type: string, body: JsonValue) {
 		switch (type) {
 			case 'requestLog':
@@ -56,7 +50,6 @@ export class ServerStatsChannel extends Channel {
 		}
 	}
 
-	@bindThis
 	public dispose() {
 		ev.removeListener('serverStats', this.onStats);
 	}

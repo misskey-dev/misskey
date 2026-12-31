@@ -13,7 +13,6 @@ import type Logger from '@/logger.js';
 import { DI } from '@/di-symbols.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
-import { bindThis } from '@/decorators.js';
 import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
 import { findMetaContent, parseUntrustedHtmlStream } from '@/misc/parse-untrusted-html.js';
 import type { Document } from 'domhandler';
@@ -51,7 +50,6 @@ export class FetchInstanceMetadataService {
 		this.logger = this.loggerService.getLogger('metadata', 'cyan');
 	}
 
-	@bindThis
 	// public for test
 	public async tryLock(host: string): Promise<string | null> {
 		// TODO: マイグレーションなのであとで消す (2024.3.1)
@@ -64,13 +62,11 @@ export class FetchInstanceMetadataService {
 		);
 	}
 
-	@bindThis
 	// public for test
 	public unlock(host: string): Promise<number> {
 		return this.redisClient.del(`fetchInstanceMetadata:mutex:v2:${host}`);
 	}
 
-	@bindThis
 	public async fetchInstanceMetadata(instance: MiInstance, force = false): Promise<void> {
 		const host = instance.host;
 
@@ -137,7 +133,6 @@ export class FetchInstanceMetadataService {
 		}
 	}
 
-	@bindThis
 	private async fetchNodeinfo(instance: MiInstance): Promise<NodeInfo> {
 		this.logger.info(`Fetching nodeinfo of ${instance.host} ...`);
 
@@ -181,7 +176,6 @@ export class FetchInstanceMetadataService {
 		}
 	}
 
-	@bindThis
 	private async fetchDom(instance: MiInstance): Promise<Document> {
 		this.logger.info(`Fetching HTML of ${instance.host} ...`);
 
@@ -203,7 +197,6 @@ export class FetchInstanceMetadataService {
 		return doc;
 	}
 
-	@bindThis
 	private async fetchManifest(instance: MiInstance): Promise<Record<string, unknown> | null> {
 		const url = 'https://' + instance.host;
 
@@ -214,7 +207,6 @@ export class FetchInstanceMetadataService {
 		return manifest;
 	}
 
-	@bindThis
 	private async fetchFaviconUrl(instance: MiInstance, doc: Document | null): Promise<string | null> {
 		const url = 'https://' + instance.host;
 
@@ -240,7 +232,6 @@ export class FetchInstanceMetadataService {
 		return null;
 	}
 
-	@bindThis
 	private async fetchIconUrl(instance: MiInstance, doc: Document | null, manifest: Record<string, any> | null): Promise<string | null> {
 		if (manifest && manifest.icons && manifest.icons.length > 0 && manifest.icons[0].src) {
 			const url = 'https://' + instance.host;
@@ -269,7 +260,6 @@ export class FetchInstanceMetadataService {
 		return null;
 	}
 
-	@bindThis
 	private async getThemeColor(info: NodeInfo | null, doc: Document | null, manifest: Record<string, any> | null): Promise<string | null> {
 		const themeColor = info?.metadata?.themeColor ?? (doc ? findMetaContent(doc, 'name', 'theme-color') : undefined) ?? manifest?.theme_color;
 
@@ -281,7 +271,6 @@ export class FetchInstanceMetadataService {
 		return null;
 	}
 
-	@bindThis
 	private async getSiteName(info: NodeInfo | null, doc: Document | null, manifest: Record<string, any> | null): Promise<string | null> {
 		if (info && info.metadata) {
 			if (typeof info.metadata.nodeName === 'string') {
@@ -306,7 +295,6 @@ export class FetchInstanceMetadataService {
 		return null;
 	}
 
-	@bindThis
 	private async getDescription(info: NodeInfo | null, doc: Document | null, manifest: Record<string, any> | null): Promise<string | null> {
 		if (info && info.metadata) {
 			if (typeof info.metadata.nodeDescription === 'string') {

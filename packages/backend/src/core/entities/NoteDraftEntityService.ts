@@ -11,7 +11,6 @@ import type { Packed } from '@/misc/json-schema.js';
 import { awaitAll } from '@/misc/prelude/await-all.js';
 import type { MiUser, MiNote, MiNoteDraft } from '@/models/_.js';
 import type { NoteDraftsRepository, ChannelsRepository } from '@/models/_.js';
-import { bindThis } from '@/decorators.js';
 import { DebounceLoader } from '@/misc/loader.js';
 import { IdService } from '@/core/IdService.js';
 import type { OnModuleInit } from '@nestjs/common';
@@ -25,7 +24,7 @@ export class NoteDraftEntityService implements OnModuleInit {
 	private driveFileEntityService: DriveFileEntityService;
 	private idService: IdService;
 	private noteEntityService: NoteEntityService;
-	private noteDraftLoader = new DebounceLoader(this.findNoteDraftOrFail);
+	private noteDraftLoader = new DebounceLoader(this.findNoteDraftOrFail.bind(this));
 
 	constructor(
 		private moduleRef: ModuleRef,
@@ -45,7 +44,6 @@ export class NoteDraftEntityService implements OnModuleInit {
 		this.noteEntityService = this.moduleRef.get('NoteEntityService');
 	}
 
-	@bindThis
 	public async packAttachedFiles(fileIds: MiNote['fileIds'], packedFiles: Map<MiNote['fileIds'][number], Packed<'DriveFile'> | null>): Promise<Packed<'DriveFile'>[]> {
 		const missingIds = [];
 		for (const id of fileIds) {
@@ -60,7 +58,6 @@ export class NoteDraftEntityService implements OnModuleInit {
 		return fileIds.map(id => packedFiles.get(id)).filter(x => x != null);
 	}
 
-	@bindThis
 	public async pack(
 		src: MiNoteDraft['id'] | MiNoteDraft,
 		me?: { id: MiUser['id'] } | null | undefined,
@@ -152,7 +149,6 @@ export class NoteDraftEntityService implements OnModuleInit {
 		return packed;
 	}
 
-	@bindThis
 	public async packMany(
 		noteDrafts: MiNoteDraft[],
 		me?: { id: MiUser['id'] } | null | undefined,
@@ -180,7 +176,6 @@ export class NoteDraftEntityService implements OnModuleInit {
 		})));
 	}
 
-	@bindThis
 	private findNoteDraftOrFail(id: string): Promise<MiNoteDraft> {
 		return this.noteDraftsRepository.findOneOrFail({
 			where: { id },
