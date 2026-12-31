@@ -6,7 +6,6 @@
 import dns from 'node:dns/promises';
 import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import httpLinkHeader from 'http-link-header';
-import ipaddr from 'ipaddr.js';
 import fastifyCors from '@fastify/cors';
 import { verifyChallenge } from 'pkce-challenge';
 import { findAll, findOne, textContent } from 'domutils';
@@ -37,6 +36,7 @@ import { StatusError } from '@/misc/status-error.js';
 import { hasClass, parseUntrustedHtml, UNTRUSTED_HTML_MAX_LENGTH } from '@/misc/parse-untrusted-html.js';
 import { truncate } from '@/misc/truncate.js';
 import { getIpHash } from '@/misc/get-ip-hash.js';
+import { isPrivateIp } from '@/misc/is-private-ip.js';
 import { RateLimiterService } from '@/server/api/RateLimiterService.js';
 import { HtmlTemplateService } from '@/server/web/HtmlTemplateService.js';
 import { OAuthPage } from '@/server/web/views/oauth.js';
@@ -470,7 +470,7 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 		// or any other implementation-specific internal IP address."
 		if (process.env.NODE_ENV !== 'test' || process.env.MISSKEY_TEST_CHECK_IP_RANGE === '1') {
 			const lookup = await dns.lookup(clientUrl.hostname);
-			if (ipaddr.parse(lookup.address).range() !== 'unicast') {
+			if (isPrivateIp(lookup.address)) {
 				throw new InvalidRequestError('client_id resolves to disallowed IP range.');
 			}
 		}
