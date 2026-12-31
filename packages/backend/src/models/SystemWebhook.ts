@@ -4,7 +4,7 @@
  */
 
 import { Column, Entity, Index, PrimaryColumn } from 'typeorm';
-import { Serialized } from '@/types.js';
+import type { DeepReadonly, Serialized } from '@/types.js';
 import { id } from './util/id.js';
 
 export const systemWebhookEventTypes = [
@@ -94,7 +94,7 @@ export class MiSystemWebhook {
 	})
 	public secret: string;
 
-	static deserialize(obj: Serialized<MiSystemWebhook>): MiSystemWebhook {
+	static deserialize(obj: DeepReadonly<Serialized<MiSystemWebhook>>): DeepReadonly<MiSystemWebhook> {
 		return {
 			...obj,
 			updatedAt: new Date(obj.updatedAt),

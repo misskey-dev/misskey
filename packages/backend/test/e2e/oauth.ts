@@ -11,7 +11,7 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
-import { afterAll, beforeAll, beforeEach, describe, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, test, vi } from 'vitest';
 import {
 	AuthorizationCode,
 	type AuthorizationTokenConfig,
@@ -766,6 +766,89 @@ describe('OAuth', () => {
 		});
 	});
 
+	describe('Suspended or deleted user', () => {
+		// 凍結・削除の状態は内部イベント経由でキャッシュに反映されるため、API が拒否されるようになるまで待つ。
+		// (認可コードは一度使うと失効するため、トークン発行そのものをポーリングすることはできない)
+		async function waitUntilApiRejected(user: misskey.entities.SignupResponse): Promise<void> {
+			await vi.waitFor(async () => {
+				const res = await api('i', {}, user);
+				assert.notStrictEqual(res.status, 200);
+			});
+		}
+
+		async function suspend(user: misskey.entities.SignupResponse): Promise<void> {
+			// alice は最初に登録されたユーザーなので root (管理者)
+			const res = await api('admin/suspend-user', { userId: user.id }, alice);
+			assert.strictEqual(res.status, 204);
+			await waitUntilApiRejected(user);
+		}
+
+		async function deleteAccount(user: misskey.entities.SignupResponse): Promise<void> {
+			const res = await api('i/delete-account', { password: 'test' }, user);
+			assert.strictEqual(res.status, 204);
+			await waitUntilApiRejected(user);
+		}
+
+		async function fetchDecisionAs(user: misskey.entities.SignupResponse): Promise<Response> {
+			const client = new AuthorizationCode(clientConfig);
+
+			const response = await fetch(client.authorizeURL(basicAuthParams));
+			assert.strictEqual(response.status, 200);
+
+			return await fetchDecisionFromResponse(response, user);
+		}
+
+		test('Decision by a suspended user', async () => {
+			const user = await signup();
+			await suspend(user);
+
+			const decisionResponse = await fetchDecisionAs(user);
+			await assertDirectError(decisionResponse, 403, 'access_denied');
+		});
+
+		test('Decision by a deleted user', async () => {
+			const user = await signup();
+			await deleteAccount(user);
+
+			const decisionResponse = await fetchDecisionAs(user);
+			await assertDirectError(decisionResponse, 400, 'invalid_request');
+		});
+
+		test('Token exchange after the user is suspended', async () => {
+			const user = await signup();
+			const { code_challenge, code_verifier } = await pkceChallenge(128);
+			const { client, code } = await fetchAuthorizationCode(user, 'write:notes', code_challenge);
+
+			await suspend(user);
+
+			await assert.rejects(client.getToken({
+				code,
+				redirect_uri,
+				code_verifier,
+			} as AuthorizationTokenConfigExtended), (err: GetTokenError) => {
+				assert.strictEqual(err.data.payload.error, 'invalid_grant');
+				return true;
+			});
+		});
+
+		test('Token exchange after the user is deleted', async () => {
+			const user = await signup();
+			const { code_challenge, code_verifier } = await pkceChallenge(128);
+			const { client, code } = await fetchAuthorizationCode(user, 'write:notes', code_challenge);
+
+			await deleteAccount(user);
+
+			await assert.rejects(client.getToken({
+				code,
+				redirect_uri,
+				code_verifier,
+			} as AuthorizationTokenConfigExtended), (err: GetTokenError) => {
+				assert.strictEqual(err.data.payload.error, 'invalid_grant');
+				return true;
+			});
+		});
+	});
+
 	// Only authorization code grant is supported
 	describe('Grant type', () => {
 		test('Implicit grant is not supported', async () => {
@@ -897,6 +980,33 @@ describe('OAuth', () => {
 				const meta = getMeta(await response.text());
 				assert.strictEqual(meta.clientName, 'Misklient JSON');
 				assert.strictEqual(meta.clientLogo, `http://127.0.0.1:${clientPort}/logo.png`);
+			});
+
+			test('Truncate long client name and ignore long logo URL', async () => {
+				sender = (reply): void => {
+					reply.header('content-type', 'application/json');
+					reply.send({
+						client_id: `http://127.0.0.1:${clientPort}/`,
+						client_uri: `http://127.0.0.1:${clientPort}/`,
+						client_name: 'a'.repeat(1000),
+						logo_uri: `/${'b'.repeat(3000)}.png`,
+						redirect_uris: ['/redirect'],
+					});
+				};
+
+				const client = new AuthorizationCode(clientConfig);
+
+				const response = await fetch(client.authorizeURL({
+					redirect_uri,
+					scope: 'write:notes',
+					state: 'state',
+					code_challenge: 'code',
+					code_challenge_method: 'S256',
+				} as AuthorizationParamsExtended));
+				assert.strictEqual(response.status, 200);
+				const meta = getMeta(await response.text());
+				assert.strictEqual(meta.clientName, 'a'.repeat(256));
+				assert.strictEqual(meta.clientLogo, undefined);
 			});
 
 			test('Merge Link header redirect_uri with JSON redirect_uris', async () => {

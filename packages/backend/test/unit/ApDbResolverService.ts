@@ -4,7 +4,11 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { mock } from 'vitest-mock-extended';
 import { ApDbResolverService } from '@/core/activitypub/ApDbResolverService.js';
+import type { UserPublickeysRepository } from '@/models/_.js';
+import type { CacheService } from '@/core/CacheService.js';
+import type { ApPersonService } from '@/core/activitypub/models/ApPersonService.js';
 
 describe('ApDbResolverService public key cache', () => {
 	const uri = 'https://remote.example/users/actor';
@@ -17,13 +21,13 @@ describe('ApDbResolverService public key cache', () => {
 	beforeEach(() => {
 		findOneBy.mockReset();
 		service = new ApDbResolverService(
-			{} as never,
-			{} as never,
-			{} as never,
-			{ findOneBy } as never,
-			{ findUserById: vi.fn().mockResolvedValue(user) } as never,
-			{ resolvePerson: vi.fn().mockResolvedValue(user) } as never,
-			{} as never,
+			mock(),
+			mock(),
+			mock(),
+			mock<UserPublickeysRepository>({ findOneBy }),
+			mock<CacheService>({ findUserById: vi.fn().mockResolvedValue(user) }),
+			mock<ApPersonService>({ resolvePerson: vi.fn().mockResolvedValue(user) }),
+			mock(),
 		);
 	});
 

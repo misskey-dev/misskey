@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import * as https from 'node:https';
 import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import push from 'web-push';
 import * as Redis from 'ioredis';
@@ -16,6 +17,18 @@ import type { AccessTokensRepository, MiMeta, MiSwSubscription, SwSubscriptionsR
 import { bindThis } from '@/decorators.js';
 import { RedisKVCache } from '@/misc/cache.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
+
+/**
+ * 1ユーザーあたりに保持・配信するプッシュ通知の購読数の上限。
+ * 端末やブラウザごとに1件ずつ登録されるので、通常の利用ではこれに達することはない。
+ * これを超えて登録された場合は古いものから削除される。
+ */
+export const MAX_SW_SUBSCRIPTIONS_PER_USER = 32;
+
+/**
+ * プッシュ通知の配信リクエスト 1 件にかける時間の上限 (接続から応答の受信まで)
+ */
+const PUSH_NOTIFICATION_TIMEOUT_MS = 10 * 1000;
 
 // Defined also packages/sw/types.ts#L13
 type PushNotificationsTypes = {
@@ -87,7 +100,8 @@ export class PushNotificationService implements OnApplicationShutdown {
 
 		private httpRequestService: HttpRequestService,
 	) {
-		this.subscriptionsCache = new RedisKVCache<SwSubscriptionWithPermission[]>(this.redisClient, 'userSwSubscriptions', {
+		// 新しいものから上限件数までを保持するように変えたため、以前の形式のキャッシュを使わないようキーを変えている
+		this.subscriptionsCache = new RedisKVCache<SwSubscriptionWithPermission[]>(this.redisClient, 'userSwSubscriptions:v2', {
 			lifetime: 1000 * 60 * 60 * 1, // 1h
 			memoryCacheLifetime: 1000 * 60 * 3, // 3m
 			fetcher: (key) => this.fetchSubscriptions(key),
@@ -98,7 +112,11 @@ export class PushNotificationService implements OnApplicationShutdown {
 
 	@bindThis
 	private async fetchSubscriptions(userId: string): Promise<SwSubscriptionWithPermission[]> {
-		const subscriptions = await this.swSubscriptionsRepository.findBy({ userId });
+		const subscriptions = await this.swSubscriptionsRepository.find({
+			where: { userId },
+			order: { id: 'DESC' },
+			take: MAX_SW_SUBSCRIPTIONS_PER_USER,
+		});
 
 		const accessTokenIds = subscriptions.map(s => s.accessTokenId).filter(id => id != null);
 		const accessTokens = accessTokenIds.length > 0 ? await this.accessTokensRepository.find({
@@ -139,6 +157,7 @@ export class PushNotificationService implements OnApplicationShutdown {
 			this.meta.swPublicKey,
 			this.meta.swPrivateKey);
 
+		// 上限を超えて保存されている購読があっても、配信先は新しいものから上限件数までに抑えられている (fetchSubscriptions を参照)
 		const subscriptions = await this.subscriptionsCache.fetch(userId);
 
 		for (const subscription of subscriptions) {
@@ -159,19 +178,13 @@ export class PushNotificationService implements OnApplicationShutdown {
 				},
 			};
 
-			push.sendNotification(pushSubscription, JSON.stringify({
+			this.sendPushNotification(pushSubscription, JSON.stringify({
 				type,
 				body: (type === 'notification' || type === 'unreadAntennaNote') ? truncateBody(type, body) : body,
 				userId,
 				dateTime: Date.now(),
-			}), {
-				agent: this.httpRequestService.getAgentForHttps(new URL(subscription.endpoint)),
-			}).catch((err: any) => {
-				//swLogger.info(err.statusCode);
-				//swLogger.info(err.headers);
-				//swLogger.info(err.body);
-
-				if (err.statusCode === 410 || err.statusCode === 404) {
+			})).then(statusCode => {
+				if (statusCode === 410 || statusCode === 404) {
 					this.swSubscriptionsRepository.delete({
 						userId: userId,
 						endpoint: subscription.endpoint,
@@ -181,8 +194,39 @@ export class PushNotificationService implements OnApplicationShutdown {
 						this.refreshCache(userId);
 					});
 				}
+			}).catch(() => {
+				// 配信先の不調やタイムアウトは無視する
 			});
 		}
+	}
+
+	/**
+	 * プッシュ通知を 1 件配信し、配信先の応答のステータスコードを返す。
+	 *
+	 * 暗号化やヘッダーの生成は web-push に任せ、リクエストは自前で送り、開始から一定時間で打ち切る。
+	 */
+	@bindThis
+	private async sendPushNotification(subscription: push.PushSubscription, payload: string): Promise<number | undefined> {
+		const { endpoint, method, headers, body } = push.generateRequestDetails(subscription, payload);
+		const url = new URL(endpoint);
+
+		return await new Promise((resolve, reject) => {
+			const req = https.request(url, {
+				method,
+				headers,
+				agent: this.httpRequestService.getAgentForHttps(url),
+				timeout: PUSH_NOTIFICATION_TIMEOUT_MS,
+				signal: AbortSignal.timeout(PUSH_NOTIFICATION_TIMEOUT_MS),
+			}, res => {
+				// 必要なのはステータスコードだけなので、本文は読まずに接続を閉じる
+				res.destroy();
+				resolve(res.statusCode);
+			});
+
+			req.once('timeout', () => req.destroy(new Error('Push notification request timed out')));
+			req.once('error', reject);
+			req.end(body ?? undefined);
+		});
 	}
 
 	@bindThis

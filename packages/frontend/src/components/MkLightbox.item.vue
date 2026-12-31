@@ -964,7 +964,7 @@ watch([rootEl, hide], ([newRootEl, isHidden]) => {
 	animateFromSourceToNeutral();
 }, { immediate: true });
 
-watch(props.content, (newContent) => {
+watch(() => props.content, (newContent) => {
 	hide.value = shouldHideInGallery(newContent);
 }, { deep: true, immediate: true });
 

@@ -17,7 +17,9 @@ const ev = new Xev();
 export class QueueStatsChannel extends Channel {
 	public readonly chName = 'queueStats';
 	public static shouldShare = true;
-	public static requireCredential = false as const;
+	public static requireCredential = true as const;
+	public static requireModerator = true;
+	public static kind = 'read:admin:queue';
 
 	constructor(
 		@Inject(REQUEST)

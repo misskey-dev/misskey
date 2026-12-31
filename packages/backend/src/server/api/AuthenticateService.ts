@@ -91,6 +91,26 @@ export class AuthenticateService implements OnApplicationShutdown {
 		}
 	}
 
+	/**
+	 * authenticate で得た資格情報が、いまも有効かを確かめる。
+	 * 通常の API リクエストの認証と同じくキャッシュを参照するため、失効の反映には同程度の遅延がありうる
+	 * @param token authenticate に渡したトークン
+	 */
+	@bindThis
+	public async isCredentialValid(token: string, userId: MiLocalUser['id'], accessToken: MiAccessToken | null): Promise<boolean> {
+		let latest: MiLocalUser | null;
+		if (accessToken == null) {
+			// トークンの再発行も反映されるよう、authenticate と同じくトークンから引き直す
+			latest = await this.cacheService.localUserByNativeTokenCache.fetch(token,
+				() => this.usersRepository.findOneBy({ token }) as Promise<MiLocalUser | null>);
+		} else {
+			if (!await this.accessTokensRepository.existsBy({ id: accessToken.id })) return false;
+			latest = await this.cacheService.localUserByIdCache.fetch(userId,
+				() => this.usersRepository.findOneBy({ id: userId }) as Promise<MiLocalUser>);
+		}
+		return latest != null && latest.id === userId && !latest.isSuspended && !latest.isDeleted;
+	}
+
 	@bindThis
 	public dispose(): void {
 		this.appCache.dispose();

@@ -7,6 +7,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import type { AccessTokensRepository, MiAccessToken, MiApp, MiUser } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { PushNotificationService } from '@/core/PushNotificationService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { bindThis } from '@/decorators.js';
@@ -18,6 +19,7 @@ export class AccessTokenService {
 		private accessTokensRepository: AccessTokensRepository,
 
 		private idService: IdService,
+		private globalEventPublishService: GlobalEventPublishService,
 		private pushNotificationService: PushNotificationService,
 		private notificationService: NotificationService,
 	) {
@@ -67,6 +69,9 @@ export class AccessTokenService {
 	@bindThis
 	public async delete(accessToken: Pick<MiAccessToken, 'id' | 'userId'>): Promise<void> {
 		await this.accessTokensRepository.delete({ id: accessToken.id });
+
+		// 失効したトークンで接続中のストリーミングを切断させる
+		this.globalEventPublishService.publishInternalEvent('accessTokenRevoked', { id: accessToken.id, userId: accessToken.userId });
 
 		// トークンに紐づくプッシュ通知の購読は外部キー (ON DELETE CASCADE) により併せて削除される
 		this.pushNotificationService.refreshCache(accessToken.userId);

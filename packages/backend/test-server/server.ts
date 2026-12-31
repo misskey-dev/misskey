@@ -12,10 +12,9 @@ import { loadConfig } from '@/config.js';
 import { NestLogger } from '@/NestLogger.js';
 import type { FastifyInstance } from 'fastify';
 
+assert.equal(process.env.NODE_ENV, 'test');
 const config = loadConfig();
 const originEnv = JSON.stringify(process.env);
-
-process.env.NODE_ENV = 'test';
 
 let app: INestApplicationContext;
 let serverService: ServerService;
@@ -124,6 +123,7 @@ async function startControllerEndpoints(port = config.port + 1000) {
 
 		console.log('starting application...');
 
+		assert.equal(process.env.NODE_ENV, 'test');
 		app = await NestFactory.createApplicationContext(MainModule, {
 			logger: new NestLogger(),
 		});

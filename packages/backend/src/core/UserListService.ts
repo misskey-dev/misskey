@@ -12,8 +12,8 @@ import type { MiUser } from '@/models/User.js';
 import type { MiUserList } from '@/models/UserList.js';
 import type { MiUserListMembership } from '@/models/UserListMembership.js';
 import { IdService } from '@/core/IdService.js';
-import type { GlobalEvents } from '@/core/GlobalEventService.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { DI } from '@/di-symbols.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { bindThis } from '@/decorators.js';
@@ -24,6 +24,7 @@ import { SystemAccountService } from '@/core/SystemAccountService.js';
 
 @Injectable()
 export class UserListService implements OnApplicationShutdown, OnModuleInit {
+	private readonly unsubscribe: () => void;
 	public static TooManyUsersError = class extends Error {};
 
 	public membersCache: RedisKVCache<Set<string>>;
@@ -35,17 +36,15 @@ export class UserListService implements OnApplicationShutdown, OnModuleInit {
 		@Inject(DI.redis)
 		private redisClient: Redis.Redis,
 
-		@Inject(DI.redisForSub)
-		private redisForSub: Redis.Redis,
-
 		@Inject(DI.userListMembershipsRepository)
 		private userListMembershipsRepository: UserListMembershipsRepository,
 
 		private userEntityService: UserEntityService,
 		private idService: IdService,
-		private globalEventService: GlobalEventService,
+		private globalEventPublishService: GlobalEventPublishService,
 		private queueService: QueueService,
 		private systemAccountService: SystemAccountService,
+		globalEventSubscribeService: GlobalEventSubscribeService,
 	) {
 		this.membersCache = new RedisKVCache<Set<string>>(this.redisClient, 'userListMembers', {
 			lifetime: 1000 * 60 * 30, // 30m
@@ -58,7 +57,7 @@ export class UserListService implements OnApplicationShutdown, OnModuleInit {
 			fromRedisConverter: (value) => new Set(JSON.parse(value)),
 		});
 
-		this.redisForSub.on('message', this.onMessage);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(this.onInternalEvent);
 	}
 
 	async onModuleInit() {
@@ -66,20 +65,15 @@ export class UserListService implements OnApplicationShutdown, OnModuleInit {
 	}
 
 	@bindThis
-	private async onMessage(_: string, data: string): Promise<void> {
-		const obj = JSON.parse(data);
-
-		if (obj.channel === 'internal') {
-			const { type, body } = obj.message as GlobalEvents['internal']['payload'];
-			switch (type) {
-				case 'userListMemberAdded':
-				case 'userListMemberRemoved': {
-					await this.membersCache.delete(body.userListId);
-					break;
-				}
-				default:
-					break;
+	private async onInternalEvent({ type, body }: InternalEvent): Promise<void> {
+		switch (type) {
+			case 'userListMemberAdded':
+			case 'userListMemberRemoved': {
+				await this.membersCache.delete(body.userListId);
+				break;
 			}
+			default:
+				break;
 		}
 	}
 
@@ -100,9 +94,9 @@ export class UserListService implements OnApplicationShutdown, OnModuleInit {
 			withReplies: options.withReplies ?? false,
 		} as MiUserListMembership);
 
-		this.globalEventService.publishInternalEvent('userListMemberAdded', { userListId: list.id, memberId: target.id });
-		this.globalEventService.publishUserListStream(list.id, 'internalMembershipUpdated', { userId: target.id });
-		this.globalEventService.publishUserListStream(list.id, 'userAdded', await this.userEntityService.pack(target));
+		this.globalEventPublishService.publishInternalEvent('userListMemberAdded', { userListId: list.id, memberId: target.id });
+		this.globalEventPublishService.publishUserListStream(list.id, 'internalMembershipUpdated', { userId: target.id });
+		this.globalEventPublishService.publishUserListStream(list.id, 'userAdded', await this.userEntityService.pack(target));
 
 		// このインスタンス内にこのリモートユーザーをフォローしているユーザーがいなくても投稿を受け取るためにダミーのユーザーがフォローしたということにする
 		if (this.userEntityService.isRemoteUser(target)) {
@@ -118,9 +112,9 @@ export class UserListService implements OnApplicationShutdown, OnModuleInit {
 			userListId: list.id,
 		});
 
-		this.globalEventService.publishInternalEvent('userListMemberRemoved', { userListId: list.id, memberId: target.id });
-		this.globalEventService.publishUserListStream(list.id, 'internalMembershipUpdated', { userId: target.id });
-		this.globalEventService.publishUserListStream(list.id, 'userRemoved', await this.userEntityService.pack(target));
+		this.globalEventPublishService.publishInternalEvent('userListMemberRemoved', { userListId: list.id, memberId: target.id });
+		this.globalEventPublishService.publishUserListStream(list.id, 'internalMembershipUpdated', { userId: target.id });
+		this.globalEventPublishService.publishUserListStream(list.id, 'userRemoved', await this.userEntityService.pack(target));
 	}
 
 	@bindThis
@@ -140,7 +134,7 @@ export class UserListService implements OnApplicationShutdown, OnModuleInit {
 			withReplies: options.withReplies,
 		});
 
-		this.globalEventService.publishUserListStream(list.id, 'internalMembershipUpdated', { userId: target.id });
+		this.globalEventPublishService.publishUserListStream(list.id, 'internalMembershipUpdated', { userId: target.id });
 	}
 
 	@bindThis
@@ -158,15 +152,15 @@ export class UserListService implements OnApplicationShutdown, OnModuleInit {
 		if (removed.length === 0) return;
 
 		for (const { userListId } of removed) {
-			this.globalEventService.publishInternalEvent('userListMemberRemoved', { userListId, memberId: target.id });
-			this.globalEventService.publishUserListStream(userListId, 'internalMembershipUpdated', { userId: target.id });
+			this.globalEventPublishService.publishInternalEvent('userListMemberRemoved', { userListId, memberId: target.id });
+			this.globalEventPublishService.publishUserListStream(userListId, 'internalMembershipUpdated', { userId: target.id });
 		}
 
 		if (!(options.notifyClients ?? true)) return;
 
 		const packedTarget = await this.userEntityService.pack(target);
 		for (const { userListId } of removed) {
-			this.globalEventService.publishUserListStream(userListId, 'userRemoved', packedTarget);
+			this.globalEventPublishService.publishUserListStream(userListId, 'userRemoved', packedTarget);
 		}
 	}
 
@@ -218,8 +212,8 @@ export class UserListService implements OnApplicationShutdown, OnModuleInit {
 			await this.userListMembershipsRepository.insert(arrayToInsert);
 
 			for (const { userListId } of arrayToInsert) {
-				this.globalEventService.publishInternalEvent('userListMemberAdded', { userListId, memberId: dst.id });
-				this.globalEventService.publishUserListStream(userListId, 'internalMembershipUpdated', { userId: dst.id });
+				this.globalEventPublishService.publishInternalEvent('userListMemberAdded', { userListId, memberId: dst.id });
+				this.globalEventPublishService.publishUserListStream(userListId, 'internalMembershipUpdated', { userId: dst.id });
 			}
 		}
 
@@ -229,7 +223,7 @@ export class UserListService implements OnApplicationShutdown, OnModuleInit {
 				if (arrayToInsert.length === 0) return;
 				const packedDst = await this.userEntityService.pack(dst);
 				for (const { userListId } of arrayToInsert) {
-					this.globalEventService.publishUserListStream(userListId, 'userAdded', packedDst);
+					this.globalEventPublishService.publishUserListStream(userListId, 'userAdded', packedDst);
 				}
 			})(),
 			(async () => {
@@ -246,7 +240,7 @@ export class UserListService implements OnApplicationShutdown, OnModuleInit {
 
 	@bindThis
 	public dispose(): void {
-		this.redisForSub.off('message', this.onMessage);
+		this.unsubscribe();
 		this.membersCache.dispose();
 	}
 

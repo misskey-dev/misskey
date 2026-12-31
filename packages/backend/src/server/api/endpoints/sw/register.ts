@@ -3,12 +3,13 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import ms from 'ms';
 import { Inject, Injectable } from '@nestjs/common';
 import { IdService } from '@/core/IdService.js';
 import type { MiMeta, SwSubscriptionsRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
-import { PushNotificationService } from '@/core/PushNotificationService.js';
+import { MAX_SW_SUBSCRIPTIONS_PER_USER, PushNotificationService } from '@/core/PushNotificationService.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -16,6 +17,11 @@ export const meta = {
 
 	requireCredential: true,
 	kind: 'write:push-subscriptions',
+
+	limit: {
+		duration: ms('1min'),
+		max: 10,
+	},
 
 	description: 'Register to receive push notifications. When called with an access token, the token must also have the `read:notifications` permission. Only the push messages that the token is permitted to read are delivered (e.g. chat messages require `read:chat`), and the registration is removed when the token is revoked.',
 
@@ -131,6 +137,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				// ネイティブトークン (ログイントークン) で登録された場合は null
 				accessTokenId: token?.id ?? null,
 			});
+
+			// 上限を超えた分は古いものから削除する。
+			// 失効した購読は配信に失敗するまで削除されないため、新規登録を拒否するのではなく古いものを入れ替える
+			const newest = this.swSubscriptionsRepository.createQueryBuilder('subscription')
+				.select('subscription.id')
+				.where('subscription.userId = :userId')
+				.orderBy('subscription.id', 'DESC')
+				.limit(MAX_SW_SUBSCRIPTIONS_PER_USER);
+
+			await this.swSubscriptionsRepository.createQueryBuilder()
+				.delete()
+				.where('"userId" = :userId', { userId: me.id })
+				.andWhere(`"id" NOT IN (${newest.getQuery()})`)
+				.execute();
 
 			this.pushNotificationService.refreshCache(me.id);
 
