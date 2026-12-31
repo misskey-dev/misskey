@@ -8,7 +8,7 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { AccessTokensRepository } from '@/models/_.js';
 import type { MiAccessToken } from '@/models/AccessToken.js';
 import { DI } from '@/di-symbols.js';
-import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
+import { AccessTokenService } from '@/core/AccessTokenService.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -59,7 +59,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.accessTokensRepository)
 		private accessTokensRepository: AccessTokensRepository,
 
-		private globalEventPublishService: GlobalEventPublishService,
+		private accessTokenService: AccessTokenService,
 	) {
 		super(meta, paramDef, async (ps, me, token) => {
 			if (me == null) {
@@ -81,9 +81,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.permissionDenied);
 			}
 
-			await this.accessTokensRepository.delete({ id: target.id });
-
-			this.globalEventPublishService.publishInternalEvent('accessTokenRevoked', { id: target.id, userId: target.userId });
+			await this.accessTokenService.delete(target);
 		});
 	}
 }

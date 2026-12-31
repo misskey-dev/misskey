@@ -7,11 +7,13 @@ import * as https from 'node:https';
 import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import push from 'web-push';
 import * as Redis from 'ioredis';
+import { In } from 'typeorm';
+import type { permissions } from 'misskey-js';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { getNoteSummary } from '@/misc/get-note-summary.js';
-import type { MiMeta, MiSwSubscription, SwSubscriptionsRepository } from '@/models/_.js';
+import type { AccessTokensRepository, MiMeta, MiSwSubscription, SwSubscriptionsRepository } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
 import { RedisKVCache } from '@/misc/cache.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
@@ -39,6 +41,22 @@ type PushNotificationsTypes = {
 	newChatMessage: Packed<'ChatMessage'>;
 };
 
+// アクセストークン経由で登録された購読に対して、各種別のプッシュ通知を送るために必要な権限
+const requiredPermissions = {
+	'notification': 'read:notifications',
+	'unreadAntennaNote': 'read:account',
+	'readAllNotifications': 'read:notifications',
+	newChatMessage: 'read:chat',
+} as const satisfies Record<keyof PushNotificationsTypes, typeof permissions[number]>;
+
+type SwSubscriptionWithPermission = MiSwSubscription & {
+	/**
+	 * 購読を登録したアクセストークンが持つ権限
+	 * ネイティブトークン (ログイントークン) で登録された購読の場合は null
+	 */
+	accessTokenPermission: string[] | null;
+};
+
 // Reduce length because push message servers have character limits
 function truncateBody<T extends keyof PushNotificationsTypes>(type: T, body: PushNotificationsTypes[T]): PushNotificationsTypes[T] {
 	if (typeof body !== 'object') return body;
@@ -62,7 +80,7 @@ function truncateBody<T extends keyof PushNotificationsTypes>(type: T, body: Pus
 
 @Injectable()
 export class PushNotificationService implements OnApplicationShutdown {
-	private subscriptionsCache: RedisKVCache<MiSwSubscription[]>;
+	private subscriptionsCache: RedisKVCache<SwSubscriptionWithPermission[]>;
 
 	constructor(
 		@Inject(DI.config)
@@ -77,20 +95,42 @@ export class PushNotificationService implements OnApplicationShutdown {
 		@Inject(DI.swSubscriptionsRepository)
 		private swSubscriptionsRepository: SwSubscriptionsRepository,
 
+		@Inject(DI.accessTokensRepository)
+		private accessTokensRepository: AccessTokensRepository,
+
 		private httpRequestService: HttpRequestService,
 	) {
 		// 新しいものから上限件数までを保持するように変えたため、以前の形式のキャッシュを使わないようキーを変えている
-		this.subscriptionsCache = new RedisKVCache<MiSwSubscription[]>(this.redisClient, 'userSwSubscriptions:v2', {
+		this.subscriptionsCache = new RedisKVCache<SwSubscriptionWithPermission[]>(this.redisClient, 'userSwSubscriptions:v2', {
 			lifetime: 1000 * 60 * 60 * 1, // 1h
 			memoryCacheLifetime: 1000 * 60 * 3, // 3m
-			fetcher: (key) => this.swSubscriptionsRepository.find({
-				where: { userId: key },
-				order: { id: 'DESC' },
-				take: MAX_SW_SUBSCRIPTIONS_PER_USER,
-			}),
+			fetcher: (key) => this.fetchSubscriptions(key),
 			toRedisConverter: (value) => JSON.stringify(value),
 			fromRedisConverter: (value) => JSON.parse(value),
 		});
+	}
+
+	@bindThis
+	private async fetchSubscriptions(userId: string): Promise<SwSubscriptionWithPermission[]> {
+		const subscriptions = await this.swSubscriptionsRepository.find({
+			where: { userId },
+			order: { id: 'DESC' },
+			take: MAX_SW_SUBSCRIPTIONS_PER_USER,
+		});
+
+		const accessTokenIds = subscriptions.map(s => s.accessTokenId).filter(id => id != null);
+		const accessTokens = accessTokenIds.length > 0 ? await this.accessTokensRepository.find({
+			where: { id: In(accessTokenIds) },
+			relations: { app: true },
+			select: { id: true, permission: true, app: { id: true, permission: true } },
+		}) : [];
+		// アプリ経由で発行されたトークンはアプリの権限が適用される
+		const permissionMap = new Map(accessTokens.map(t => [t.id, t.app != null ? t.app.permission : t.permission]));
+
+		return subscriptions.map(s => ({
+			...s,
+			accessTokenPermission: s.accessTokenId != null ? (permissionMap.get(s.accessTokenId) ?? []) : null,
+		}));
 	}
 
 	@bindThis
@@ -117,7 +157,7 @@ export class PushNotificationService implements OnApplicationShutdown {
 			this.meta.swPublicKey,
 			this.meta.swPrivateKey);
 
-		// 上限を超えて保存されている購読があっても、配信先は新しいものから上限件数までに抑えられている (fetcher を参照)
+		// 上限を超えて保存されている購読があっても、配信先は新しいものから上限件数までに抑えられている (fetchSubscriptions を参照)
 		const subscriptions = await this.subscriptionsCache.fetch(userId);
 
 		for (const subscription of subscriptions) {
@@ -126,6 +166,9 @@ export class PushNotificationService implements OnApplicationShutdown {
 			].includes(type) && !subscription.sendReadMessage) continue;
 
 			if (!this.isValidEndpoint(subscription.endpoint)) continue;
+
+			// アクセストークン経由で登録された購読には、そのトークンで閲覧できる内容のみを送る
+			if (subscription.accessTokenId != null && !(subscription.accessTokenPermission ?? []).includes(requiredPermissions[type])) continue;
 
 			const pushSubscription = {
 				endpoint: subscription.endpoint,
