@@ -62,6 +62,8 @@ import { extractUrlsForKeyWordCheck } from '@/misc/extract-urls-for-keyword-chec
 
 type NotificationType = 'reply' | 'renote' | 'quote' | 'mention';
 
+const MAX_CACHED_RECIPIENTS_PER_AUTHOR = 1_000;
+
 async function fetchNoteRecipients<T>(note: MiNote, cache: MemoryKVCache<Promise<T[]>>, fetcher: () => Promise<T[]>): Promise<T[]> {
 	// 限定公開の配信先は投稿ごとに最新の関係を確認する
 	if (note.visibility !== 'public' && note.visibility !== 'home') return fetcher();
@@ -74,7 +76,7 @@ async function fetchNoteRecipients<T>(note: MiNote, cache: MemoryKVCache<Promise
 	cache.set(note.userId, pending);
 	try {
 		const recipients = await pending;
-		if (recipients.length > 1000 && cache.get(note.userId) === pending) cache.delete(note.userId);
+		if (recipients.length > MAX_CACHED_RECIPIENTS_PER_AUTHOR && cache.get(note.userId) === pending) cache.delete(note.userId);
 		return recipients;
 	} catch (err) {
 		if (cache.get(note.userId) === pending) cache.delete(note.userId);

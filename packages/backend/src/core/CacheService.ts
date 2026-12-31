@@ -14,6 +14,13 @@ import { bindThis } from '@/decorators.js';
 import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
 import type { OnApplicationShutdown } from '@nestjs/common';
 
+const NOTE_RECIPIENT_CACHE_TTL_MS = 30_000;
+const NOTE_RECIPIENT_CACHE_MAX_AUTHORS = 256;
+
+function createNoteRecipientCache<T>() {
+	return new MemoryKVCache<Promise<T[]>>(NOTE_RECIPIENT_CACHE_TTL_MS, NOTE_RECIPIENT_CACHE_MAX_AUTHORS);
+}
+
 function clearCache(cache: MemoryKVCache<unknown>): void {
 	for (const [key] of cache.entries) cache.delete(key);
 }
@@ -31,9 +38,9 @@ export class CacheService implements OnApplicationShutdown {
 	public userBlockedCache: RedisKVCache<Set<string>>; // NOTE: 「被」Blockキャッシュ
 	public renoteMutingsCache: RedisKVCache<Set<string>>;
 	public userFollowingsCache: RedisKVCache<Record<string, Pick<MiFollowing, 'withReplies'> | undefined>>;
-	public readonly noteNotificationFollowersCache = new MemoryKVCache<Promise<Pick<MiFollowing, 'followerId'>[]>>(30_000, 256);
-	public readonly noteTimelineFollowersCache = new MemoryKVCache<Promise<Pick<MiFollowing, 'followerId' | 'withReplies'>[]>>(30_000, 256);
-	public readonly noteListMembershipsCache = new MemoryKVCache<Promise<Pick<MiUserListMembership, 'userListId' | 'userListUserId' | 'withReplies'>[]>>(30_000, 256);
+	public readonly noteNotificationFollowersCache = createNoteRecipientCache<Pick<MiFollowing, 'followerId'>>();
+	public readonly noteTimelineFollowersCache = createNoteRecipientCache<Pick<MiFollowing, 'followerId' | 'withReplies'>>();
+	public readonly noteListMembershipsCache = createNoteRecipientCache<Pick<MiUserListMembership, 'userListId' | 'userListUserId' | 'withReplies'>>();
 
 	constructor(
 		@Inject(DI.redis)
