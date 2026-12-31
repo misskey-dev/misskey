@@ -9,8 +9,8 @@ import { Brackets, In } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { ChannelMutingRepository, ChannelsRepository, MiChannel, MiChannelMuting, MiUser } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
-import { GlobalEventSubscriber, type InternalEvent } from '@/core/GlobalEventSubscriber.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
+import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
 import { bindThis } from '@/decorators.js';
 import { RedisKVCache } from '@/misc/cache.js';
 
@@ -27,8 +27,8 @@ export class ChannelMutingService {
 		@Inject(DI.channelMutingRepository)
 		private channelMutingRepository: ChannelMutingRepository,
 		private idService: IdService,
-		private globalEventService: GlobalEventService,
-		globalEventSubscriber: GlobalEventSubscriber,
+		private globalEventPublishService: GlobalEventPublishService,
+		globalEventSubscribeService: GlobalEventSubscribeService,
 	) {
 		this.mutingChannelsCache = new RedisKVCache<Set<string>>(this.redisClient, 'channelMutingChannels', {
 			lifetime: 1000 * 60 * 30, // 30m
@@ -41,7 +41,7 @@ export class ChannelMutingService {
 			fromRedisConverter: (value) => new Set(JSON.parse(value)),
 		});
 
-		this.unsubscribe = globalEventSubscriber.subscribeInternal(this.onInternalEvent);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(this.onInternalEvent);
 	}
 
 	/**
@@ -154,7 +154,7 @@ export class ChannelMutingService {
 			expiresAt: params.expiresAt,
 		});
 
-		this.globalEventService.publishInternalEvent('muteChannel', {
+		this.globalEventPublishService.publishInternalEvent('muteChannel', {
 			userId: params.requestUserId,
 			channelId: params.targetChannelId,
 		});
@@ -174,7 +174,7 @@ export class ChannelMutingService {
 			channelId: params.targetChannelId,
 		});
 
-		this.globalEventService.publishInternalEvent('unmuteChannel', {
+		this.globalEventPublishService.publishInternalEvent('unmuteChannel', {
 			userId: params.requestUserId,
 			channelId: params.targetChannelId,
 		});

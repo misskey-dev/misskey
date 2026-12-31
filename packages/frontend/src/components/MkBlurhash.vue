@@ -52,17 +52,15 @@ const workersPromise = new Promise<WorkerMultiDispatch | null>(resolve => {
 <script lang="ts" setup>
 import { watch, ref, shallowRef, useTemplateRef, onMounted, onUnmounted } from 'vue';
 import { genId } from '@/utility/id.js';
-import { extractAvgColorFromBlurhash } from '@@/js/extract-avg-color-from-blurhash.js';
+import { BLURHASH_FALLBACK_COLOR, extractAvgColorFromBlurhash } from '@@/js/extract-avg-color-from-blurhash.js';
 
 const props = withDefaults(defineProps<{
 	blurhash: string | null;
-	onlyAvgColor?: boolean;
 	width?: number;
 	height?: number;
 	// v-showが何故か動作しないため
 	show?: boolean;
 }>(), {
-	onlyAvgColor: false,
 	width: 64,
 	height: 64,
 	show: true,
@@ -113,7 +111,7 @@ function drawImage(bitmap: CanvasImageSource) {
 function drawAvg() {
 	if (!canvas.value) return;
 
-	const color = (props.blurhash != null && extractAvgColorFromBlurhash(props.blurhash)) || '#888';
+	const color = (props.blurhash != null && extractAvgColorFromBlurhash(props.blurhash)) || BLURHASH_FALLBACK_COLOR;
 
 	const ctx = canvas.value.getContext('2d');
 	if (!ctx) return;
@@ -131,11 +129,9 @@ async function draw() {
 
 	if (props.blurhash == null) return;
 
-	if (props.onlyAvgColor) return;
-
-	const workers = await workersPromise;
-	if (workers != null) {
-		workers.postMessage(
+	const work = await workersPromise;
+	if (work instanceof WorkerMultiDispatch) {
+		work.postMessage(
 			{
 				id: viewId,
 				hash: props.blurhash,
@@ -151,7 +147,7 @@ async function renderOnMainThread() {
 	try {
 		const { render } = await import('buraha');
 		// 読み込みを待つ間に表示内容が変わっているかもしれないので、最新の状態を見る
-		if (props.blurhash == null || props.onlyAvgColor) return;
+		if (props.blurhash == null) return;
 		if (!canvas.value) {
 			renderPending = true;
 			return;

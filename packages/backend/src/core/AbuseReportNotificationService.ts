@@ -8,8 +8,8 @@ import { Brackets, In, IsNull, Not } from 'typeorm';
 import sanitizeHtml from 'sanitize-html';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
-import { GlobalEventSubscriber, type InternalEvent } from '@/core/GlobalEventSubscriber.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
+import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
 import type {
 	AbuseReportNotificationRecipientRepository,
 	MiAbuseReportNotificationRecipient,
@@ -41,11 +41,11 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 		private systemWebhookService: SystemWebhookService,
 		private emailService: EmailService,
 		private moderationLogService: ModerationLogService,
-		private globalEventService: GlobalEventService,
+		private globalEventPublishService: GlobalEventPublishService,
 		private userEntityService: UserEntityService,
-		globalEventSubscriber: GlobalEventSubscriber,
+		globalEventSubscribeService: GlobalEventSubscribeService,
 	) {
-		this.unsubscribe = globalEventSubscriber.subscribeInternal(this.onInternalEvent);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(this.onInternalEvent);
 	}
 
 	/**
@@ -53,7 +53,7 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 	 * 通知先ユーザは{@link getModeratorIds}の取得結果に依る.
 	 *
 	 * @see RoleService.getModeratorIds
-	 * @see GlobalEventService.publishAdminStream
+	 * @see GlobalEventPublishService.publishAdminStream
 	 */
 	@bindThis
 	public async notifyAdminStream(abuseReports: MiAbuseUserReport[]) {
@@ -68,7 +68,7 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 
 		for (const moderatorId of moderatorIds) {
 			for (const abuseReport of abuseReports) {
-				this.globalEventService.publishAdminStream(
+				this.globalEventPublishService.publishAdminStream(
 					moderatorId,
 					'newAbuseUserReport',
 					{

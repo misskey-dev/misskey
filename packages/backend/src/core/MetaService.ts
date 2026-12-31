@@ -7,9 +7,9 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import { MiMeta } from '@/models/Meta.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { bindThis } from '@/decorators.js';
-import { GlobalEventSubscriber, type InternalEvent } from '@/core/GlobalEventSubscriber.js';
+import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
 import { FeaturedService } from '@/core/FeaturedService.js';
 import type { DeepReadonly } from '@/types.js';
 import type { OnApplicationShutdown } from '@nestjs/common';
@@ -25,8 +25,8 @@ export class MetaService implements OnApplicationShutdown {
 		private db: DataSource,
 
 		private featuredService: FeaturedService,
-		private globalEventService: GlobalEventService,
-		globalEventSubscriber: GlobalEventSubscriber,
+		private globalEventPublishService: GlobalEventPublishService,
+		globalEventSubscribeService: GlobalEventSubscribeService,
 	) {
 		if (process.env.NODE_ENV !== 'test') {
 			this.intervalId = setInterval(() => {
@@ -37,7 +37,7 @@ export class MetaService implements OnApplicationShutdown {
 			}, 1000 * 60 * 5);
 		}
 
-		this.unsubscribe = globalEventSubscriber.subscribeInternal(this.onInternalEvent);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(this.onInternalEvent);
 	}
 
 	@bindThis
@@ -139,7 +139,7 @@ export class MetaService implements OnApplicationShutdown {
 			});
 		}
 
-		this.globalEventService.publishInternalEvent('metaUpdated', { before, after: updated });
+		this.globalEventPublishService.publishInternalEvent('metaUpdated', { before, after: updated });
 
 		return updated;
 	}
