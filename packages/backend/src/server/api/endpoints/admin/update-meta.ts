@@ -803,7 +803,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			// 送信元に関係する設定が変わるときだけ検証し、無関係な設定の保存は妨げない
-			if (ps.email !== undefined || ps.enableEmail !== undefined || (ps.name && !this.serverSettings.name)) {
+			// (サーバー名は、有無によって送信元の形式が変わる)
+			const isNamePresenceChanged = ps.name !== undefined && Boolean(ps.name) !== Boolean(this.serverSettings.name);
+			if (ps.email !== undefined || ps.enableEmail !== undefined || isNamePresenceChanged) {
 				const next = { ...this.serverSettings, ...set };
 				if (next.enableEmail && !await isValidEmailSender(next)) {
 					throw new ApiError(meta.errors.invalidEmailSender);

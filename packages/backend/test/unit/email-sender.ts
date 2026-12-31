@@ -21,6 +21,9 @@ describe('isValidEmailSender', () => {
 		{ name: 'Example', email: '' },
 		{ name: 'Example', email: 'Example <misskey@example.com>' },
 		{ name: 'Example', email: 'misskey@example.com,' },
+		{ name: null, email: null },
+		{ name: null, email: '' },
+		{ name: null, email: ' ' },
 		{ name: null, email: 'misskey@example.com Example' },
 	])('送信に失敗する設定を拒否する: $name / $email', async (settings) => {
 		expect(await isValidEmailSender(settings)).toBe(false);

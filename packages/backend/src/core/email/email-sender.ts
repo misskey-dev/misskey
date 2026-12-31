@@ -21,6 +21,9 @@ const dryRunTransport = createTransport({ jsonTransport: true });
 
 /** 送信元の設定をnodemailerが受け付けるかどうかを、実際の送信時と同じ規則で判定する */
 export async function isValidEmailSender(settings: EmailSenderSettings): Promise<boolean> {
+	// サーバー名も未設定だと、nodemailerは送信元なしのメッセージとして受け付けてしまう
+	if (!settings.email?.trim()) return false;
+
 	try {
 		await dryRunTransport.sendMail({
 			from: getEmailSender(settings),
