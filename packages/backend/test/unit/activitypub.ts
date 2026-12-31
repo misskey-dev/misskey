@@ -9,13 +9,15 @@ import * as assert from 'assert';
 import * as fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname } from 'node:path';
-import { describe, beforeAll, beforeEach, test, vi } from 'vitest';
+import { FetchError } from 'node-fetch';
+import { describe, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { Test } from '@nestjs/testing';
 
 import { MockResolver } from '../misc/mock-resolver.js';
 import type { IActor, IApDocument, ICollection, IObject, IPost } from '@/core/activitypub/type.js';
 import type { MiRemoteUser } from '@/models/User.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
+import type { EmojisRepository } from '@/models/_.js';
 import { ApImageService } from '@/core/activitypub/models/ApImageService.js';
 import { ApNoteService } from '@/core/activitypub/models/ApNoteService.js';
 import { ApPersonService } from '@/core/activitypub/models/ApPersonService.js';
@@ -30,6 +32,9 @@ import { MiMeta, MiNote, UserProfilesRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { DownloadService } from '@/core/DownloadService.js';
+import { JsonConsoleBackend } from '@/logging/JsonConsoleBackend.js';
+import { LogManager } from '@/logging/LogManager.js';
+import { logManager } from '@/logging/logging-runtime.js';
 import { genAidx } from '@/misc/id/aidx.js';
 
 const _filename = fileURLToPath(import.meta.url);
@@ -93,6 +98,7 @@ async function createRandomRemoteUser(
 }
 
 describe('ActivityPub', () => {
+	let emojisRepository: EmojisRepository;
 	let userProfilesRepository: UserProfilesRepository;
 	let imageService: ApImageService;
 	let noteService: ApNoteService;
@@ -146,6 +152,7 @@ describe('ActivityPub', () => {
 		app.enableShutdownHooks();
 
 		userProfilesRepository = app.get(DI.userProfilesRepository);
+		emojisRepository = app.get(DI.emojisRepository);
 
 		noteService = app.get<ApNoteService>(ApNoteService);
 		personService = app.get<ApPersonService>(ApPersonService);
@@ -273,6 +280,38 @@ describe('ActivityPub', () => {
 		});
 	});
 
+	describe('Person emojis', () => {
+		test.each([
+			{ type: 'EmojiUpdateError', message: 'Emoji not found after update' },
+			{ type: 'Error', message: '' },
+		])('logs only a known reason for $type during Person emoji extraction', async ({ type, message }) => {
+			const actor = createRandomActor();
+			const name = secureRndstr(12);
+			actor.tag = [{ type: 'Emoji', name, icon: { url: `${host}/private-emoji.png` } }];
+			resolver.register(actor.id, actor);
+			vi.spyOn(emojisRepository, 'findBy').mockResolvedValueOnce([emojisRepository.create({ name, updatedAt: null })]);
+			const lookup = vi.spyOn(emojisRepository, 'findOneBy');
+			if (type === 'EmojiUpdateError') {
+				lookup.mockResolvedValueOnce(null);
+			} else {
+				lookup.mockRejectedValueOnce(new Error('private-lookup-error'));
+			}
+			const lines: string[] = [];
+			const manager = new LogManager(new JsonConsoleBackend({ output: line => lines.push(line) }), { isQuiet: () => false });
+			manager.configure({ level: 'error' });
+			vi.spyOn(logManager, 'write').mockImplementation(input => manager.write(input));
+
+			const user = await personService.createPerson(actor.id, resolver);
+			expect(user.emojis).toEqual([]);
+			const event = lines.map(line => JSON.parse(line)).find(entry => entry.eventName === 'activitypub.person.emojis.fetch.failed');
+			expect(event).toMatchObject({
+				attributes: { 'server.address': 'host1.test' },
+				error: { type, message },
+			});
+			expect(JSON.stringify(event)).not.toMatch(/private-emoji|private-lookup-error/);
+		});
+	});
+
 	describe('Collection visibility', () => {
 		test('Public following/followers', async () => {
 			const actor = createRandomActor();
@@ -317,6 +356,35 @@ describe('ActivityPub', () => {
 
 			assert.deepStrictEqual(userProfile.followingVisibility, 'private');
 			assert.deepStrictEqual(userProfile.followersVisibility, 'private');
+		});
+
+		test('logs the remote actor and safe failure reason when it cannot fetch collection visibility', async () => {
+			const actor = createRandomActor({ actorHost: 'https://host1.test:8443' });
+			const followers = `${actor.id}/followers?key=private-collection-input`;
+			actor.followers = followers;
+			resolver.register(actor.id, actor);
+			const resolve = resolver.resolve.bind(resolver);
+			const resolveRemote = vi.spyOn(resolver, 'resolve').mockImplementation(value => value === followers
+				? Promise.reject(new FetchError(`request to ${followers} failed`, 'system', { code: 'ENOTFOUND' }))
+				: resolve(value));
+			const lines: string[] = [];
+			const manager = new LogManager(new JsonConsoleBackend({ output: line => lines.push(line) }), { isQuiet: () => false });
+			manager.configure({ level: 'error' });
+			const writeLog = vi.spyOn(logManager, 'write').mockImplementation(input => manager.write(input));
+
+			try {
+				const user = await personService.createPerson(actor.id, resolver);
+				await personService.updatePerson(actor.id, resolver, actor);
+				const events = lines.map(line => JSON.parse(line)).filter(entry => entry.eventName === 'activitypub.person.collection_visibility.fetch.failed');
+				expect(events).toMatchObject([
+					{ attributes: { 'collection.kind': 'followers', 'server.address': 'host1.test' }, error: { message: 'Request failed (ENOTFOUND)' } },
+					{ attributes: { 'collection.kind': 'followers', 'user.id': user.id }, error: { message: 'Request failed (ENOTFOUND)' } },
+				]);
+				expect(JSON.stringify(events)).not.toMatch(/private-collection-input|\/followers\?/);
+			} finally {
+				writeLog.mockRestore();
+				resolveRemote.mockRestore();
+			}
 		});
 	});
 

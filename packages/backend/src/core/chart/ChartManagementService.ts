@@ -6,6 +6,8 @@
 import { Injectable } from '@nestjs/common';
 
 import { bindThis } from '@/decorators.js';
+import { summarizeServiceError } from '@/logging/log-error-reasons.js';
+import { projectLogError } from '@/logging/project-log-error.js';
 import FederationChart from './charts/federation.js';
 import NotesChart from './charts/notes.js';
 import UsersChart from './charts/users.js';
@@ -64,7 +66,14 @@ export class ChartManagementService implements OnApplicationShutdown {
 			try {
 				await chart.save();
 			} catch (err) {
-				this.chartLoggerService.logger.error('Failed to save chart:', { err });
+				this.chartLoggerService.logger.error({
+					eventName: 'chart.save.failed',
+					message: 'Failed to save chart',
+					attributes: {
+						'chart.name': chart.constructor.name,
+					},
+					error: projectLogError(err, summarizeServiceError),
+				});
 			}
 		}
 	}

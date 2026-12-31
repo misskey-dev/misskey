@@ -20,6 +20,7 @@ import { StatusError } from '@/misc/status-error.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { bindThis } from '@/decorators.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
+import { httpJobError, withJobFailureReason } from '../queue-error-log.js';
 import type { DeliverJobData } from '../types.js';
 
 @Injectable()
@@ -143,22 +144,17 @@ export class DeliverProcessorService {
 			});
 
 			if (res instanceof StatusError) {
-				// 4xx
-				if (!res.isRetryable) {
-					// 相手が閉鎖していることを明示しているため、配送停止する
-					if (job.data.isSharedInbox && res.statusCode === 410) {
-						this.federatedInstanceService.fetchOrRegister(host).then(i => {
-							this.federatedInstanceService.update(i.id, {
-								suspensionState: 'goneSuspended',
-							});
+				// 相手が閉鎖していることを明示しているため、配送停止する
+				if (!res.isRetryable && job.data.isSharedInbox && res.statusCode === 410) {
+					this.federatedInstanceService.fetchOrRegister(host).then(i => {
+						this.federatedInstanceService.update(i.id, {
+							suspensionState: 'goneSuspended',
 						});
-						throw new Bull.UnrecoverableError(`${host} is gone`);
-					}
-					throw new Bull.UnrecoverableError(`${res.statusCode} ${res.statusMessage}`);
+					});
+					throw withJobFailureReason(new Bull.UnrecoverableError(`${host} is gone`), 'Shared inbox is gone (410)');
 				}
 
-				// 5xx etc.
-				throw new Error(`${res.statusCode} ${res.statusMessage}`);
+				throw httpJobError(res);
 			} else {
 				// DNS error, socket error, timeout ...
 				throw res;

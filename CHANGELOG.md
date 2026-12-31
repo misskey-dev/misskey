@@ -1,3 +1,14 @@
+## Unreleased
+
+### General
+-
+
+### Client
+-
+
+### Server
+- Fix: JSON 形式のサーバーログで、配送などのジョブの失敗や Web リクエストのエラーを追跡するための情報が欠ける問題を修正
+
 ## 2026.12.2
 
 ### General

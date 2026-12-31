@@ -33,6 +33,9 @@ import type { MiLocalUser } from '@/models/User.js';
 import { MemoryKVCache } from '@/misc/cache.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import Logger from '@/logger.js';
+import { summarizeServiceError } from '@/logging/log-error-reasons.js';
+import { projectLogError } from '@/logging/project-log-error.js';
+import { getHttpHostname } from '@/misc/prelude/url.js';
 import { StatusError } from '@/misc/status-error.js';
 import { hasClass, parseUntrustedHtml, UNTRUSTED_HTML_MAX_LENGTH } from '@/misc/parse-untrusted-html.js';
 import { truncate } from '@/misc/truncate.js';
@@ -179,6 +182,12 @@ function parseMicroformats(doc: Document, baseUrl: string, id: string): { name: 
 	return { name, logo };
 }
 
+class ClientMetadataValidationError extends InvalidRequestError {
+	constructor(description: string, public readonly logReason: string) {
+		super(description);
+	}
+}
+
 async function discoverClientInformation(logger: Logger, httpRequestService: HttpRequestService, id: string): Promise<ClientInformation> {
 	try {
 		const res = await httpRequestService.send(id, {
@@ -221,13 +230,13 @@ async function discoverClientInformation(logger: Logger, httpRequestService: Htt
 			// "The authorization server MUST verify that the client_id in the document matches the
 			// client_id of the URL where the document was retrieved."
 			if (json.client_id !== id) {
-				throw new InvalidRequestError('client_id in the document does not match the client_id URL');
+				throw new ClientMetadataValidationError('client_id in the document does not match the client_id URL', 'Client ID does not match the metadata URL');
 			}
 
 			// https://indieauth.spec.indieweb.org/#client-metadata-li-1
 			// "The client_uri MUST be a prefix of the client_id."
 			if (!json.client_uri || !id.startsWith(json.client_uri)) {
-				throw new InvalidRequestError('client_uri is not a prefix of client_id');
+				throw new ClientMetadataValidationError('client_uri is not a prefix of client_id', 'Client URI is not a prefix of the client ID');
 			}
 
 			if (typeof json.client_name === 'string') {
@@ -271,7 +280,13 @@ async function discoverClientInformation(logger: Logger, httpRequestService: Htt
 			logo: logo != null && logo.length <= CLIENT_LOGO_URL_MAX_LENGTH ? logo : null,
 		};
 	} catch (err) {
-		logger.error('Error while fetching client information', { err });
+		const serverAddress = getHttpHostname(id);
+		logger.error({
+			eventName: 'oauth.client_metadata.discovery.failed',
+			message: 'Failed to discover OAuth client metadata',
+			...(serverAddress ? { attributes: { 'server.address': serverAddress } } : {}),
+			error: projectLogError(err, cause => cause instanceof ClientMetadataValidationError ? { message: cause.logReason } : summarizeServiceError(cause)),
+		});
 		if (err instanceof StatusError) {
 			throw new InvalidRequestError('Failed to fetch client information');
 		}
