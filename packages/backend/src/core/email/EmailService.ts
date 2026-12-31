@@ -14,6 +14,7 @@ import type { MiMeta, UserProfilesRepository } from '@/models/_.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { bindThis } from '@/decorators.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { getEmailSender } from './email-sender.js';
 import { EmailTemplate, emailLinkStyle } from './email-template.js';
 
 @Injectable()
@@ -80,10 +81,7 @@ export class EmailService {
 
 		try {
 			const info = await transporter.sendMail({
-				from: this.meta.name ? {
-					name: this.meta.name,
-					address: this.meta.email!,
-				} : this.meta.email!,
+				from: getEmailSender(this.meta),
 				to: to,
 				subject: subject,
 				text: text,

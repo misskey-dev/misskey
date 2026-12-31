@@ -15,6 +15,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import { proxyForHpagent } from '@/misc/hpagent-proxy.js';
+import { isPrivateIp } from '@/misc/is-private-ip.js';
 import { StatusError } from '@/misc/status-error.js';
 import { bindThis } from '@/decorators.js';
 import { validateContentTypeSetAsActivityPub } from '@/core/activitypub/misc/validator.js';
@@ -53,7 +54,7 @@ class HttpRequestServiceAgent extends http.Agent {
 			if (socket instanceof net.Socket && process.env.NODE_ENV === 'production') {
 				const address = socket.remoteAddress;
 				if (address && ipaddr.isValid(address)) {
-					if (this.isPrivateIp(address)) {
+					if (isPrivateIp(address, this.config.allowedPrivateNetworks)) {
 						socket.destroy(new Error(`Blocked address: ${address}`));
 					}
 				}
@@ -61,20 +62,6 @@ class HttpRequestServiceAgent extends http.Agent {
 		});
 
 		return socket;
-	}
-
-	@bindThis
-	private isPrivateIp(ip: string): boolean {
-		const parsedIp = ipaddr.parse(ip);
-
-		for (const net of this.config.allowedPrivateNetworks ?? []) {
-			const cidr = ipaddr.parseCIDR(net);
-			if (cidr[0].kind() === parsedIp.kind() && parsedIp.match(ipaddr.parseCIDR(net))) {
-				return false;
-			}
-		}
-
-		return parsedIp.range() !== 'unicast';
 	}
 }
 
@@ -98,7 +85,7 @@ class HttpsRequestServiceAgent extends https.Agent {
 			if (socket instanceof net.Socket && process.env.NODE_ENV === 'production') {
 				const address = socket.remoteAddress;
 				if (address && ipaddr.isValid(address)) {
-					if (this.isPrivateIp(address)) {
+					if (isPrivateIp(address, this.config.allowedPrivateNetworks)) {
 						socket.destroy(new Error(`Blocked address: ${address}`));
 					}
 				}
@@ -106,20 +93,6 @@ class HttpsRequestServiceAgent extends https.Agent {
 		});
 
 		return socket;
-	}
-
-	@bindThis
-	private isPrivateIp(ip: string): boolean {
-		const parsedIp = ipaddr.parse(ip);
-
-		for (const net of this.config.allowedPrivateNetworks ?? []) {
-			const cidr = ipaddr.parseCIDR(net);
-			if (cidr[0].kind() === parsedIp.kind() && parsedIp.match(ipaddr.parseCIDR(net))) {
-				return false;
-			}
-		}
-
-		return parsedIp.range() !== 'unicast';
 	}
 }
 

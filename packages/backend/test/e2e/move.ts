@@ -10,10 +10,11 @@ process.env.NODE_ENV = 'test';
 import * as assert from 'assert';
 import { afterAll, beforeAll, afterEach, describe, test, vi } from 'vitest';
 import { loadConfig } from '@/config.js';
-import { MiRepository, MiUser, UsersRepository, miRepository } from '@/models/_.js';
+import { DI } from '@/di-symbols.js';
+import type { UsersRepository } from '@/models/_.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { jobQueue } from '@/boot/common.js';
-import { api, castAsError, initTestDb, signup, successfulApiCall, uploadFile } from '../utils.js';
+import { api, castAsError, signup, successfulApiCall, uploadFile } from '../utils.js';
 import type * as misskey from 'misskey-js';
 
 // i/move 呼び出しで大部分が同期的に完了する後続ジョブ (フォロー解除/ブロック・ミュート引き継ぎ/リスト更新等) を待つ
@@ -40,7 +41,6 @@ describe('Account Move', () => {
 
 		const config = loadConfig();
 		url = new URL(config.url);
-		const connection = await initTestDb(false);
 		root = await signup({ username: 'root' });
 		alice = await signup({ username: 'alice' });
 		bob = await signup({ username: 'bob' });
@@ -48,7 +48,7 @@ describe('Account Move', () => {
 		dave = await signup({ username: 'dave' });
 		eve = await signup({ username: 'eve' });
 		frank = await signup({ username: 'frank' });
-		Users = connection.getRepository(MiUser).extend(miRepository as MiRepository<MiUser>);
+		Users = jq.get<UsersRepository>(DI.usersRepository);
 	}, 1000 * 60 * 2);
 
 	afterAll(async () => {

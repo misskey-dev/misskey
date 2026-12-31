@@ -19,6 +19,8 @@ describe('ReactionService', () => {
 			imports: [GlobalModule, CoreModule],
 		}).compile();
 		reactionService = app.get<ReactionService>(ReactionService);
+
+		return () => app.close();
 	});
 
 	describe('normalize', () => {

@@ -16,13 +16,11 @@ import TestWebGL2 from '@/workers/test-webgl2?worker';
 import { WorkerMultiDispatch } from '@@/js/worker-multi-dispatch.js';
 import { extractAvgColorFromBlurhash } from '@@/js/extract-avg-color-from-blurhash.js';
 
-const canvasPromise = new Promise<WorkerMultiDispatch | HTMLCanvasElement>(resolve => {
+// Worker で描画できない環境では null になり、メインスレッドで表示用キャンバスへ直接描画する
+const workersPromise = new Promise<WorkerMultiDispatch | null>(resolve => {
 	// テスト環境で Web Worker インスタンスは作成できない
 	if (import.meta.env.MODE === 'test') {
-		const canvas = window.document.createElement('canvas');
-		canvas.width = 64;
-		canvas.height = 64;
-		resolve(canvas);
+		resolve(null);
 		return;
 	}
 	const testWorker = new TestWebGL2();
@@ -34,10 +32,7 @@ const canvasPromise = new Promise<WorkerMultiDispatch | HTMLCanvasElement>(resol
 			);
 			resolve(workers);
 		} else {
-			const canvas = window.document.createElement('canvas');
-			canvas.width = 64;
-			canvas.height = 64;
-			resolve(canvas);
+			resolve(null);
 		}
 		testWorker.terminate();
 	});
@@ -80,6 +75,8 @@ const canvasHeight = ref(64);
 const imgWidth = ref(props.width);
 const imgHeight = ref(props.height);
 const bitmapTmp = ref<CanvasImageSource | undefined>();
+// メインスレッドで描画しようとしたときに canvas がまだなかった
+let renderPending = false;
 const hide = computed(() => !loaded.value || props.forceBlurhash);
 
 function waitForDecode() {
@@ -150,9 +147,9 @@ async function draw() {
 
 	if (props.onlyAvgColor) return;
 
-	const work = await canvasPromise;
-	if (work instanceof WorkerMultiDispatch) {
-		work.postMessage(
+	const workers = await workersPromise;
+	if (workers != null) {
+		workers.postMessage(
 			{
 				id: viewId,
 				hash: props.hash,
@@ -160,12 +157,23 @@ async function draw() {
 			undefined,
 		);
 	} else {
-		try {
-			render(props.hash, work);
-			drawImage(work);
-		} catch (error) {
-			console.error('Error occurred during drawing blurhash', error);
-		}
+		renderOnMainThread();
+	}
+}
+
+function renderOnMainThread() {
+	// Worker の判定を待つ間に表示内容が変わっているかもしれないので、最新の状態を見る
+	if (props.hash == null || props.onlyAvgColor) return;
+	if (!canvas.value) {
+		renderPending = true;
+		return;
+	}
+	renderPending = false;
+	try {
+		// buraha は 2D コンテキストのキャンバスへ、そのサイズで直接描画できる
+		render(props.hash, canvas.value);
+	} catch (error) {
+		console.error('Error occurred during drawing blurhash', error);
 	}
 }
 
@@ -174,9 +182,9 @@ function workerOnMessage(event: MessageEvent) {
 	drawImage(event.data.bitmap as ImageBitmap);
 }
 
-canvasPromise.then(work => {
-	if (work instanceof WorkerMultiDispatch) {
-		work.addListener(workerOnMessage);
+workersPromise.then(workers => {
+	if (workers != null) {
+		workers.addListener(workerOnMessage);
 	}
 
 	draw();
@@ -195,13 +203,18 @@ onMounted(() => {
 	if (bitmapTmp.value) {
 		drawImage(bitmapTmp.value);
 	}
+	if (renderPending) {
+		// マウント前は平均色も塗れていないので、描画に失敗したときのために先に塗っておく
+		drawAvg();
+		renderOnMainThread();
+	}
 	waitForDecode();
 });
 
 onUnmounted(() => {
-	canvasPromise.then(work => {
-		if (work instanceof WorkerMultiDispatch) {
-			work.removeListener(workerOnMessage);
+	workersPromise.then(workers => {
+		if (workers != null) {
+			workers.removeListener(workerOnMessage);
 		}
 	});
 });

@@ -5,13 +5,13 @@
 
 process.env.NODE_ENV = 'test';
 
-import { setTimeout } from 'node:timers/promises';
 import { describe, beforeEach, afterEach, test, expect, vi } from 'vitest';
 import type { Mocked } from 'vitest';
 import { mock, mockDeep } from 'vitest-mock-extended';
 import type { ChainableCommander, Redis } from 'ioredis';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
+import { createTestDatabase } from '../prelude/test-database.js';
 import { GlobalModule } from '@/GlobalModule.js';
 import { RoleService } from '@/core/RoleService.js';
 import {
@@ -29,7 +29,7 @@ import { genAidx } from '@/misc/id/aidx.js';
 import { CacheService } from '@/core/CacheService.js';
 import { IdService } from '@/core/IdService.js';
 import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { NotificationService } from '@/core/NotificationService.js';
@@ -37,6 +37,7 @@ import { RoleCondFormulaValue } from '@/models/Role.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 
 describe('RoleService', () => {
+	const database = createTestDatabase();
 	let app: TestingModule;
 	let roleService: RoleService;
 	let usersRepository: UsersRepository;
@@ -112,7 +113,7 @@ describe('RoleService', () => {
 				RoleService,
 				CacheService,
 				IdService,
-				GlobalEventService,
+				GlobalEventPublishService,
 				UserEntityService,
 				{
 					provide: NotificationService,
@@ -134,6 +135,7 @@ describe('RoleService', () => {
 					return mockDeep<typeof token>();
 				}
 			})
+			.overrideProvider(DI.db).useFactory(database.provider)
 			.compile();
 
 		app.enableShutdownHooks();
@@ -152,18 +154,18 @@ describe('RoleService', () => {
 	afterEach(async () => {
 		vi.useRealTimers();
 
-		/**
-		 * Delete meta and roleAssignment first to avoid deadlock due to schema dependencies
-		 * https://github.com/misskey-dev/misskey/issues/16783
-		 */
-		await app.get(DI.metasRepository).createQueryBuilder().delete().execute();
-		await roleAssignmentsRepository.createQueryBuilder().delete().execute();
-		await Promise.all([
-			usersRepository.createQueryBuilder().delete().execute(),
-			rolesRepository.createQueryBuilder().delete().execute(),
-		]);
-
-		await app.close();
+		await database.reset(async () => {
+			/**
+			 * Delete meta and roleAssignment first to avoid deadlock due to schema dependencies
+			 * https://github.com/misskey-dev/misskey/issues/16783
+			 */
+			await app.get(DI.metasRepository).createQueryBuilder().delete().execute();
+			await roleAssignmentsRepository.createQueryBuilder().delete().execute();
+			await Promise.all([
+				usersRepository.createQueryBuilder().delete().execute(),
+				rolesRepository.createQueryBuilder().delete().execute(),
+			]);
+		}).finally(() => app.close());
 	});
 
 	describe('getUserAssigns', () => {
@@ -227,7 +229,7 @@ describe('RoleService', () => {
 			const pipeline = mock<ChainableCommander>();
 			const createPipeline = vi.spyOn(app.get<Redis>(DI.redisForTimelines), 'pipeline').mockReturnValue(pipeline);
 			const push = app.get(FanoutTimelineService).push;
-			const publish = vi.spyOn(app.get(GlobalEventService), 'publishRoleTimelineStream').mockImplementation(() => {});
+			const publish = vi.spyOn(app.get(GlobalEventPublishService), 'publishRoleTimelineStream').mockImplementation(() => {});
 			return { getUserRoles, pipeline, createPipeline, push, publish };
 		}
 
@@ -385,12 +387,8 @@ describe('RoleService', () => {
 
 			await roleService.assign(user.id, role.id);
 
-			// ストリーミング経由で反映されるまでちょっと待つ
-			vi.useRealTimers();
-			await setTimeout(100);
-
-			const resultAfter25hAgain = await roleService.getUserPolicies(user.id);
-			expect(resultAfter25hAgain.canManageCustomEmojis).toBe(true);
+			// 時計を戻すとキャッシュ内の旧割り当てが再び有効になるため、期限を過ぎたまま再付与の反映を待つ。
+			await expect.poll(async () => (await roleService.getUserPolicies(user.id)).canManageCustomEmojis).toBe(true);
 		});
 
 		test('role with no policy set', async () => {
@@ -501,7 +499,16 @@ describe('RoleService', () => {
 	});
 
 	describe('getModeratorIds', () => {
-		test('includeAdmins = false, includeRoot = false, excludeExpire = false', async () => {
+		test.each([
+			{ includeAdmins: false, includeRoot: false, excludeExpire: false, expected: ['moderator', 'expiredModerator'] },
+			{ includeAdmins: false, includeRoot: false, excludeExpire: true, expected: ['moderator'] },
+			{ includeAdmins: true, includeRoot: false, excludeExpire: false, expected: ['admin', 'expiredAdmin', 'moderator', 'expiredModerator'] },
+			{ includeAdmins: true, includeRoot: false, excludeExpire: true, expected: ['admin', 'moderator'] },
+			{ includeAdmins: false, includeRoot: true, excludeExpire: false, expected: ['moderator', 'expiredModerator', 'root'] },
+			{ includeAdmins: false, includeRoot: true, excludeExpire: true, expected: ['moderator', 'root'] },
+			{ includeAdmins: true, includeRoot: true, excludeExpire: false, expected: ['admin', 'expiredAdmin', 'moderator', 'expiredModerator', 'root'] },
+			{ includeAdmins: true, includeRoot: true, excludeExpire: true, expected: ['admin', 'moderator', 'root'] },
+		] as const)('includeAdmins = $includeAdmins, includeRoot = $includeRoot, excludeExpire = $excludeExpire', async ({ expected, ...options }) => {
 			const [adminUser1, adminUser2, modeUser1, modeUser2, normalUser1, normalUser2, rootUser] = await Promise.all([
 				createUser(), createUser(), createUser(), createUser(), createUser(), createUser(), createRoot(),
 			]);
@@ -519,194 +526,8 @@ describe('RoleService', () => {
 				assignRole({ userId: normalUser2.id, roleId: role3.id, expiresAt: new Date(Date.now() - 1000) }),
 			]);
 
-			const result = await roleService.getModeratorIds({
-				includeAdmins: false,
-				includeRoot: false,
-				excludeExpire: false,
-			});
-			expect(result).toEqual([modeUser1.id, modeUser2.id]);
-		});
-
-		test('includeAdmins = false, includeRoot = false, excludeExpire = true', async () => {
-			const [adminUser1, adminUser2, modeUser1, modeUser2, normalUser1, normalUser2, rootUser] = await Promise.all([
-				createUser(), createUser(), createUser(), createUser(), createUser(), createUser(), createRoot(),
-			]);
-
-			const role1 = await createRole({ name: 'admin', isAdministrator: true });
-			const role2 = await createRole({ name: 'moderator', isModerator: true });
-			const role3 = await createRole({ name: 'normal' });
-
-			await Promise.all([
-				assignRole({ userId: adminUser1.id, roleId: role1.id }),
-				assignRole({ userId: adminUser2.id, roleId: role1.id, expiresAt: new Date(Date.now() - 1000) }),
-				assignRole({ userId: modeUser1.id, roleId: role2.id }),
-				assignRole({ userId: modeUser2.id, roleId: role2.id, expiresAt: new Date(Date.now() - 1000) }),
-				assignRole({ userId: normalUser1.id, roleId: role3.id }),
-				assignRole({ userId: normalUser2.id, roleId: role3.id, expiresAt: new Date(Date.now() - 1000) }),
-			]);
-
-			const result = await roleService.getModeratorIds({
-				includeAdmins: false,
-				includeRoot: false,
-				excludeExpire: true,
-			});
-			expect(result).toEqual([modeUser1.id]);
-		});
-
-		test('includeAdmins = true, includeRoot = false, excludeExpire = false', async () => {
-			const [adminUser1, adminUser2, modeUser1, modeUser2, normalUser1, normalUser2, rootUser] = await Promise.all([
-				createUser(), createUser(), createUser(), createUser(), createUser(), createUser(), createRoot(),
-			]);
-
-			const role1 = await createRole({ name: 'admin', isAdministrator: true });
-			const role2 = await createRole({ name: 'moderator', isModerator: true });
-			const role3 = await createRole({ name: 'normal' });
-
-			await Promise.all([
-				assignRole({ userId: adminUser1.id, roleId: role1.id }),
-				assignRole({ userId: adminUser2.id, roleId: role1.id, expiresAt: new Date(Date.now() - 1000) }),
-				assignRole({ userId: modeUser1.id, roleId: role2.id }),
-				assignRole({ userId: modeUser2.id, roleId: role2.id, expiresAt: new Date(Date.now() - 1000) }),
-				assignRole({ userId: normalUser1.id, roleId: role3.id }),
-				assignRole({ userId: normalUser2.id, roleId: role3.id, expiresAt: new Date(Date.now() - 1000) }),
-			]);
-
-			const result = await roleService.getModeratorIds({
-				includeAdmins: true,
-				includeRoot: false,
-				excludeExpire: false,
-			});
-			expect(result).toEqual([adminUser1.id, adminUser2.id, modeUser1.id, modeUser2.id]);
-		});
-
-		test('includeAdmins = true, includeRoot = false, excludeExpire = true', async () => {
-			const [adminUser1, adminUser2, modeUser1, modeUser2, normalUser1, normalUser2, rootUser] = await Promise.all([
-				createUser(), createUser(), createUser(), createUser(), createUser(), createUser(), createRoot(),
-			]);
-
-			const role1 = await createRole({ name: 'admin', isAdministrator: true });
-			const role2 = await createRole({ name: 'moderator', isModerator: true });
-			const role3 = await createRole({ name: 'normal' });
-
-			await Promise.all([
-				assignRole({ userId: adminUser1.id, roleId: role1.id }),
-				assignRole({ userId: adminUser2.id, roleId: role1.id, expiresAt: new Date(Date.now() - 1000) }),
-				assignRole({ userId: modeUser1.id, roleId: role2.id }),
-				assignRole({ userId: modeUser2.id, roleId: role2.id, expiresAt: new Date(Date.now() - 1000) }),
-				assignRole({ userId: normalUser1.id, roleId: role3.id }),
-				assignRole({ userId: normalUser2.id, roleId: role3.id, expiresAt: new Date(Date.now() - 1000) }),
-			]);
-
-			const result = await roleService.getModeratorIds({
-				includeAdmins: true,
-				includeRoot: false,
-				excludeExpire: true,
-			});
-			expect(result).toEqual([adminUser1.id, modeUser1.id]);
-		});
-
-		test('includeAdmins = false, includeRoot = true, excludeExpire = false', async () => {
-			const [adminUser1, adminUser2, modeUser1, modeUser2, normalUser1, normalUser2, rootUser] = await Promise.all([
-				createUser(), createUser(), createUser(), createUser(), createUser(), createUser(), createRoot(),
-			]);
-
-			const role1 = await createRole({ name: 'admin', isAdministrator: true });
-			const role2 = await createRole({ name: 'moderator', isModerator: true });
-			const role3 = await createRole({ name: 'normal' });
-
-			await Promise.all([
-				assignRole({ userId: adminUser1.id, roleId: role1.id }),
-				assignRole({ userId: adminUser2.id, roleId: role1.id, expiresAt: new Date(Date.now() - 1000) }),
-				assignRole({ userId: modeUser1.id, roleId: role2.id }),
-				assignRole({ userId: modeUser2.id, roleId: role2.id, expiresAt: new Date(Date.now() - 1000) }),
-				assignRole({ userId: normalUser1.id, roleId: role3.id }),
-				assignRole({ userId: normalUser2.id, roleId: role3.id, expiresAt: new Date(Date.now() - 1000) }),
-			]);
-
-			const result = await roleService.getModeratorIds({
-				includeAdmins: false,
-				includeRoot: true,
-				excludeExpire: false,
-			});
-			expect(result).toEqual([modeUser1.id, modeUser2.id, rootUser.id]);
-		});
-
-		test('includeAdmins = false, includeRoot = true, excludeExpire = true', async () => {
-			const [adminUser1, adminUser2, modeUser1, modeUser2, normalUser1, normalUser2, rootUser] = await Promise.all([
-				createUser(), createUser(), createUser(), createUser(), createUser(), createUser(), createRoot(),
-			]);
-
-			const role1 = await createRole({ name: 'admin', isAdministrator: true });
-			const role2 = await createRole({ name: 'moderator', isModerator: true });
-			const role3 = await createRole({ name: 'normal' });
-
-			await Promise.all([
-				assignRole({ userId: adminUser1.id, roleId: role1.id }),
-				assignRole({ userId: adminUser2.id, roleId: role1.id, expiresAt: new Date(Date.now() - 1000) }),
-				assignRole({ userId: modeUser1.id, roleId: role2.id }),
-				assignRole({ userId: modeUser2.id, roleId: role2.id, expiresAt: new Date(Date.now() - 1000) }),
-				assignRole({ userId: normalUser1.id, roleId: role3.id }),
-				assignRole({ userId: normalUser2.id, roleId: role3.id, expiresAt: new Date(Date.now() - 1000) }),
-			]);
-
-			const result = await roleService.getModeratorIds({
-				includeAdmins: false,
-				includeRoot: true,
-				excludeExpire: false,
-			});
-			expect(result).toEqual([modeUser1.id, modeUser2.id, rootUser.id]);
-		});
-
-		test('includeAdmins = true, includeRoot = true, excludeExpire = false', async () => {
-			const [adminUser1, adminUser2, modeUser1, modeUser2, normalUser1, normalUser2, rootUser] = await Promise.all([
-				createUser(), createUser(), createUser(), createUser(), createUser(), createUser(), createRoot(),
-			]);
-
-			const role1 = await createRole({ name: 'admin', isAdministrator: true });
-			const role2 = await createRole({ name: 'moderator', isModerator: true });
-			const role3 = await createRole({ name: 'normal' });
-
-			await Promise.all([
-				assignRole({ userId: adminUser1.id, roleId: role1.id }),
-				assignRole({ userId: adminUser2.id, roleId: role1.id, expiresAt: new Date(Date.now() - 1000) }),
-				assignRole({ userId: modeUser1.id, roleId: role2.id }),
-				assignRole({ userId: modeUser2.id, roleId: role2.id, expiresAt: new Date(Date.now() - 1000) }),
-				assignRole({ userId: normalUser1.id, roleId: role3.id }),
-				assignRole({ userId: normalUser2.id, roleId: role3.id, expiresAt: new Date(Date.now() - 1000) }),
-			]);
-
-			const result = await roleService.getModeratorIds({
-				includeAdmins: true,
-				includeRoot: true,
-				excludeExpire: false,
-			});
-			expect(result).toEqual([adminUser1.id, adminUser2.id, modeUser1.id, modeUser2.id, rootUser.id]);
-		});
-
-		test('includeAdmins = true, includeRoot = true, excludeExpire = true', async () => {
-			const [adminUser1, adminUser2, modeUser1, modeUser2, normalUser1, normalUser2, rootUser] = await Promise.all([
-				createUser(), createUser(), createUser(), createUser(), createUser(), createUser(), createRoot(),
-			]);
-
-			const role1 = await createRole({ name: 'admin', isAdministrator: true });
-			const role2 = await createRole({ name: 'moderator', isModerator: true });
-			const role3 = await createRole({ name: 'normal' });
-
-			await Promise.all([
-				assignRole({ userId: adminUser1.id, roleId: role1.id }),
-				assignRole({ userId: adminUser2.id, roleId: role1.id, expiresAt: new Date(Date.now() - 1000) }),
-				assignRole({ userId: modeUser1.id, roleId: role2.id }),
-				assignRole({ userId: modeUser2.id, roleId: role2.id, expiresAt: new Date(Date.now() - 1000) }),
-				assignRole({ userId: normalUser1.id, roleId: role3.id }),
-				assignRole({ userId: normalUser2.id, roleId: role3.id, expiresAt: new Date(Date.now() - 1000) }),
-			]);
-
-			const result = await roleService.getModeratorIds({
-				includeAdmins: true,
-				includeRoot: true,
-				excludeExpire: true,
-			});
-			expect(result).toEqual([adminUser1.id, modeUser1.id, rootUser.id]);
+			const users = { admin: adminUser1, expiredAdmin: adminUser2, moderator: modeUser1, expiredModerator: modeUser2, root: rootUser };
+			expect(await roleService.getModeratorIds(options)).toEqual(expected.map(key => users[key].id));
 		});
 	});
 
@@ -1095,7 +916,7 @@ describe('RoleService', () => {
 			expect(actual3.some(r => r.id === role.id)).toBe(false);
 		});
 
-		test('フォロワー数が指定値以下', async () => {
+		test('フォロワー数が指定値以上', async () => {
 			const [user1, user2, user3] = await Promise.all([
 				createUser({ followersCount: 99 }),
 				createUser({ followersCount: 100 }),
@@ -1206,9 +1027,6 @@ describe('RoleService', () => {
 
 			await roleService.assign(user.id, role.id);
 
-			vi.useRealTimers();
-			await setTimeout(100);
-
 			const assignments = await roleAssignmentsRepository.find({
 				where: {
 					userId: user.id,
@@ -1233,9 +1051,6 @@ describe('RoleService', () => {
 			});
 
 			await roleService.assign(user.id, role.id);
-
-			vi.useRealTimers();
-			await setTimeout(100);
 
 			const assignments = await roleAssignmentsRepository.find({
 				where: {
