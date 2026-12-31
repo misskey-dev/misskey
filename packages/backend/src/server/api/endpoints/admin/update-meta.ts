@@ -9,6 +9,8 @@ import type { MiMeta } from '@/models/Meta.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { MetaService } from '@/core/MetaService.js';
+import { isValidEmailSender } from '@/core/email/email-sender.js';
+import { ApiError } from '@/server/api/error.js';
 
 export const meta = {
 	tags: ['admin'],
@@ -16,6 +18,14 @@ export const meta = {
 	requireCredential: true,
 	requireAdmin: true,
 	kind: 'write:admin:meta',
+
+	errors: {
+		invalidEmailSender: {
+			message: 'The sender address in the email server settings ("email") is missing or invalid. Specify a plain address such as "misskey@example.com".',
+			code: 'INVALID_EMAIL_SENDER',
+			id: '4384b6ce-2a9b-42b5-aa28-329fdf878643',
+		},
+	},
 } as const;
 
 export const paramDef = {
@@ -790,6 +800,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (ps.showRoleBadgesOfRemoteUsers !== undefined) {
 				set.showRoleBadgesOfRemoteUsers = ps.showRoleBadgesOfRemoteUsers;
+			}
+
+			// 送信元に関係する設定が変わるときだけ検証し、無関係な設定の保存は妨げない
+			if (ps.email !== undefined || ps.enableEmail !== undefined || (ps.name && !this.serverSettings.name)) {
+				const next = { ...this.serverSettings, ...set };
+				if (next.enableEmail && !await isValidEmailSender(next)) {
+					throw new ApiError(meta.errors.invalidEmailSender);
+				}
 			}
 
 			const before = await this.metaService.fetch(true);

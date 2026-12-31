@@ -13,10 +13,10 @@ const ipv4CompatibleRange = ipaddr.IPv6.parseCIDR('::/96');
  * @param ip IPアドレス
  * @param allowedPrivateNetworks 例外的に許可するネットワーク (CIDR表記)
  */
-export function isPrivateIp(ip: string, allowedPrivateNetworks: readonly string[] = []): boolean {
+export function isPrivateIp(ip: string, allowedPrivateNetworks?: readonly string[] | null): boolean {
 	const parsedIp = ipaddr.parse(ip);
 
-	for (const net of allowedPrivateNetworks) {
+	for (const net of allowedPrivateNetworks ?? []) {
 		const cidr = ipaddr.parseCIDR(net);
 		if (cidr[0].kind() === parsedIp.kind() && parsedIp.match(cidr)) {
 			return false;

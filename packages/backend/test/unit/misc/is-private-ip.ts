@@ -45,6 +45,12 @@ describe('isPrivateIp', () => {
 	});
 
 	describe('allowedPrivateNetworks', () => {
+		// 設定ファイルで値を省略するとnullになる
+		test.each([null, undefined])('未設定 (%s) なら例外的な許可なしで判定する', (networks) => {
+			expect(isPrivateIp('127.0.0.1', networks)).toBe(true);
+			expect(isPrivateIp('8.8.8.8', networks)).toBe(false);
+		});
+
 		test('一致するアドレスを許可する', () => {
 			expect(isPrivateIp('127.0.0.1', ['10.0.0.0/8', '127.0.0.1/32'])).toBe(false);
 			expect(isPrivateIp('fc00::1', ['127.0.0.1/32', 'fc00::/7'])).toBe(false);
