@@ -133,3 +133,19 @@ export function validateTheme(theme: Record<string, any>): boolean {
 	if (theme.props == null || typeof theme.props !== 'object') return false;
 	return true;
 }
+
+/**
+ * サーバーから配信されたデフォルトテーマ (meta.defaultLightTheme / meta.defaultDarkTheme) を解析します。
+ * サーバー側でJSONに変換されて配信されるためJSONとして解析し、不正な形式の場合はnullを返します。
+ */
+export function parseServerDefaultTheme(code: string): Theme | null {
+	let theme: unknown;
+	try {
+		theme = JSON.parse(code);
+	} catch {
+		return null;
+	}
+	if (theme == null || typeof theme !== 'object' || Array.isArray(theme)) return null;
+	if (!validateTheme(theme)) return null;
+	return theme as Theme;
+}
