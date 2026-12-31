@@ -33,7 +33,7 @@ import UpdateFollowing from '@/server/api/endpoints/following/update.js';
 import UpdateAllFollowings from '@/server/api/endpoints/following/update-all.js';
 import DeleteList from '@/server/api/endpoints/users/lists/delete.js';
 
-describe('note delivery', () => {
+describe('ノートの配信先とキャッシュ', () => {
 	const db = new DataSource({ type: 'postgres', entities });
 	beforeAll(async () => {
 		await db['buildMetadatas']();
@@ -179,7 +179,7 @@ describe('note delivery', () => {
 		expect(memberships).toHaveBeenCalledTimes(count);
 	}
 
-	test('reuses the three queries across public and home notes for each author', async () => {
+	test('同じ投稿者の公開・ホーム投稿では、投稿通知・ホーム・リストの配信先を再利用する', async () => {
 		await post();
 		await post({ visibility: 'home' });
 		expectQueries(1);
@@ -206,7 +206,7 @@ describe('note delivery', () => {
 		expectQueries(2);
 	});
 
-	test('shares pending queries, caches empty results and expires them', async () => {
+	test('同時投稿では配信先の検索を共有し、結果が空でも有効期限が切れるまで再検索しない', async () => {
 		const clock = vi.spyOn(Date, 'now').mockReturnValue(0);
 		notifications.mockResolvedValue([]);
 		followers.mockResolvedValue([]);
@@ -219,7 +219,7 @@ describe('note delivery', () => {
 		expectQueries(2);
 	});
 
-	test('evicts the oldest author when the caches reach capacity', async () => {
+	test('投稿者が256人を超えると、最も古い投稿者のキャッシュを削除する', async () => {
 		await post();
 		for (let i = 0; i < 256; i++) await post({ userId: String(i) });
 		await post({ userId: '255' });
@@ -228,7 +228,7 @@ describe('note delivery', () => {
 		expectQueries(258);
 	});
 
-	test('delivers all recipients but does not retain oversized results', async () => {
+	test('配信先が1,000件を超えても全員に配信し、その検索結果はキャッシュに残さない', async () => {
 		followers.mockResolvedValue(Array.from({ length: 1001 }, (_, i) => ({ followerId: String(i), withReplies: false })));
 		await post();
 		expect(recipients()).toContain('homeTimeline:1000');
@@ -237,7 +237,7 @@ describe('note delivery', () => {
 		expect(memberships).toHaveBeenCalledTimes(1);
 	});
 
-	test('uses fresh recipients for followers and specified notes even after warming the caches', async () => {
+	test('フォロワー限定・ダイレクト投稿ではキャッシュがあっても最新の配信先を取得する', async () => {
 		await post();
 		const current = { followerId: 'current', withReplies: true };
 		notifications.mockResolvedValue([current]);
@@ -262,14 +262,14 @@ describe('note delivery', () => {
 		expect(memberships).toHaveBeenCalledTimes(3);
 	});
 
-	test('only delivers to the author’s own lists when there are no eligible followers', async () => {
+	test('配信対象のフォロワーがいない場合、フォロワー限定投稿は投稿者自身のホームとリストだけに配信する', async () => {
 		followers.mockResolvedValue([]);
 		memberships.mockResolvedValue([list, { ...list, userListId: 'own', userListUserId: author.id }]);
 		await post({ visibility: 'followers' });
 		expect(recipients()).toEqual(['userListTimeline:own', 'homeTimeline:author']);
 	});
 
-	test('checks list ownership before applying the independent reply preferences on followers-only notes', async () => {
+	test('フォロワー限定の返信は、リストの所有者と各リストの返信表示設定に応じて配信する', async () => {
 		memberships.mockResolvedValue([
 			{ ...list, userListId: 'first', withReplies: true },
 			{ ...list, userListId: 'second', withReplies: true },
@@ -281,7 +281,7 @@ describe('note delivery', () => {
 		expect(recipients()).toEqual(['userListTimeline:first', 'userListTimeline:second', 'userListTimeline:own', 'homeTimeline:author']);
 	});
 
-	test('uses withReplies and the reply target independently for each timeline without notifying', async () => {
+	test('返信は宛先と返信表示設定に応じてホームとリストの配信先を決め、投稿通知は送らない', async () => {
 		const target = { followerId: 'target', withReplies: false };
 		followers.mockResolvedValue([follower, target, { followerId: 'opt-in', withReplies: true }]);
 		memberships.mockResolvedValue([list, { ...list, userListId: 'target', userListUserId: 'target' }, { ...list, userListId: 'opt-in', withReplies: true }]);
@@ -291,7 +291,7 @@ describe('note delivery', () => {
 		expect(notifications).not.toHaveBeenCalled();
 	});
 
-	test('keeps notifications independent of fanout and checks mutes only for pure renotes', async () => {
+	test('ファンアウトが無効でも投稿通知を送り、引用を除くリノートにだけリノートミュートを適用する', async () => {
 		meta.enableFanoutTimeline = false;
 		notifications.mockResolvedValue([follower, { followerId: 'unmuted' }]);
 		const fetchMutes = vi.spyOn(cache.renoteMutingsCache, 'fetch')
@@ -315,14 +315,14 @@ describe('note delivery', () => {
 		expect(memberships).not.toHaveBeenCalled();
 	});
 
-	test('uses channel followers instead of ordinary timelines', async () => {
+	test('チャンネル投稿では通常のホームとリストの配信先を検索しない', async () => {
 		await post({ channelId: 'channel' });
 		expect(followers).not.toHaveBeenCalled();
 		expect(memberships).not.toHaveBeenCalled();
 		expect(push.mock.calls.map(([key]) => key)).toEqual(['channelTimeline:channel', 'userTimelineWithChannel:author']);
 	});
 
-	test('hibernation sampling preserves the cached follower order', async () => {
+	test('休眠判定の対象を抽出しても、キャッシュ内のフォロワーの順序は変わらない', async () => {
 		followers.mockResolvedValue([follower, { followerId: 'other', withReplies: true }]);
 		vi.mocked(Math.random).mockReturnValue(0);
 		await post();
@@ -334,7 +334,7 @@ describe('note delivery', () => {
 		expect(followers).toHaveBeenCalledTimes(1);
 	});
 
-	test('invalidates only the affected follower queries on follow', async () => {
+	test('フォロー時は対象の投稿者の投稿通知とホームの配信先だけを再取得する', async () => {
 		await post();
 		await post({ userId: 'other' });
 		await emit({ type: 'follow', body: { followeeId: author.id, followerId: 'follower' } });
@@ -345,7 +345,7 @@ describe('note delivery', () => {
 		expect(memberships).toHaveBeenCalledTimes(2);
 	});
 
-	test('invalidates only the affected follower queries on unfollow', async () => {
+	test('フォロー解除時は対象の投稿者の投稿通知とホームの配信先だけを再取得する', async () => {
 		await post();
 		await post({ userId: 'other' });
 		notifications.mockResolvedValue([]);
@@ -366,7 +366,7 @@ describe('note delivery', () => {
 		expect(memberships).toHaveBeenCalledTimes(2);
 	});
 
-	test('invalidates only the affected memberships on list addition and removal', async () => {
+	test('リストのメンバーを追加・削除すると、そのメンバーの所属リストだけを再取得する', async () => {
 		const lists = app.get(UserListService);
 		await lists.onModuleInit();
 		memberships.mockResolvedValueOnce([]);
@@ -391,7 +391,7 @@ describe('note delivery', () => {
 		expect(notifications).toHaveBeenCalledTimes(2);
 	});
 
-	test('invalidates a successful follow even if the subsequent profile lookup fails', async () => {
+	test('フォロー成立後にプロフィールの取得に失敗しても、投稿通知とホームの配信先を再取得する', async () => {
 		await post();
 		vi.spyOn(cache.userFollowingsCache, 'refresh').mockResolvedValue();
 		vi.spyOn(cache.userProfileCache, 'fetch').mockRejectedValue(new Error('profile failed'));
@@ -403,7 +403,7 @@ describe('note delivery', () => {
 		expect(memberships).toHaveBeenCalledTimes(1);
 	});
 
-	test('applies updated notification and reply settings only to the affected author', async () => {
+	test('フォロー先の投稿通知と返信表示の設定を変更すると、その投稿者の配信だけに反映する', async () => {
 		await post();
 		await post({ userId: 'other' });
 		notifications.mockResolvedValue([]);
@@ -422,7 +422,7 @@ describe('note delivery', () => {
 		expect(memberships).toHaveBeenCalledTimes(2);
 	});
 
-	test('invalidates both follower queries for multiple authors after a bulk update', async () => {
+	test('フォロー設定を一括変更すると、複数の投稿者の投稿通知とホームの配信先を再取得する', async () => {
 		await post();
 		await post({ userId: 'other' });
 		await app.get(UpdateAllFollowings).exec({ notify: 'none', withReplies: true }, me, null);
@@ -433,7 +433,7 @@ describe('note delivery', () => {
 		expect(memberships).toHaveBeenCalledTimes(2);
 	});
 
-	test('keeps the cached recipients until the following update succeeds', async () => {
+	test('フォロー設定の一括変更が成功するまで配信先のキャッシュを維持する', async () => {
 		await post();
 		const endpoint = app.get(UpdateAllFollowings);
 		updateFollowings.mockRejectedValueOnce(new Error('update failed'));
@@ -453,7 +453,7 @@ describe('note delivery', () => {
 		expect(followers).toHaveBeenCalledTimes(2);
 	});
 
-	test('applies updated list reply settings only to the affected member', async () => {
+	test('リストの返信表示設定を変更すると、対象メンバーの配信だけに反映する', async () => {
 		await post();
 		await post({ userId: 'other' });
 		memberships.mockResolvedValue([{ ...list, withReplies: true }]);
@@ -467,7 +467,7 @@ describe('note delivery', () => {
 		expect(followers).toHaveBeenCalledTimes(2);
 	});
 
-	test('updates home timeline recipients on hibernation and wake-up', async () => {
+	test('休眠したフォロワーをホームの配信先から外し、復帰したら再び配信する', async () => {
 		await post();
 		findUsers.mockResolvedValue([me]);
 		followers.mockResolvedValue([]);
@@ -484,7 +484,7 @@ describe('note delivery', () => {
 		expect(memberships).toHaveBeenCalledTimes(1);
 	});
 
-	test('drops cascaded memberships after a list is deleted', async () => {
+	test('リストを削除すると所属リストを再取得し、削除したリストへの配信を止める', async () => {
 		await post();
 		memberships.mockResolvedValue([]);
 		await app.get(DeleteList).exec({ listId: userList.id }, me, null);
@@ -496,7 +496,7 @@ describe('note delivery', () => {
 		expect(notifications).toHaveBeenCalledTimes(1);
 	});
 
-	test.each([true, false])('only drops cascaded recipients on physical deletion (soft: %s)', async soft => {
+	test.each([true, false])('アカウントを物理削除した場合だけ配信先のキャッシュを無効化する（論理削除 %s）', async soft => {
 		await post();
 		notifications.mockResolvedValue([]);
 		followers.mockResolvedValue([]);
@@ -512,7 +512,7 @@ describe('note delivery', () => {
 		expect(recipients()).toEqual(['homeTimeline:author']);
 	});
 
-	test('retries a failed query without discarding the other results', async () => {
+	test('ホームの配信先を取得できなかった場合は、リストの取得結果を再利用してホームだけ再検索する', async () => {
 		const note = new MiNote({ id: 'note', visibility: 'public', userId: author.id, fileIds: [] });
 		followers.mockRejectedValueOnce(new Error('failed'));
 		await expect(service['pushToTl'](note, author)).rejects.toThrow('failed');
@@ -522,7 +522,7 @@ describe('note delivery', () => {
 		expect(recipients()).toContain('homeTimeline:follower');
 	});
 
-	test.each(['success', 'failure'])('late %s cannot replace the newer cache entry after invalidation', async outcome => {
+	test.each(['success', 'failure'])('無効化前の検索が遅れて完了しても新しいキャッシュを維持する（先の検索結果 %s）', async outcome => {
 		const note = new MiNote({ id: 'note', visibility: 'public', userId: author.id, fileIds: [] });
 		const pending = Promise.withResolvers<typeof follower[]>();
 		followers.mockReturnValueOnce(pending.promise).mockResolvedValue([]);
