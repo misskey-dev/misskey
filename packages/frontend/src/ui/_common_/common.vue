@@ -131,18 +131,27 @@ const dev = _DEV_;
 const notifications = ref<Misskey.entities.Notification[]>([]);
 
 async function showNotification(notification: Misskey.entities.Notification, isClient: boolean) {
+	// 読み込みを待っている間に一度でも非表示になったかどうか
+	let wasHidden = false;
+	const onVisibilityChange = () => {
+		if (window.document.visibilityState !== 'visible') wasHidden = true;
+	};
+	window.document.addEventListener('visibilitychange', onVisibilityChange);
+
 	try {
 		await notificationLoader.load();
 	} catch (err) {
 		// 表示できていないので既読もつけない
 		console.error('Failed to load notification popup:', err);
 		return;
+	} finally {
+		window.document.removeEventListener('visibilitychange', onVisibilityChange);
 	}
 
-	// 読み込みを待っている間にタブが非表示になった場合は、見られないまま既読になるのを防ぐ
 	if (window.document.visibilityState !== 'visible') return;
 
-	if (!isClient && notification.type !== 'test') {
+	// readNotificationは全件を既読にするため、非表示の間に届いた（ポップアップが出ていない）通知があり得る場合は送らない
+	if (!isClient && !wasHidden && notification.type !== 'test') {
 		// サーバーサイドのテスト通知の際は自動で既読をつけない（テストできないので）
 		if (store.s.realtimeMode) {
 			useStream().send('readNotification');

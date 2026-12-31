@@ -40,9 +40,15 @@ describe('preloadable', () => {
 			.mockResolvedValueOnce(value);
 		const target = preloadable(loader);
 
+		expect(target.failed.value).toBe(false);
 		await expect(target.load()).rejects.toThrow('failed');
 		expect(target.loaded.value).toBeNull();
-		await expect(target.load()).resolves.toBe(value);
+		expect(target.failed.value).toBe(true);
+
+		const retrying = target.load();
+		expect(target.failed.value).toBe(true);
+		await expect(retrying).resolves.toBe(value);
+		expect(target.failed.value).toBe(false);
 	});
 
 	test('preload は失敗しても reject しない', async () => {

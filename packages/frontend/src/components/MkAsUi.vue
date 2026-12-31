@@ -49,6 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:initialVisibility="c.form?.visibility"
 			:initialLocalOnly="c.form?.localOnly"
 		/>
+		<MkError v-else-if="mkPostFormLoader.failed.value" @retry="preloadMkPostForm()"/>
 	</div>
 	<MkFolder v-else-if="c.type === 'folder'" :defaultOpen="c.opened">
 		<template #label>{{ c.title }}</template>

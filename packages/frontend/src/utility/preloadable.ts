@@ -3,12 +3,15 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { shallowRef } from 'vue';
-import type { ShallowRef } from 'vue';
+import { ref, shallowRef } from 'vue';
+import type { Ref, ShallowRef } from 'vue';
 
 export type Preloadable<T> = {
 	/** 読み込み済みの値。未読み込みなら null。読み込み済みであれば同期的に使える */
 	readonly loaded: Readonly<ShallowRef<T | null>>;
+
+	/** 読み込みに失敗したかどうか。再試行中に表示がちらつかないように、読み込みに成功するまで true のまま */
+	readonly failed: Readonly<Ref<boolean>>;
 
 	/** 読み込む。同時に複数回呼んでも読み込みは一度だけ行われ、失敗した場合は次の呼び出しで再試行する */
 	load: () => Promise<T>;
@@ -25,14 +28,19 @@ export type Preloadable<T> = {
  */
 export function preloadable<T extends object>(loader: () => Promise<T>): Preloadable<T> {
 	const loaded = shallowRef(null) as ShallowRef<T | null>;
+	const failed = ref(false);
 	let promise: Promise<T> | null = null;
 
 	function load(): Promise<T> {
-		promise ??= loader().then(value => {
+		if (promise != null) return promise;
+
+		promise = loader().then(value => {
 			loaded.value = value;
+			failed.value = false;
 			return value;
 		}, err => {
 			promise = null;
+			failed.value = true;
 			throw err;
 		});
 		return promise;
@@ -46,7 +54,7 @@ export function preloadable<T extends object>(loader: () => Promise<T>): Preload
 		}
 	}
 
-	return { loaded, load, preload };
+	return { loaded, failed, load, preload };
 }
 
 /** ブラウザがアイドル状態になったら実行する */

@@ -16,7 +16,8 @@ import { mkEmojiPickerDialogLoader } from '@/utility/component-loaders/MkEmojiPi
  */
 class EmojiPicker {
 	private emojisRef = ref<string[]>([]);
-	private isLoading = false;
+	/** 読み込み待ちのピッカーの呼び出し元。読み込み待ちでなければ null */
+	private loadingAnchor: HTMLElement | null = null;
 
 	constructor() {
 		// nop
@@ -36,7 +37,12 @@ class EmojiPicker {
 		onClosed?: () => void,
 	) {
 		// 読み込み待ちの間に連打されると、複数のピッカーが開いてしまうため
-		if (this.isLoading) return;
+		if (this.loadingAnchor != null) {
+			// 別の呼び出し元は先着のピッカーが閉じても通知を受け取れないので、すぐに後始末させる。
+			// 同じ呼び出し元の場合は、先着のピッカーが閉じたときに後始末される
+			if (this.loadingAnchor !== anchorElement) onClosed?.();
+			return;
+		}
 
 		const anchorRef = shallowRef(anchorElement);
 
@@ -64,7 +70,7 @@ class EmojiPicker {
 			return;
 		}
 
-		this.isLoading = true;
+		this.loadingAnchor = anchorElement;
 		popupAsyncWithDialog(mkEmojiPickerDialogLoader.load(), props, events).then(result => {
 			dispose = result.dispose;
 		}, err => {
@@ -72,7 +78,7 @@ class EmojiPicker {
 			console.error('Failed to load emoji picker:', err);
 			onClosed?.();
 		}).finally(() => {
-			this.isLoading = false;
+			this.loadingAnchor = null;
 		});
 	}
 }
