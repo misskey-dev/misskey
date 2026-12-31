@@ -7,7 +7,6 @@ import { Injectable } from '@nestjs/common';
 import type { Packed } from '@/misc/json-schema.js';
 import type { } from '@/models/Blocking.js';
 import type { MiHashtag } from '@/models/Hashtag.js';
-import { bindThis } from '@/decorators.js';
 
 @Injectable()
 export class HashtagEntityService {
@@ -15,7 +14,6 @@ export class HashtagEntityService {
 	) {
 	}
 
-	@bindThis
 	public async pack(
 		src: MiHashtag,
 	): Promise<Packed<'Hashtag'>> {
@@ -30,7 +28,6 @@ export class HashtagEntityService {
 		};
 	}
 
-	@bindThis
 	public packMany(
 		hashtags: MiHashtag[],
 	) {

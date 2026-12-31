@@ -828,13 +828,13 @@ describe('アンテナ', () => {
 				parameters: { ...defaultParam, keywords: [[keyword]] },
 				user: alice,
 			});
-			const notes = await [...Array(30)].reduce(async (prev, current, index) => {
-				const p = await prev;
-				const n = await post(alice, { text: `${keyword} (${index})` });
-				return [n].concat(p);
-			}, Promise.resolve([] as Note[]));
+			const notes: Note[] = [];
+			for (let index = 0; index < 30; index++) {
+				notes.push(await post(alice, { text: `${keyword} (${index})` }));
+			}
 
 			// antennas/notesは降順のみで、昇順をサポートしない。
+			notes.sort((a, b) => a.id > b.id ? -1 : a.id < b.id ? 1 : 0);
 			await testPaginationConsistency(notes, async (paginationParam) => {
 				return successfulApiCall({
 					endpoint: 'antennas/notes',

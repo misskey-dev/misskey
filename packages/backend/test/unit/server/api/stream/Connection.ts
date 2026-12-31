@@ -9,6 +9,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { WebSocket } from 'ws';
+import { GlobalEventSubscribeService } from '@/core/GlobalEventSubscribeService.js';
 import { RoleService } from '@/core/RoleService.js';
 import { DI } from '@/di-symbols.js';
 import type { JsonObject } from '@/misc/json-value.js';
@@ -28,7 +29,13 @@ describe('Connection.connectChannel', () => {
 
 	beforeAll(async () => {
 		app = await Test.createTestingModule({
-			providers: [Connection, RoleService, HashtagChannel, { provide: DI.meta, useValue: { rootUserId: 'root' } }],
+			providers: [
+				Connection,
+				RoleService,
+				HashtagChannel,
+				{ provide: GlobalEventSubscribeService, useValue: { subscribeInternal: () => vi.fn() } },
+				{ provide: DI.meta, useValue: { rootUserId: 'root' } },
+			],
 		}).useMocker(() => mock()).compile();
 	});
 
@@ -80,6 +87,30 @@ describe('Connection.connectChannel', () => {
 
 	test('allows anonymous access to public channels', async () => {
 		expect(await connect('hashtag', null, { params: { q: [['test']] } })).toEqual([connected]);
+	});
+
+	test.each([
+		{ channel: 'drive', event: 'driveStream:alice', message: { type: 'fileDeleted', body: 'file' } },
+		{ channel: 'reversi', event: 'reversiStream:alice', message: { type: 'invited', body: { user: { id: 'bob' } } } },
+	])('forwards $channel events and removes the listener on disconnect', async ({ channel, event, message }) => {
+		const context = ContextIdFactory.create();
+		app.registerRequestByContextId<ConnectionRequest>({ user: mock<MiUser>({ id: 'alice' }), token: null }, context);
+		const connection = await app.resolve(Connection, context);
+		const ws = mock<WebSocket>({ readyState: WebSocket.OPEN, bufferedAmount: 0 });
+		const subscriber = new EventEmitter();
+		await connection.listen(subscriber, ws);
+		try {
+			await connection.connectChannel('a', {}, channel);
+			subscriber.emit(event, message);
+			expect(ws.send.mock.calls.map(([data]) => JSON.parse(data.toString()))).toEqual([
+				{ type: 'channel', body: { id: 'a', ...message } },
+			]);
+
+			connection.disconnectChannel('a');
+			expect(subscriber.listenerCount(event)).toBe(0);
+		} finally {
+			connection.dispose();
+		}
 	});
 });
 

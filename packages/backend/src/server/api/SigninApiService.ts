@@ -20,7 +20,6 @@ import type { Config } from '@/config.js';
 import { getIpHash } from '@/misc/get-ip-hash.js';
 import type { MiLocalUser } from '@/models/User.js';
 import { IdService } from '@/core/IdService.js';
-import { bindThis } from '@/decorators.js';
 import { WebAuthnService } from '@/core/WebAuthnService.js';
 import { UserAuthService } from '@/core/UserAuthService.js';
 import { CaptchaService } from '@/core/CaptchaService.js';
@@ -65,7 +64,6 @@ export class SigninApiService {
 		this.logger = this.loggerService.getLogger('Signin');
 	}
 
-	@bindThis
 	public async signin(
 		request: FastifyRequest<{
 			Body: {

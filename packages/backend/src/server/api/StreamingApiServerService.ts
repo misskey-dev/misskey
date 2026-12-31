@@ -4,15 +4,12 @@
  */
 
 import { EventEmitter } from 'events';
-import { Inject, Injectable } from '@nestjs/common';
-import * as Redis from 'ioredis';
+import { Injectable } from '@nestjs/common';
 import * as WebSocket from 'ws';
-import { DI } from '@/di-symbols.js';
 import type { MiAccessToken } from '@/models/_.js';
-import { bindThis } from '@/decorators.js';
 import type { MiLocalUser } from '@/models/User.js';
 import { UserService } from '@/core/UserService.js';
-import type { GlobalEvents } from '@/core/GlobalEventService.js';
+import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
 import { AuthenticateService, AuthenticationError } from './AuthenticateService.js';
 import MainStreamConnection, { ConnectionRequest } from './stream/Connection.js';
 import { StreamingChannelFanout } from './stream/StreamingChannelFanout.js';
@@ -22,23 +19,21 @@ import { ContextIdFactory, ModuleRef } from '@nestjs/core';
 @Injectable()
 export class StreamingApiServerService {
 	#wss: WebSocket.WebSocketServer;
+	#unsubscribe: (() => void) | null = null;
 	#connections = new Map<WebSocket.WebSocket, number>();
 	#cleanConnectionsIntervalId: NodeJS.Timeout | null = null;
 	#activeUsers = new Map<MiLocalUser['id'], { connections: number; intervalId: NodeJS.Timeout; }>();
 	#userConnections = new Map<MiLocalUser['id'], Map<WebSocket.WebSocket, { user: MiLocalUser; app: MiAccessToken | null; }>>();
 
 	constructor(
-		@Inject(DI.redisForSub)
-		private redisForSub: Redis.Redis,
-
+		private globalEventSubscribeService: GlobalEventSubscribeService,
 		private moduleRef: ModuleRef,
 		private authenticateService: AuthenticateService,
 		private usersService: UserService,
 	) {
 	}
 
-	@bindThis
-	public attach(server: http.Server): void {
+	public async attach(server: http.Server): Promise<void> {
 		this.#wss = new WebSocket.WebSocketServer({
 			noServer: true,
 			maxPayload: 1024 * 1024, // 1MiB
@@ -108,13 +103,12 @@ export class StreamingApiServerService {
 
 		const fanout = new StreamingChannelFanout();
 
-		this.redisForSub.on('message', (_: string, data: string) => {
-			const parsed = JSON.parse(data);
-			if (parsed.channel === 'internal') {
-				this.onInternalEvent(parsed.message);
+		this.#unsubscribe = await this.globalEventSubscribeService.subscribe(({ channel, message }) => {
+			if (channel === 'internal') {
+				this.onInternalEvent(message);
 			}
-			fanout.dispatch(parsed.channel, parsed.message);
-		});
+			fanout.dispatch(channel, message);
+		}, channel => fanout.getSubscriberCount(channel) > 0);
 
 		this.#wss.on('connection', async (connection: WebSocket.WebSocket, request: http.IncomingMessage, ctx: {
 			stream: MainStreamConnection,
@@ -161,8 +155,7 @@ export class StreamingApiServerService {
 		}, 1000 * 60);
 	}
 
-	@bindThis
-	private onInternalEvent(message: GlobalEvents['internal']['payload']): void {
+	private onInternalEvent(message: InternalEvent): void {
 		switch (message.type) {
 			case 'userChangeSuspendedState': {
 				if (message.body.isSuspended) {
@@ -191,7 +184,6 @@ export class StreamingApiServerService {
 		}
 	}
 
-	@bindThis
 	private closeUserConnections(
 		userId: MiLocalUser['id'],
 		predicate: (ctx: { user: MiLocalUser; app: MiAccessToken | null; }) => boolean,
@@ -206,7 +198,6 @@ export class StreamingApiServerService {
 		}
 	}
 
-	@bindThis
 	private onUserConnected(user: MiLocalUser, connection: WebSocket.WebSocket, app: MiAccessToken | null): void {
 		let connections = this.#userConnections.get(user.id);
 		if (!connections) {
@@ -230,7 +221,6 @@ export class StreamingApiServerService {
 		});
 	}
 
-	@bindThis
 	private onUserDisconnected(user: MiLocalUser, connection: WebSocket.WebSocket): void {
 		const connections = this.#userConnections.get(user.id);
 		if (connections) {
@@ -248,8 +238,9 @@ export class StreamingApiServerService {
 		}
 	}
 
-	@bindThis
 	public detach(): Promise<void> {
+		this.#unsubscribe?.();
+		this.#unsubscribe = null;
 		if (this.#cleanConnectionsIntervalId) {
 			clearInterval(this.#cleanConnectionsIntervalId);
 			this.#cleanConnectionsIntervalId = null;

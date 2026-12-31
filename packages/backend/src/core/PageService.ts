@@ -15,7 +15,6 @@ import {
 	type UsersRepository,
 	MiNote,
 } from '@/models/_.js';
-import { bindThis } from '@/decorators.js';
 import { MAX_PAGE_BLOCK_DEPTH, MAX_PAGE_BLOCKS } from '@/const.js';
 import { RoleService } from '@/core/RoleService.js';
 import { IdService } from '@/core/IdService.js';
@@ -85,7 +84,6 @@ export class PageService {
 	) {
 	}
 
-	@bindThis
 	public async create(
 		me: MiUser,
 		body: PageBody,
@@ -126,7 +124,6 @@ export class PageService {
 		return page;
 	}
 
-	@bindThis
 	public async update(
 		me: MiUser,
 		pageId: MiPage['id'],
@@ -200,7 +197,6 @@ export class PageService {
 		});
 	}
 
-	@bindThis
 	public async delete(me: MiUser, pageId: MiPage['id']): Promise<void> {
 		await this.db.transaction(async (transaction) => {
 			const page = await transaction.findOne(MiPage, {

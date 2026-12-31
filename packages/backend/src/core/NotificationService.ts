@@ -13,8 +13,7 @@ import type { UsersRepository } from '@/models/_.js';
 import type { MiUser } from '@/models/User.js';
 import type { MiNotification } from '@/models/Notification.js';
 import type { MiNote } from '@/models/Note.js';
-import { bindThis } from '@/decorators.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { PushNotificationService } from '@/core/PushNotificationService.js';
 import { NotificationEntityService } from '@/core/entities/NotificationEntityService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
@@ -51,14 +50,13 @@ export class NotificationService implements OnApplicationShutdown {
 		private notificationEntityService: NotificationEntityService,
 		private noteEntityService: NoteEntityService,
 		private idService: IdService,
-		private globalEventService: GlobalEventService,
+		private globalEventPublishService: GlobalEventPublishService,
 		private pushNotificationService: PushNotificationService,
 		private cacheService: CacheService,
 		private userListService: UserListService,
 	) {
 	}
 
-	@bindThis
 	public async readAllNotification(
 		userId: MiUser['id'],
 		force = false,
@@ -81,13 +79,11 @@ export class NotificationService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	private postReadAllNotifications(userId: MiUser['id']) {
-		this.globalEventService.publishMainStream(userId, 'readAllNotifications');
+		this.globalEventPublishService.publishMainStream(userId, 'readAllNotifications');
 		this.pushNotificationService.pushNotification(userId, 'readAllNotifications', undefined);
 	}
 
-	@bindThis
 	public createNotification<T extends MiNotification['type']>(
 		notifieeId: MiUser['id'],
 		type: T,
@@ -204,7 +200,7 @@ export class NotificationService implements OnApplicationShutdown {
 		if (packed == null) return null;
 
 		// Publish notification event
-		this.globalEventService.publishMainStream(notifieeId, 'notification', packed);
+		this.globalEventPublishService.publishMainStream(notifieeId, 'notification', packed);
 
 		// 2秒経っても(今回作成した)通知が既読にならなかったら「未読の通知がありますよ」イベントを発行する
 		// テスト通知の場合は即時発行
@@ -213,7 +209,7 @@ export class NotificationService implements OnApplicationShutdown {
 			const latestReadNotificationId = await this.redisClient.get(`latestReadNotification:${notifieeId}`);
 			if (latestReadNotificationId && (latestReadNotificationId >= redisId)) return;
 
-			this.globalEventService.publishMainStream(notifieeId, 'unreadNotification', packed);
+			this.globalEventPublishService.publishMainStream(notifieeId, 'unreadNotification', packed);
 			this.pushNotificationService.pushNotification(notifieeId, 'notification', packed);
 
 			if (type === 'follow') this.emailNotificationFollow(notifieeId, await this.usersRepository.findOneByOrFail({ id: notifierId! }));
@@ -223,7 +219,6 @@ export class NotificationService implements OnApplicationShutdown {
 		return notification;
 	}
 
-	@bindThis
 	private async isNoteHardMuted(
 		note: MiNote,
 		notifieeId: MiUser['id'],
@@ -248,7 +243,6 @@ export class NotificationService implements OnApplicationShutdown {
 	/**
 	 * ノートの本文を閲覧できるか (NoteEntityService.pack での時間経過による非表示・フォロワー限定化も考慮する)
 	 */
-	@bindThis
 	private async isNoteContentVisibleFor(note: MiNote, userId: MiUser['id']): Promise<boolean> {
 		if (note.userId === userId) return true;
 
@@ -269,7 +263,6 @@ export class NotificationService implements OnApplicationShutdown {
 
 	// TODO: locale ファイルをクライアント用とサーバー用で分けたい
 
-	@bindThis
 	private async emailNotificationFollow(userId: MiUser['id'], follower: MiUser) {
 		/*
 		const userProfile = await UserProfiles.findOneByOrFail({ userId: userId });
@@ -282,7 +275,6 @@ export class NotificationService implements OnApplicationShutdown {
 		*/
 	}
 
-	@bindThis
 	private async emailNotificationReceiveFollowRequest(userId: MiUser['id'], follower: MiUser) {
 		/*
 		const userProfile = await UserProfiles.findOneByOrFail({ userId: userId });
@@ -295,16 +287,14 @@ export class NotificationService implements OnApplicationShutdown {
 		*/
 	}
 
-	@bindThis
 	public async flushAllNotifications(userId: MiUser['id']) {
 		await Promise.all([
 			this.redisClient.del(`notificationTimeline:${userId}`),
 			this.redisClient.del(`latestReadNotification:${userId}`),
 		]);
-		this.globalEventService.publishMainStream(userId, 'notificationFlushed');
+		this.globalEventPublishService.publishMainStream(userId, 'notificationFlushed');
 	}
 
-	@bindThis
 	public dispose(): void {
 		this.#shutdownController.abort();
 	}
@@ -315,7 +305,6 @@ export class NotificationService implements OnApplicationShutdown {
 		return date.toString() + '-' + BigInt.asUintN(64, additional).toString();
 	}
 
-	@bindThis
 	public async getNotifications(
 		userId: MiUser['id'],
 		{
@@ -383,7 +372,6 @@ export class NotificationService implements OnApplicationShutdown {
 		return notifications;
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

@@ -8,7 +8,6 @@ import { Readable } from 'node:stream';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import { ApiDocPage } from './api-doc.js';
 import { getOpenApiMetadata } from './metadata.js';
 import type { FastifyInstance, FastifyPluginOptions } from 'fastify';
@@ -31,8 +30,7 @@ export class OpenApiServerService {
 	) {
 	}
 
-	@bindThis
-	public createServer(fastify: FastifyInstance, _options: FastifyPluginOptions, done: (err?: Error) => void) {
+	public readonly createServer = (fastify: FastifyInstance, _options: FastifyPluginOptions, done: (err?: Error) => void) => {
 		fastify.get('/api-doc', async (_request, reply) => {
 			reply.header('Cache-Control', 'public, max-age=86400');
 			reply.type('text/html; charset=utf-8');
@@ -50,5 +48,5 @@ export class OpenApiServerService {
 			return genOpenapiSpec(this.config);
 		});
 		done();
-	}
+	};
 }

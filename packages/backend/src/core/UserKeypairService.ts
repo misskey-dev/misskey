@@ -11,7 +11,6 @@ import type { UserKeypairsRepository } from '@/models/_.js';
 import { RedisKVCache } from '@/misc/cache.js';
 import type { MiUserKeypair } from '@/models/UserKeypair.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 
 @Injectable()
 export class UserKeypairService implements OnApplicationShutdown {
@@ -33,22 +32,18 @@ export class UserKeypairService implements OnApplicationShutdown {
 		});
 	}
 
-	@bindThis
 	public async getUserKeypair(userId: MiUser['id']): Promise<MiUserKeypair> {
 		return await this.cache.fetch(userId);
 	}
 
-	@bindThis
 	public dispose(): void {
 		this.cache.dispose();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}
 
-	@bindThis
 	public async fetcher(userId: MiUser['id']): Promise<MiUserKeypair> {
 		const keyPair = await this.userKeypairsRepository.findOneByOrFail({ userId });
 

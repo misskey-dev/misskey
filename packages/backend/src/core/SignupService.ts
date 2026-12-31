@@ -16,7 +16,6 @@ import { MiUserKeypair } from '@/models/UserKeypair.js';
 import { MiUsedUsername } from '@/models/UsedUsername.js';
 import { generateNativeUserToken } from '@/misc/token.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
-import { bindThis } from '@/decorators.js';
 import UsersChart from '@/core/chart/charts/users.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { UserService } from '@/core/UserService.js';
@@ -48,7 +47,6 @@ export class SignupService {
 	) {
 	}
 
-	@bindThis
 	public async signup(opts: {
 		username: MiUser['username'];
 		password?: string | null;
