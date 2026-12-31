@@ -731,24 +731,31 @@ describe('Streaming', () => {
 			});
 
 			// #10443
-			test('ミュートしているユーザへのリプライがリストTLに流れない', async () => {
-				// chitose が kanako をミュートしている状態で、リスインしている kyoko が kanako にリプライした時の動きを見たい
+			test.each([
+				{ label: 'ユーザー', target: () => kanakoNote, mutedInstances: [] },
+				{ label: 'サーバー', target: () => takumiNote, mutedInstances: ['example.com'] },
+			])('ミュートしている（$label）のノートへの返信とリノートがリストTLに流れない', async ({ target, mutedInstances }) => {
+				const original = target();
+				const update = await api('i/update', { mutedInstances }, chitose);
+				assert.strictEqual(update.status, 200);
+
+				// リストの返信除外設定だけでテストが成功しないようにする。
+				const membership = await api('users/lists/update-membership', {
+					listId: list.id, userId: kyoko.id, withReplies: true,
+				}, chitose);
+				assert.strictEqual(membership.status, 204);
+
 				const fired = await waitFire(
 					chitose, 'userList',
-					() => api('notes/create', { text: 'foo', replyId: kanakoNote.id }, kyoko),
-					msg => msg.type === 'note' && msg.body.userId === kyoko.id,
-					{ listId: list.id },
-				);
+					async () => {
+						const reply = await api('notes/create', { text: 'foo', replyId: original.id }, kyoko);
+						assert.strictEqual(reply.status, 200);
+						assert.strictEqual(reply.body.createdNote.replyId, original.id);
 
-				assert.strictEqual(fired, false);
-			});
-
-			// #10443
-			test('ミュートしているユーザの投稿をリノートしたときリストTLに流れない', async () => {
-				// chitose が kanako をミュートしている状態で、リスインしている kyoko が kanako のノートをリノートした時の動きを見たい
-				const fired = await waitFire(
-					chitose, 'userList',
-					() => api('notes/create', { renoteId: kanakoNote.id }, kyoko),
+						const renote = await api('notes/create', { renoteId: original.id }, kyoko);
+						assert.strictEqual(renote.status, 200);
+						assert.strictEqual(renote.body.createdNote.renoteId, original.id);
+					},
 					msg => msg.type === 'note' && msg.body.userId === kyoko.id,
 					{ listId: list.id },
 				);
@@ -767,40 +774,6 @@ describe('Streaming', () => {
 					chitose, 'userList',
 					() => api('notes/create', { text: 'foo' }, takumi),
 					msg => msg.type === 'note' && msg.body.userId === takumi.id,
-					{ listId: list.id },
-				);
-
-				assert.strictEqual(fired, false);
-			});
-
-			// #10443
-			test('ミュートしているサーバのノートに対するリプライがリストTLに流れない', async () => {
-				await api('i/update', {
-					mutedInstances: ['example.com'],
-				}, chitose);
-
-				// chitose が example.com をミュートしている状態で、リスインしている kyoko が takumi のノートにリプライした時の動きを見たい
-				const fired = await waitFire(
-					chitose, 'userList',
-					() => api('notes/create', { text: 'foo', replyId: takumiNote.id }, kyoko),
-					msg => msg.type === 'note' && msg.body.userId === kyoko.id,
-					{ listId: list.id },
-				);
-
-				assert.strictEqual(fired, false);
-			});
-
-			// #10443
-			test('ミュートしているサーバのノートに対するリノートがリストTLに流れない', async () => {
-				await api('i/update', {
-					mutedInstances: ['example.com'],
-				}, chitose);
-
-				// chitose が example.com をミュートしている状態で、リスインしている kyoko が takumi のノートをリノートした時の動きを見たい
-				const fired = await waitFire(
-					chitose, 'userList',
-					() => api('notes/create', { renoteId: takumiNote.id }, kyoko),
-					msg => msg.type === 'note' && msg.body.userId === kyoko.id,
 					{ listId: list.id },
 				);
 

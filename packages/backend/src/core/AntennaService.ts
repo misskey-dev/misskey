@@ -7,8 +7,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
 import { In } from 'typeorm';
 import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
-import { GlobalEventSubscriber, type InternalEvent } from '@/core/GlobalEventSubscriber.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { bindThis } from '@/decorators.js';
 import { DI } from '@/di-symbols.js';
@@ -70,14 +70,14 @@ export class AntennaService implements OnApplicationShutdown {
 
 		private cacheService: CacheService,
 		private utilityService: UtilityService,
-		private globalEventService: GlobalEventService,
+		private globalEventPublishService: GlobalEventPublishService,
 		private fanoutTimelineService: FanoutTimelineService,
-		globalEventSubscriber: GlobalEventSubscriber,
+		globalEventSubscribeService: GlobalEventSubscribeService,
 	) {
 		this.antennasFetched = false;
 		this.antennas = [];
 
-		this.unsubscribe = globalEventSubscriber.subscribeInternal(this.onInternalEvent);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(this.onInternalEvent);
 	}
 
 	@bindThis
@@ -312,7 +312,7 @@ export class AntennaService implements OnApplicationShutdown {
 
 		// announce update to event
 		for (const newAntenna of await this.antennasRepository.findBy({ id: In(antennaIds) })) {
-			this.globalEventService.publishInternalEvent('antennaUpdated', newAntenna);
+			this.globalEventPublishService.publishInternalEvent('antennaUpdated', newAntenna);
 		}
 	}
 
