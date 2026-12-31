@@ -244,44 +244,16 @@ describe('ノートの配信先とキャッシュ', () => {
 		expect(memberships).toHaveBeenCalledTimes(1);
 	});
 
-	test('3種類の配信先の合計が131,072行を超えると、最後に使ってから最も時間が経った検索結果を削除する', async () => {
-		const note = { userId: author.id, visibility: 'public' } as const;
-		const home = vi.fn(async () => Array.from({ length: 1024 }, () => follower));
-		const notification = vi.fn(async () => [follower]);
-		const lists = vi.fn(async () => Array.from({ length: 1023 }, () => list));
-		const recipients = cache.noteRecipients;
-		await recipients.fetch('notifications', note, notification);
-		await recipients.fetch('lists', note, lists);
-		for (let i = 0; i < 127; i++) {
-			await recipients.fetch('home', { ...note, userId: String(i) }, home);
-		}
-		// 上限ちょうどで通知先を再利用すると、次に削除されるのはリスト。
-		await recipients.fetch('notifications', note, notification);
-		await recipients.fetch('home', note, async () => [follower]);
-		await recipients.fetch('notifications', note, notification);
-		await recipients.fetch('home', { ...note, userId: '0' }, home);
-		await recipients.fetch('lists', note, lists);
-		expect(notification).toHaveBeenCalledTimes(1);
-		expect(home).toHaveBeenCalledTimes(127);
-		expect(lists).toHaveBeenCalledTimes(2);
-	});
-
-	test('総行数が上限を超えたら、最近参照しても期限が切れた別のキャッシュの結果から削除する', async () => {
-		const clock = vi.spyOn(Date, 'now').mockReturnValue(0);
+	test('他の配信先の取得行数が増えても、投稿通知のキャッシュは維持する', async () => {
 		const recipients = cache.noteRecipients;
 		const note = { userId: author.id, visibility: 'public' } as const;
 		const notification = vi.fn(async () => [follower]);
-		const home = vi.fn(async () => Array.from({ length: 1024 }, () => follower));
+		const rows = Array.from({ length: 1500 }, () => follower);
 		await recipients.fetch('notifications', note, notification);
-		clock.mockReturnValue(10_000);
-		for (let i = 0; i < 127; i++) {
-			await recipients.fetch('home', { ...note, userId: String(i) }, home);
+		for (let i = 0; i < 100; i++) {
+			await recipients.fetch('home', { ...note, userId: String(i) }, async () => rows);
 		}
 		await recipients.fetch('notifications', note, notification);
-		clock.mockReturnValue(30_001);
-		await recipients.fetch('home', note, home);
-		await recipients.fetch('home', { ...note, userId: '0' }, home);
-		expect(home).toHaveBeenCalledTimes(128);
 		expect(notification).toHaveBeenCalledTimes(1);
 	});
 
@@ -296,28 +268,11 @@ describe('ノートの配信先とキャッシュ', () => {
 		for (let i = 0; i < 255; i++) {
 			await recipients.fetch('home', { ...note, userId: String(i) }, home);
 		}
-		pending.resolve([]);
+		pending.resolve(Array.from({ length: 1501 }, () => follower));
 		await first;
 		await recipients.fetch('home', { ...note, userId: '255' }, home);
 		await recipients.fetch('home', note, home);
 		expect(home).toHaveBeenCalledTimes(258);
-	});
-
-	test('取得中に無効化した検索が完了しても、保持行数に加算せず他の配信先を追い出さない', async () => {
-		const recipients = cache.noteRecipients;
-		const note = { userId: author.id, visibility: 'public' } as const;
-		const pending = Promise.withResolvers<typeof follower[]>();
-		const first = recipients.fetch('notifications', note, () => pending.promise);
-		recipients.invalidate('notifications', author.id);
-
-		const home = vi.fn(async () => Array.from({ length: 1024 }, () => follower));
-		for (let i = 0; i < 128; i++) {
-			await recipients.fetch('home', { ...note, userId: String(i) }, home);
-		}
-		pending.resolve([follower]);
-		await first;
-		await recipients.fetch('home', { ...note, userId: '0' }, home);
-		expect(home).toHaveBeenCalledTimes(128);
 	});
 
 	test('フォロワー限定・ダイレクト投稿ではキャッシュがあっても最新の配信先を取得する', async () => {
@@ -605,18 +560,18 @@ describe('ノートの配信先とキャッシュ', () => {
 		expect(recipients()).toContain('homeTimeline:follower');
 	});
 
-	test.each(['success', 'failure'])('無効化前の検索が遅れて完了しても新しいキャッシュを維持する（先の検索結果 %s）', async outcome => {
+	test.each(['成功', '上限超過', '失敗'])('無効化前の検索が遅れて完了しても新しいキャッシュを維持する（先の検索結果 %s）', async outcome => {
 		const note = new MiNote({ id: 'note', visibility: 'public', userId: author.id, fileIds: [] });
 		const pending = Promise.withResolvers<typeof follower[]>();
 		followers.mockReturnValueOnce(pending.promise).mockResolvedValue([]);
 		const first = service['pushToTl'](note, author);
 		await emit({ type: 'unfollow', body: { followeeId: author.id, followerId: 'follower' } });
 		await service['pushToTl'](note, author);
-		if (outcome === 'failure') {
+		if (outcome === '失敗') {
 			pending.reject(new Error('failed'));
 			await expect(first).rejects.toThrow('failed');
 		} else {
-			pending.resolve([follower]);
+			pending.resolve(outcome === '上限超過' ? Array.from({ length: 1501 }, () => follower) : [follower]);
 			await first;
 		}
 		push.mockClear();
