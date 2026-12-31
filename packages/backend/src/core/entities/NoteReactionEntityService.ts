@@ -7,7 +7,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import type { NoteReactionsRepository } from '@/models/_.js';
 import type { Packed } from '@/misc/json-schema.js';
-import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
 import type { MiUser } from '@/models/User.js';
 import type { MiNoteReaction } from '@/models/NoteReaction.js';
@@ -28,7 +27,6 @@ export class NoteReactionEntityService {
 	) {
 	}
 
-	@bindThis
 	public async pack(
 		src: MiNoteReaction['id'] | MiNoteReaction,
 		me?: { id: MiUser['id'] } | null | undefined,
@@ -50,7 +48,6 @@ export class NoteReactionEntityService {
 		};
 	}
 
-	@bindThis
 	public async packMany(
 		reactions: MiNoteReaction[],
 		me?: { id: MiUser['id'] } | null | undefined,
@@ -64,7 +61,6 @@ export class NoteReactionEntityService {
 		return Promise.all(reactions.map(reaction => this.pack(reaction, me, opts, { packedUser: _userMap.get(reaction.userId) })));
 	}
 
-	@bindThis
 	public async packWithNote(
 		src: MiNoteReaction['id'] | MiNoteReaction,
 		me?: { id: MiUser['id'] } | null | undefined,
@@ -87,7 +83,6 @@ export class NoteReactionEntityService {
 		};
 	}
 
-	@bindThis
 	public async packManyWithNote(
 		reactions: MiNoteReaction[],
 		me?: { id: MiUser['id'] } | null | undefined,

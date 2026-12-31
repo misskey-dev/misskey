@@ -10,7 +10,7 @@ import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { IsNull } from 'typeorm';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import type { Config } from '@/config.js';
 import type { EmojisRepository, MiMeta, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
@@ -19,7 +19,6 @@ import * as Acct from '@/misc/acct.js';
 import { genIdenticon } from '@/misc/gen-identicon.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { LoggerService } from '@/core/LoggerService.js';
-import { bindThis } from '@/decorators.js';
 import { envOption } from '@/env.js';
 import { ActivityPubServerService } from './ActivityPubServerService.js';
 import { NodeinfoServerService } from './NodeinfoServerService.js';
@@ -66,14 +65,13 @@ export class ServerService implements OnApplicationShutdown {
 		private fileServerService: FileServerService,
 		private healthServerService: HealthServerService,
 		private clientServerService: ClientServerService,
-		private globalEventService: GlobalEventService,
+		private globalEventPublishService: GlobalEventPublishService,
 		private loggerService: LoggerService,
 		private oauth2ProviderService: OAuth2ProviderService,
 	) {
 		this.logger = this.loggerService.getLogger('server', 'gray');
 	}
 
-	@bindThis
 	public async launch(): Promise<void> {
 		const fastify = Fastify({
 			trustProxy: this.config.trustProxy,
@@ -244,7 +242,7 @@ export class ServerService implements OnApplicationShutdown {
 
 		fastify.register(this.clientServerService.createServer);
 
-		this.streamingApiServerService.attach(fastify.server);
+		await this.streamingApiServerService.attach(fastify.server);
 
 		const handleListenError = (err: unknown): void => {
 			switch ((err as NodeJS.ErrnoException).code) {
@@ -286,7 +284,6 @@ export class ServerService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	public async dispose(): Promise<void> {
 		await this.streamingApiServerService.detach();
 		// fastify@5 close() waits for upgraded WebSocket connections to drain.
@@ -307,7 +304,6 @@ export class ServerService implements OnApplicationShutdown {
 		return this.#fastify;
 	}
 
-	@bindThis
 	async onApplicationShutdown(signal: string): Promise<void> {
 		await this.dispose();
 	}

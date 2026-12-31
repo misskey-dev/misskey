@@ -8,7 +8,6 @@ import { DI } from '@/di-symbols.js';
 import type { NoteDraftsRepository } from '@/models/_.js';
 import type Logger from '@/logger.js';
 import { NotificationService } from '@/core/NotificationService.js';
-import { bindThis } from '@/decorators.js';
 import { NoteCreateService } from '@/core/NoteCreateService.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import type * as Bull from 'bullmq';
@@ -29,7 +28,6 @@ export class PostScheduledNoteProcessorService {
 		this.logger = this.queueLoggerService.logger.createSubLogger('post-scheduled-note');
 	}
 
-	@bindThis
 	public async process(job: Bull.Job<PostScheduledNoteJobData>): Promise<void> {
 		const draft = await this.noteDraftsRepository.findOne({
 			where: { id: job.data.noteDraftId },

@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { bindThis } from '@/decorators.js';
 import { isInstanceMuted } from '@/misc/is-instance-muted.js';
 import { isUserRelated } from '@/misc/is-user-related.js';
 import { isQuotePacked, isRenotePacked } from '@/misc/is-renote.js';
@@ -131,7 +130,6 @@ export default abstract class Channel {
 
 	public send(payload: { type: string, body: JsonValue }): void;
 	public send(type: string, payload: JsonValue): void;
-	@bindThis
 	public send(typeOrPayload: { type: string, body: JsonValue } | string, payload?: JsonValue) {
 		const type = payload === undefined ? (typeOrPayload as { type: string, body: JsonValue }).type : (typeOrPayload as string);
 		const body = payload === undefined ? (typeOrPayload as { type: string, body: JsonValue }).body : payload;

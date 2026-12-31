@@ -14,9 +14,8 @@ import type {
 } from '@/models/_.js';
 import type { MiUser } from '@/models/User.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { IdService } from '@/core/IdService.js';
 import { Serialized } from '@/types.js';
 import { ReversiGameEntityService } from './entities/ReversiGameEntityService.js';
@@ -34,23 +33,20 @@ export class ReversiService implements OnApplicationShutdown {
 		private reversiGamesRepository: ReversiGamesRepository,
 
 		private userEntityService: UserEntityService,
-		private globalEventService: GlobalEventService,
+		private globalEventPublishService: GlobalEventPublishService,
 		private reversiGameEntityService: ReversiGameEntityService,
 		private idService: IdService,
 	) {
 	}
 
-	@bindThis
 	private async cacheGame(game: MiReversiGame) {
 		await this.redisClient.setex(`reversi:game:cache:${game.id}`, 60 * 60, JSON.stringify(game));
 	}
 
-	@bindThis
 	private async deleteGameCache(gameId: MiReversiGame['id']) {
 		await this.redisClient.del(`reversi:game:cache:${gameId}`);
 	}
 
-	@bindThis
 	private getBakeProps(game: MiReversiGame) {
 		return {
 			startedAt: game.startedAt,
@@ -78,7 +74,6 @@ export class ReversiService implements OnApplicationShutdown {
 		} satisfies Partial<MiReversiGame>;
 	}
 
-	@bindThis
 	public async matchSpecificUser(me: MiUser, targetUser: MiUser, multiple = false): Promise<MiReversiGame | null> {
 		if (targetUser.id === me.id) {
 			throw new Error('You cannot match yourself.');
@@ -122,14 +117,13 @@ export class ReversiService implements OnApplicationShutdown {
 		redisPipeline.expire(`reversi:matchSpecific:${targetUser.id}`, 120, 'NX');
 		await redisPipeline.exec();
 
-		this.globalEventService.publishReversiStream(targetUser.id, 'invited', {
+		this.globalEventPublishService.publishReversiStream(targetUser.id, 'invited', {
 			user: await this.userEntityService.pack(me, targetUser),
 		});
 
 		return null;
 	}
 
-	@bindThis
 	public async matchAnyUser(me: MiUser, options: { noIrregularRules: boolean }, multiple = false): Promise<MiReversiGame | null> {
 		if (!multiple) {
 			// 既にマッチしている対局が無いか探す(3分以内)
@@ -200,17 +194,14 @@ export class ReversiService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	public async matchSpecificUserCancel(user: MiUser, targetUserId: MiUser['id']) {
 		await this.redisClient.zrem(`reversi:matchSpecific:${targetUserId}`, user.id);
 	}
 
-	@bindThis
 	public async matchAnyUserCancel(user: MiUser) {
 		await this.redisClient.zrem('reversi:matchAny', user.id, user.id + ':noIrregularRules');
 	}
 
-	@bindThis
 	public async gameReady(gameId: MiReversiGame['id'], user: MiUser, ready: boolean) {
 		const game = await this.get(gameId);
 		if (game == null) throw new Error('game not found');
@@ -225,7 +216,7 @@ export class ReversiService implements OnApplicationShutdown {
 			};
 			this.cacheGame(updatedGame);
 
-			this.globalEventService.publishReversiGameStream(game.id, 'changeReadyStates', {
+			this.globalEventPublishService.publishReversiGameStream(game.id, 'changeReadyStates', {
 				user1: ready,
 				user2: updatedGame.user2Ready,
 			});
@@ -238,7 +229,7 @@ export class ReversiService implements OnApplicationShutdown {
 			};
 			this.cacheGame(updatedGame);
 
-			this.globalEventService.publishReversiGameStream(game.id, 'changeReadyStates', {
+			this.globalEventPublishService.publishReversiGameStream(game.id, 'changeReadyStates', {
 				user1: updatedGame.user1Ready,
 				user2: ready,
 			});
@@ -260,7 +251,6 @@ export class ReversiService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	private async matched(parentId: MiUser['id'], childId: MiUser['id'], options: { noIrregularRules: boolean; }): Promise<MiReversiGame> {
 		const game = await this.reversiGamesRepository.insertOne({
 			id: this.idService.gen(),
@@ -284,12 +274,11 @@ export class ReversiService implements OnApplicationShutdown {
 		this.cacheGame(game);
 
 		const packed = await this.reversiGameEntityService.packDetail(game);
-		this.globalEventService.publishReversiStream(parentId, 'matched', { game: packed });
+		this.globalEventPublishService.publishReversiStream(parentId, 'matched', { game: packed });
 
 		return game;
 	}
 
-	@bindThis
 	private async startGame(game: MiReversiGame) {
 		if (!Reversi.isValidMap(game.map)) {
 			const updatedGame = {
@@ -299,7 +288,7 @@ export class ReversiService implements OnApplicationShutdown {
 			};
 			await this.cacheGame(updatedGame);
 
-			this.globalEventService.publishReversiGameStream(game.id, 'changeReadyStates', {
+			this.globalEventPublishService.publishReversiGameStream(game.id, 'changeReadyStates', {
 				user1: false,
 				user2: false,
 			});
@@ -358,12 +347,11 @@ export class ReversiService implements OnApplicationShutdown {
 
 		this.redisClient.setex(`reversi:game:turnTimer:${game.id}:1`, updatedGame.timeLimitForEachTurn, '');
 
-		this.globalEventService.publishReversiGameStream(game.id, 'started', {
+		this.globalEventPublishService.publishReversiGameStream(game.id, 'started', {
 			game: await this.reversiGameEntityService.packDetail(updatedGame),
 		});
 	}
 
-	@bindThis
 	private async endGame(game: MiReversiGame, winnerId: MiUser['id'] | null, reason: 'surrender' | 'timeout' | null) {
 		const updatedGame = await this.reversiGamesRepository.createQueryBuilder().update()
 			.set({
@@ -383,13 +371,12 @@ export class ReversiService implements OnApplicationShutdown {
 		updatedGame.user2 = game.user2;
 		this.cacheGame(updatedGame);
 
-		this.globalEventService.publishReversiGameStream(game.id, 'ended', {
+		this.globalEventPublishService.publishReversiGameStream(game.id, 'ended', {
 			winnerId: winnerId,
 			game: await this.reversiGameEntityService.packDetail(updatedGame),
 		});
 	}
 
-	@bindThis
 	public async getInvitations(user: MiUser): Promise<MiUser['id'][]> {
 		const invitations = await this.redisClient.zrange(
 			`reversi:matchSpecific:${user.id}`,
@@ -399,13 +386,11 @@ export class ReversiService implements OnApplicationShutdown {
 		return invitations;
 	}
 
-	@bindThis
 	public isValidReversiUpdateKey(key: unknown): key is typeof reversiUpdateKeys[number] {
 		if (typeof key !== 'string') return false;
 		return (reversiUpdateKeys as string[]).includes(key);
 	}
 
-	@bindThis
 	public isValidReversiUpdateValue<K extends typeof reversiUpdateKeys[number]>(key: K, value: unknown): value is MiReversiGame[K] {
 		switch (key) {
 			case 'map':
@@ -425,7 +410,6 @@ export class ReversiService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	public async updateSettings<K extends typeof reversiUpdateKeys[number]>(gameId: MiReversiGame['id'], user: MiUser, key: K, value: MiReversiGame[K]) {
 		const game = await this.get(gameId);
 		if (game == null) throw new Error('game not found');
@@ -440,14 +424,13 @@ export class ReversiService implements OnApplicationShutdown {
 		};
 		this.cacheGame(updatedGame);
 
-		this.globalEventService.publishReversiGameStream(game.id, 'updateSettings', {
+		this.globalEventPublishService.publishReversiGameStream(game.id, 'updateSettings', {
 			userId: user.id,
 			key: key,
 			value: value,
 		});
 	}
 
-	@bindThis
 	public async putStoneToGame(gameId: MiReversiGame['id'], user: MiUser, pos: number, id?: string | null) {
 		const game = await this.get(gameId);
 		if (game == null) throw new Error('game not found');
@@ -495,7 +478,7 @@ export class ReversiService implements OnApplicationShutdown {
 		};
 		this.cacheGame(updatedGame);
 
-		this.globalEventService.publishReversiGameStream(game.id, 'log', {
+		this.globalEventPublishService.publishReversiGameStream(game.id, 'log', {
 			...log,
 			id: id ?? null,
 		});
@@ -516,7 +499,6 @@ export class ReversiService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	public async surrender(gameId: MiReversiGame['id'], user: MiUser) {
 		const game = await this.get(gameId);
 		if (game == null) throw new Error('game not found');
@@ -528,7 +510,6 @@ export class ReversiService implements OnApplicationShutdown {
 		await this.endGame(game, winnerId, 'surrender');
 	}
 
-	@bindThis
 	public async checkTimeout(gameId: MiReversiGame['id']) {
 		const game = await this.get(gameId);
 		if (game == null) throw new Error('game not found');
@@ -553,7 +534,6 @@ export class ReversiService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	public async cancelGame(gameId: MiReversiGame['id'], user: MiUser) {
 		const game = await this.get(gameId);
 		if (game == null) throw new Error('game not found');
@@ -563,12 +543,11 @@ export class ReversiService implements OnApplicationShutdown {
 		await this.reversiGamesRepository.delete(game.id);
 		this.deleteGameCache(game.id);
 
-		this.globalEventService.publishReversiGameStream(game.id, 'canceled', {
+		this.globalEventPublishService.publishReversiGameStream(game.id, 'canceled', {
 			userId: user.id,
 		});
 	}
 
-	@bindThis
 	public async get(id: MiReversiGame['id']): Promise<MiReversiGame | null> {
 		const cached = await this.redisClient.get(`reversi:game:cache:${id}`);
 		if (cached != null) {
@@ -610,7 +589,6 @@ export class ReversiService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	public async checkCrc(gameId: MiReversiGame['id'], crc32: string | number) {
 		const game = await this.get(gameId);
 		if (game == null) throw new Error('game not found');
@@ -622,11 +600,9 @@ export class ReversiService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	public dispose(): void {
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

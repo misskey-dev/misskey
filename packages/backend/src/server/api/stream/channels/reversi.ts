@@ -4,7 +4,6 @@
  */
 
 import { Inject, Injectable, Scope } from '@nestjs/common';
-import { bindThis } from '@/decorators.js';
 import type { JsonObject } from '@/misc/json-value.js';
 import Channel, { type ChannelRequest } from '../channel.js';
 import { REQUEST } from '@nestjs/core';
@@ -23,14 +22,14 @@ export class ReversiChannel extends Channel {
 		super(request);
 	}
 
-	@bindThis
+	private readonly onEvent = this.send.bind(this);
+
 	public async init(params: JsonObject) {
-		this.subscriber.on(`reversiStream:${this.user!.id}`, this.send);
+		this.subscriber.on(`reversiStream:${this.user!.id}`, this.onEvent);
 	}
 
-	@bindThis
 	public dispose() {
 		// Unsubscribe events
-		this.subscriber.off(`reversiStream:${this.user!.id}`, this.send);
+		this.subscriber.off(`reversiStream:${this.user!.id}`, this.onEvent);
 	}
 }

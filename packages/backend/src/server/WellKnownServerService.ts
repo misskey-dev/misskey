@@ -13,7 +13,6 @@ import { escapeAttribute, escapeValue } from '@/misc/prelude/xml.js';
 import type { MiUser } from '@/models/User.js';
 import * as Acct from '@/misc/acct.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
-import { bindThis } from '@/decorators.js';
 import { NodeinfoServerService } from './NodeinfoServerService.js';
 import { negotiateMediaType } from './negotiate-media-type.js';
 import { OAuth2ProviderService } from './oauth/OAuth2ProviderService.js';
@@ -35,12 +34,9 @@ export class WellKnownServerService {
 		private nodeinfoServerService: NodeinfoServerService,
 		private userEntityService: UserEntityService,
 		private oauth2ProviderService: OAuth2ProviderService,
-	) {
-		//this.createServer = this.createServer.bind(this);
-	}
+	) {}
 
-	@bindThis
-	public createServer(fastify: FastifyInstance, options: FastifyPluginOptions, done: (err?: Error) => void) {
+	public readonly createServer = (fastify: FastifyInstance, options: FastifyPluginOptions, done: (err?: Error) => void) => {
 		const XRD = (...x: { element: string, value?: string, attributes?: Record<string, string> }[]) =>
 			`<?xml version="1.0" encoding="UTF-8"?><XRD xmlns="http://docs.oasis-open.org/ns/xri/xrd-1.0">${x.map(({ element, value, attributes }) =>
 				`<${
@@ -196,5 +192,5 @@ export class WellKnownServerService {
 		});
 
 		done();
-	}
+	};
 }

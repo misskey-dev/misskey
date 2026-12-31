@@ -8,7 +8,6 @@ import { DI } from '@/di-symbols.js';
 import type { AbuseUserReportsRepository } from '@/models/_.js';
 import { awaitAll } from '@/misc/prelude/await-all.js';
 import type { MiAbuseUserReport } from '@/models/AbuseUserReport.js';
-import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { UserEntityService } from './UserEntityService.js';
@@ -24,7 +23,6 @@ export class AbuseUserReportEntityService {
 	) {
 	}
 
-	@bindThis
 	public async pack(
 		src: MiAbuseUserReport['id'] | MiAbuseUserReport,
 		hint?: {
@@ -58,7 +56,6 @@ export class AbuseUserReportEntityService {
 		});
 	}
 
-	@bindThis
 	public async packMany(
 		reports: MiAbuseUserReport[],
 	) {

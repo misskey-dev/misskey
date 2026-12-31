@@ -13,7 +13,6 @@ import type { } from '@/models/Blocking.js';
 import type { MiUser } from '@/models/User.js';
 import type { MiPage } from '@/models/Page.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
-import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
 import { MAX_PAGE_BLOCK_DEPTH, MAX_PAGE_BLOCKS } from '@/const.js';
 import { UserEntityService } from './UserEntityService.js';
@@ -37,7 +36,6 @@ export class PageEntityService {
 	) {
 	}
 
-	@bindThis
 	public async pack(
 		src: MiPage['id'] | MiPage,
 		me?: { id: MiUser['id'] } | null | undefined,
@@ -129,7 +127,6 @@ export class PageEntityService {
 		});
 	}
 
-	@bindThis
 	public async packMany(
 		pages: MiPage[],
 		me?: { id: MiUser['id'] } | null | undefined,

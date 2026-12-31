@@ -4,17 +4,17 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import * as Redis from 'ioredis';
 import type { MiUser, SystemWebhooksRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
-import { GlobalEvents, GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
+import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
 import { MiSystemWebhook, type SystemWebhookEventType } from '@/models/SystemWebhook.js';
 import { IdService } from '@/core/IdService.js';
 import { QueueService } from '@/core/QueueService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import Logger from '@/logger.js';
+import type { DeepReadonly } from '@/types.js';
 import { Packed } from '@/misc/json-schema.js';
 import { AbuseReportResolveType } from '@/models/AbuseUserReport.js';
 import { ModeratorInactivityRemainingTime } from '@/queue/processors/CheckModeratorsActivityProcessorService.js';
@@ -50,23 +50,22 @@ export type SystemWebhookPayload<T extends SystemWebhookEventType> =
 
 @Injectable()
 export class SystemWebhookService implements OnApplicationShutdown {
+	private readonly unsubscribe: () => void;
 	private activeSystemWebhooksFetched = false;
-	private activeSystemWebhooks: MiSystemWebhook[] = [];
+	private activeSystemWebhooks: DeepReadonly<MiSystemWebhook>[] = [];
 
 	constructor(
-		@Inject(DI.redisForSub)
-		private redisForSub: Redis.Redis,
 		@Inject(DI.systemWebhooksRepository)
 		private systemWebhooksRepository: SystemWebhooksRepository,
 		private idService: IdService,
 		private queueService: QueueService,
 		private moderationLogService: ModerationLogService,
-		private globalEventService: GlobalEventService,
+		private globalEventPublishService: GlobalEventPublishService,
+		globalEventSubscribeService: GlobalEventSubscribeService,
 	) {
-		this.redisForSub.on('message', this.onMessage);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(event => this.onInternalEvent(event));
 	}
 
-	@bindThis
 	public async fetchActiveSystemWebhooks() {
 		if (!this.activeSystemWebhooksFetched) {
 			this.activeSystemWebhooks = await this.systemWebhooksRepository.findBy({
@@ -81,7 +80,6 @@ export class SystemWebhookService implements OnApplicationShutdown {
 	/**
 	 * SystemWebhook の一覧を取得する.
 	 */
-	@bindThis
 	public fetchSystemWebhooks(params?: {
 		ids?: MiSystemWebhook['id'][];
 		isActive?: MiSystemWebhook['isActive'];
@@ -106,7 +104,6 @@ export class SystemWebhookService implements OnApplicationShutdown {
 	/**
 	 * SystemWebhook を作成する.
 	 */
-	@bindThis
 	public async createSystemWebhook(
 		params: {
 			isActive: MiSystemWebhook['isActive'];
@@ -124,7 +121,7 @@ export class SystemWebhookService implements OnApplicationShutdown {
 		});
 
 		const webhook = await this.systemWebhooksRepository.findOneByOrFail({ id });
-		this.globalEventService.publishInternalEvent('systemWebhookCreated', webhook);
+		this.globalEventPublishService.publishInternalEvent('systemWebhookCreated', webhook);
 		this.moderationLogService
 			.log(updater, 'createSystemWebhook', {
 				systemWebhookId: webhook.id,
@@ -137,7 +134,6 @@ export class SystemWebhookService implements OnApplicationShutdown {
 	/**
 	 * SystemWebhook を更新する.
 	 */
-	@bindThis
 	public async updateSystemWebhook(
 		params: {
 			id: MiSystemWebhook['id'];
@@ -160,7 +156,7 @@ export class SystemWebhookService implements OnApplicationShutdown {
 		});
 
 		const afterEntity = await this.systemWebhooksRepository.findOneByOrFail({ id: beforeEntity.id });
-		this.globalEventService.publishInternalEvent('systemWebhookUpdated', afterEntity);
+		this.globalEventPublishService.publishInternalEvent('systemWebhookUpdated', afterEntity);
 		this.moderationLogService
 			.log(updater, 'updateSystemWebhook', {
 				systemWebhookId: beforeEntity.id,
@@ -174,12 +170,11 @@ export class SystemWebhookService implements OnApplicationShutdown {
 	/**
 	 * SystemWebhook を削除する.
 	 */
-	@bindThis
 	public async deleteSystemWebhook(id: MiSystemWebhook['id'], updater: MiUser) {
 		const webhook = await this.systemWebhooksRepository.findOneByOrFail({ id });
 		await this.systemWebhooksRepository.delete(id);
 
-		this.globalEventService.publishInternalEvent('systemWebhookDeleted', webhook);
+		this.globalEventPublishService.publishInternalEvent('systemWebhookDeleted', webhook);
 		this.moderationLogService
 			.log(updater, 'deleteSystemWebhook', {
 				systemWebhookId: webhook.id,
@@ -191,7 +186,6 @@ export class SystemWebhookService implements OnApplicationShutdown {
 	 * SystemWebhook をWebhook配送キューに追加する
 	 * @see QueueService.systemWebhookDeliver
 	 */
-	@bindThis
 	public async enqueueSystemWebhook<T extends SystemWebhookEventType>(
 		type: T,
 		content: SystemWebhookPayload<T>,
@@ -210,14 +204,7 @@ export class SystemWebhookService implements OnApplicationShutdown {
 		);
 	}
 
-	@bindThis
-	private async onMessage(_: string, data: string): Promise<void> {
-		const obj = JSON.parse(data);
-		if (obj.channel !== 'internal') {
-			return;
-		}
-
-		const { type, body } = obj.message as GlobalEvents['internal']['payload'];
+	private onInternalEvent({ type, body }: InternalEvent): void {
 		switch (type) {
 			case 'systemWebhookCreated': {
 				if (body.isActive) {
@@ -247,12 +234,10 @@ export class SystemWebhookService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	public dispose(): void {
-		this.redisForSub.off('message', this.onMessage);
+		this.unsubscribe();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

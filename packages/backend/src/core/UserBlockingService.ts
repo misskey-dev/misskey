@@ -10,7 +10,7 @@ import { IdService } from '@/core/IdService.js';
 import type { MiUser } from '@/models/User.js';
 import type { MiBlocking } from '@/models/Blocking.js';
 import { QueueService } from '@/core/QueueService.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { DI } from '@/di-symbols.js';
 import type { FollowRequestsRepository, BlockingsRepository, ChatRoomsRepository, ChatRoomInvitationsRepository } from '@/models/_.js';
 import Logger from '@/logger.js';
@@ -18,7 +18,6 @@ import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { UserWebhookService } from '@/core/UserWebhookService.js';
-import { bindThis } from '@/decorators.js';
 import { CacheService } from '@/core/CacheService.js';
 import { UserFollowingService } from '@/core/UserFollowingService.js';
 import { UserListService } from '@/core/UserListService.js';
@@ -48,7 +47,7 @@ export class UserBlockingService implements OnModuleInit {
 		private userListService: UserListService,
 		private idService: IdService,
 		private queueService: QueueService,
-		private globalEventService: GlobalEventService,
+		private globalEventPublishService: GlobalEventPublishService,
 		private webhookService: UserWebhookService,
 		private apRendererService: ApRendererService,
 		private loggerService: LoggerService,
@@ -60,7 +59,6 @@ export class UserBlockingService implements OnModuleInit {
 		this.userFollowingService = this.moduleRef.get('UserFollowingService');
 	}
 
-	@bindThis
 	public async block(blocker: MiUser, blockee: MiUser, silent = false) {
 		await Promise.all([
 			this.cancelRequest(blocker, blockee, silent),
@@ -86,7 +84,7 @@ export class UserBlockingService implements OnModuleInit {
 		this.cacheService.userBlockingCache.refresh(blocker.id);
 		this.cacheService.userBlockedCache.refresh(blockee.id);
 
-		this.globalEventService.publishInternalEvent('blockingCreated', {
+		this.globalEventPublishService.publishInternalEvent('blockingCreated', {
 			blockerId: blocker.id,
 			blockeeId: blockee.id,
 		});
@@ -97,7 +95,6 @@ export class UserBlockingService implements OnModuleInit {
 		}
 	}
 
-	@bindThis
 	private async cancelRequest(follower: MiUser, followee: MiUser, silent = false) {
 		const request = await this.followRequestsRepository.findOneBy({
 			followeeId: followee.id,
@@ -116,14 +113,14 @@ export class UserBlockingService implements OnModuleInit {
 		if (this.userEntityService.isLocalUser(followee)) {
 			this.userEntityService.pack(followee, followee, {
 				schema: 'MeDetailed',
-			}).then(packed => this.globalEventService.publishMainStream(followee.id, 'meUpdated', packed));
+			}).then(packed => this.globalEventPublishService.publishMainStream(followee.id, 'meUpdated', packed));
 		}
 
 		if (this.userEntityService.isLocalUser(follower) && !silent) {
 			this.userEntityService.pack(followee, follower, {
 				schema: 'UserDetailedNotMe',
 			}).then(async packed => {
-				this.globalEventService.publishMainStream(follower.id, 'unfollow', packed);
+				this.globalEventPublishService.publishMainStream(follower.id, 'unfollow', packed);
 				this.webhookService.enqueueUserWebhook(follower.id, 'unfollow', { user: packed });
 			});
 		}
@@ -141,7 +138,6 @@ export class UserBlockingService implements OnModuleInit {
 		}
 	}
 
-	@bindThis
 	private async removeRoomInvitations(roomOwner: MiUser, user: MiUser) {
 		const rooms = await this.chatRoomsRepository.find({
 			select: { id: true },
@@ -158,7 +154,6 @@ export class UserBlockingService implements OnModuleInit {
 		});
 	}
 
-	@bindThis
 	public async unblock(blocker: MiUser, blockee: MiUser) {
 		const blocking = await this.blockingsRepository.findOneBy({
 			blockerId: blocker.id,
@@ -180,7 +175,7 @@ export class UserBlockingService implements OnModuleInit {
 		this.cacheService.userBlockingCache.refresh(blocker.id);
 		this.cacheService.userBlockedCache.refresh(blockee.id);
 
-		this.globalEventService.publishInternalEvent('blockingDeleted', {
+		this.globalEventPublishService.publishInternalEvent('blockingDeleted', {
 			blockerId: blocker.id,
 			blockeeId: blockee.id,
 		});
@@ -192,7 +187,6 @@ export class UserBlockingService implements OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public async checkBlocked(blockerId: MiUser['id'], blockeeId: MiUser['id']): Promise<boolean> {
 		return (await this.cacheService.userBlockingCache.fetch(blockerId)).has(blockeeId);
 	}

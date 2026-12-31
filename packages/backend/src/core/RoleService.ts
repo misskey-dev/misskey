@@ -19,17 +19,17 @@ import { MemoryKVCache, MemorySingleCache } from '@/misc/cache.js';
 import type { MiUser } from '@/models/User.js';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import { CacheService } from '@/core/CacheService.js';
 import type { RoleCondFormulaValue } from '@/models/Role.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
-import type { GlobalEvents } from '@/core/GlobalEventService.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { IdService } from '@/core/IdService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
 import { NotificationService } from '@/core/NotificationService.js';
+import type { DeepReadonly } from '@/types.js';
 import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 
 // misskey-js の rolePolicies と同期すべし
@@ -125,7 +125,8 @@ export const DEFAULT_POLICIES: RolePolicies = {
 
 @Injectable()
 export class RoleService implements OnApplicationShutdown, OnModuleInit {
-	private rolesCache: MemorySingleCache<MiRole[]>;
+	private readonly unsubscribe: () => void;
+	private rolesCache: MemorySingleCache<DeepReadonly<MiRole>[]>;
 	private roleAssignmentByUserIdCache: MemoryKVCache<MiRoleAssignment[]>;
 	private notificationService: NotificationService;
 
@@ -144,9 +145,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		@Inject(DI.redisForTimelines)
 		private redisForTimelines: Redis.Redis,
 
-		@Inject(DI.redisForSub)
-		private redisForSub: Redis.Redis,
-
 		@Inject(DI.usersRepository)
 		private usersRepository: UsersRepository,
 
@@ -158,87 +156,81 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 
 		private cacheService: CacheService,
 		private userEntityService: UserEntityService,
-		private globalEventService: GlobalEventService,
+		private globalEventPublishService: GlobalEventPublishService,
 		private idService: IdService,
 		private moderationLogService: ModerationLogService,
 		private fanoutTimelineService: FanoutTimelineService,
+		globalEventSubscribeService: GlobalEventSubscribeService,
 	) {
-		this.rolesCache = new MemorySingleCache<MiRole[]>(1000 * 60 * 60); // 1h
+		this.rolesCache = new MemorySingleCache<DeepReadonly<MiRole>[]>(1000 * 60 * 60); // 1h
 		this.roleAssignmentByUserIdCache = new MemoryKVCache<MiRoleAssignment[]>(1000 * 60 * 5); // 5m
 
-		this.redisForSub.on('message', this.onMessage);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(event => this.onInternalEvent(event));
 	}
 
 	async onModuleInit() {
 		this.notificationService = this.moduleRef.get(NotificationService.name);
 	}
 
-	@bindThis
-	private async onMessage(_: string, data: string): Promise<void> {
-		const obj = JSON.parse(data);
-
-		if (obj.channel === 'internal') {
-			const { type, body } = obj.message as GlobalEvents['internal']['payload'];
-			switch (type) {
-				case 'roleCreated': {
-					const cached = this.rolesCache.get();
-					if (cached) {
-						cached.push({
+	private onInternalEvent({ type, body }: InternalEvent): void {
+		switch (type) {
+			case 'roleCreated': {
+				const cached = this.rolesCache.get();
+				if (cached) {
+					cached.push({
+						...body,
+						updatedAt: new Date(body.updatedAt),
+						lastUsedAt: new Date(body.lastUsedAt),
+					});
+				}
+				break;
+			}
+			case 'roleUpdated': {
+				const cached = this.rolesCache.get();
+				if (cached) {
+					const i = cached.findIndex(x => x.id === body.id);
+					if (i > -1) {
+						cached[i] = {
 							...body,
 							updatedAt: new Date(body.updatedAt),
 							lastUsedAt: new Date(body.lastUsedAt),
-						});
+						};
 					}
-					break;
 				}
-				case 'roleUpdated': {
-					const cached = this.rolesCache.get();
-					if (cached) {
-						const i = cached.findIndex(x => x.id === body.id);
-						if (i > -1) {
-							cached[i] = {
-								...body,
-								updatedAt: new Date(body.updatedAt),
-								lastUsedAt: new Date(body.lastUsedAt),
-							};
-						}
-					}
-					break;
-				}
-				case 'roleDeleted': {
-					const cached = this.rolesCache.get();
-					if (cached) {
-						this.rolesCache.set(cached.filter(x => x.id !== body.id));
-					}
-					break;
-				}
-				case 'userRoleAssigned': {
-					const cached = this.roleAssignmentByUserIdCache.get(body.userId);
-					if (cached) {
-						cached.push({ // TODO: このあたりのデシリアライズ処理は各modelファイル内に関数としてexportしたい
-							...body,
-							expiresAt: body.expiresAt ? new Date(body.expiresAt) : null,
-							user: null, // joinなカラムは通常取ってこないので
-							role: null, // joinなカラムは通常取ってこないので
-						});
-					}
-					break;
-				}
-				case 'userRoleUnassigned': {
-					const cached = this.roleAssignmentByUserIdCache.get(body.userId);
-					if (cached) {
-						this.roleAssignmentByUserIdCache.set(body.userId, cached.filter(x => x.id !== body.id));
-					}
-					break;
-				}
-				default:
-					break;
+				break;
 			}
+			case 'roleDeleted': {
+				const cached = this.rolesCache.get();
+				if (cached) {
+					this.rolesCache.set(cached.filter(x => x.id !== body.id));
+				}
+				break;
+			}
+			case 'userRoleAssigned': {
+				const cached = this.roleAssignmentByUserIdCache.get(body.userId);
+				if (cached) {
+					cached.push({ // TODO: このあたりのデシリアライズ処理は各modelファイル内に関数としてexportしたい
+						...body,
+						expiresAt: body.expiresAt ? new Date(body.expiresAt) : null,
+						user: null, // joinなカラムは通常取ってこないので
+						role: null, // joinなカラムは通常取ってこないので
+					});
+				}
+				break;
+			}
+			case 'userRoleUnassigned': {
+				const cached = this.roleAssignmentByUserIdCache.get(body.userId);
+				if (cached) {
+					this.roleAssignmentByUserIdCache.set(body.userId, cached.filter(x => x.id !== body.id));
+				}
+				break;
+			}
+			default:
+				break;
 		}
 	}
 
-	@bindThis
-	private evalCond(user: MiUser, roles: MiRole[], value: RoleCondFormulaValue): boolean {
+	private evalCond(user: MiUser, roles: DeepReadonly<MiRole>[], value: DeepReadonly<RoleCondFormulaValue>): boolean {
 		try {
 			switch (value.type) {
 				// ～かつ～
@@ -326,13 +318,11 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public async getRoles() {
 		const roles = await this.rolesCache.fetch(() => this.rolesRepository.findBy({}));
 		return roles;
 	}
 
-	@bindThis
 	public async getUserAssigns(userId: MiUser['id']) {
 		const now = Date.now();
 		let assigns = await this.roleAssignmentByUserIdCache.fetch(userId, () => this.roleAssignmentsRepository.findBy({ userId }));
@@ -341,7 +331,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		return assigns;
 	}
 
-	@bindThis
 	public async getUserRoles(userId: MiUser['id']) {
 		const roles = await this.rolesCache.fetch(() => this.rolesRepository.findBy({}));
 		const assigns = await this.getUserAssigns(userId);
@@ -354,7 +343,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	/**
 	 * 指定ユーザーのバッジロール一覧取得
 	 */
-	@bindThis
 	public async getUserBadgeRoles(userId: MiUser['id']) {
 		const now = Date.now();
 		let assigns = await this.roleAssignmentByUserIdCache.fetch(userId, () => this.roleAssignmentsRepository.findBy({ userId }));
@@ -373,7 +361,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public async getUserPolicies(userId: MiUser['id'] | null): Promise<RolePolicies> {
 		const basePolicies = { ...DEFAULT_POLICIES, ...this.meta.policies };
 
@@ -455,19 +442,16 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		};
 	}
 
-	@bindThis
 	public async isModerator(user: { id: MiUser['id'] } | null): Promise<boolean> {
 		if (user == null) return false;
 		return (this.meta.rootUserId === user.id) || (await this.getUserRoles(user.id)).some(r => r.isModerator || r.isAdministrator);
 	}
 
-	@bindThis
 	public async isAdministrator(user: { id: MiUser['id'] } | null): Promise<boolean> {
 		if (user == null) return false;
 		return (this.meta.rootUserId === user.id) || (await this.getUserRoles(user.id)).some(r => r.isAdministrator);
 	}
 
-	@bindThis
 	public async isExplorable(role: { id: MiRole['id'] } | null): Promise<boolean> {
 		if (role == null) return false;
 		const check = await this.rolesRepository.findOneBy({ id: role.id });
@@ -482,7 +466,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	 * @param opts.includeRoot rootユーザも含めるか(デフォルト: false)
 	 * @param opts.excludeExpire 期限切れのロールを除外するか(デフォルト: false)
 	 */
-	@bindThis
 	public async getModeratorIds(opts?: {
 		includeAdmins?: boolean,
 		includeRoot?: boolean,
@@ -520,7 +503,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		return [...resultSet].sort((x, y) => x.localeCompare(y));
 	}
 
-	@bindThis
 	public async getModerators(opts?: {
 		includeAdmins?: boolean,
 		includeRoot?: boolean,
@@ -534,7 +516,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 			: [];
 	}
 
-	@bindThis
 	public async getAdministratorIds(): Promise<MiUser['id'][]> {
 		const roles = await this.rolesCache.fetch(() => this.rolesRepository.findBy({}));
 		const administratorRoles = roles.filter(r => r.isAdministrator);
@@ -546,7 +527,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		return [...new Set(assigns.map(a => a.userId))].sort((x, y) => x.localeCompare(y));
 	}
 
-	@bindThis
 	public async getAdministrators(): Promise<MiUser[]> {
 		const ids = await this.getAdministratorIds();
 		const users = ids.length > 0 ? await this.usersRepository.findBy({
@@ -555,7 +535,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		return users;
 	}
 
-	@bindThis
 	public async assign(userId: MiUser['id'], roleId: MiRole['id'], expiresAt: Date | null = null, moderator?: MiUser): Promise<void> {
 		const now = Date.now();
 
@@ -588,7 +567,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 			lastUsedAt: new Date(),
 		});
 
-		this.globalEventService.publishInternalEvent('userRoleAssigned', created);
+		this.globalEventPublishService.publishInternalEvent('userRoleAssigned', created);
 
 		const user = await this.usersRepository.findOneByOrFail({ id: userId });
 
@@ -610,7 +589,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public async unassign(userId: MiUser['id'], roleId: MiRole['id'], moderator?: MiUser): Promise<void> {
 		const now = new Date();
 
@@ -631,7 +609,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 			lastUsedAt: now,
 		});
 
-		this.globalEventService.publishInternalEvent('userRoleUnassigned', existing);
+		this.globalEventPublishService.publishInternalEvent('userRoleUnassigned', existing);
 
 		if (moderator) {
 			const [user, role] = await Promise.all([
@@ -648,21 +626,23 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public async addNoteToRoleTimeline(note: Packed<'Note'>): Promise<void> {
-		const roles = await this.getUserRoles(note.userId);
+		if (note.visibility !== 'public') return;
 
-		const redisPipeline = this.redisForTimelines.pipeline();
+		const roles = await this.getUserRoles(note.userId);
+		let redisPipeline: Redis.ChainableCommander | undefined;
 
 		for (const role of roles) {
+			if (!role.isPublic || !role.isExplorable) continue;
+
+			redisPipeline ??= this.redisForTimelines.pipeline();
 			this.fanoutTimelineService.push(`roleTimeline:${role.id}`, note.id, 1000, redisPipeline);
-			this.globalEventService.publishRoleTimelineStream(role.id, 'note', note);
+			this.globalEventPublishService.publishRoleTimelineStream(role.id, 'note', note);
 		}
 
-		redisPipeline.exec();
+		redisPipeline?.exec();
 	}
 
-	@bindThis
 	public async create(values: Partial<MiRole>, moderator?: MiUser): Promise<MiRole> {
 		const date = new Date();
 		const created = await this.rolesRepository.insertOne({
@@ -686,7 +666,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 			policies: values.policies,
 		});
 
-		this.globalEventService.publishInternalEvent('roleCreated', created);
+		this.globalEventPublishService.publishInternalEvent('roleCreated', created);
 
 		if (moderator) {
 			this.moderationLogService.log(moderator, 'createRole', {
@@ -698,7 +678,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		return created;
 	}
 
-	@bindThis
 	public async update(role: MiRole, params: Partial<MiRole>, moderator?: MiUser): Promise<void> {
 		const date = new Date();
 		await this.rolesRepository.update(role.id, {
@@ -707,7 +686,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		});
 
 		const updated = await this.rolesRepository.findOneByOrFail({ id: role.id });
-		this.globalEventService.publishInternalEvent('roleUpdated', updated);
+		this.globalEventPublishService.publishInternalEvent('roleUpdated', updated);
 
 		if (moderator) {
 			this.moderationLogService.log(moderator, 'updateRole', {
@@ -718,10 +697,9 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public async delete(role: MiRole, moderator?: MiUser): Promise<void> {
 		await this.rolesRepository.delete({ id: role.id });
-		this.globalEventService.publishInternalEvent('roleDeleted', role);
+		this.globalEventPublishService.publishInternalEvent('roleDeleted', role);
 
 		if (moderator) {
 			this.moderationLogService.log(moderator, 'deleteRole', {
@@ -731,13 +709,11 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public dispose(): void {
-		this.redisForSub.off('message', this.onMessage);
+		this.unsubscribe();
 		this.roleAssignmentByUserIdCache.dispose();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

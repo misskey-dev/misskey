@@ -12,11 +12,10 @@ import { isJsonObject } from '@/misc/json-value.js';
 import type { JsonObject, JsonValue } from '@/misc/json-value.js';
 import { ChannelMutingService } from '@/core/ChannelMutingService.js';
 import { ChannelFollowingService } from '@/core/ChannelFollowingService.js';
-import type { GlobalEvents, StreamEventEmitter } from '@/core/GlobalEventService.js';
+import type { GlobalEvents, StreamEventEmitter } from '@/core/GlobalEventPublishService.js';
 import { MiFollowing, MiUserProfile } from '@/models/_.js';
 import type { MiMeta } from '@/models/_.js';
 import { CacheService } from '@/core/CacheService.js';
-import { bindThis } from '@/decorators.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { RoleService } from '@/core/RoleService.js';
 import { AuthenticateService } from '@/server/api/AuthenticateService.js';
@@ -95,7 +94,6 @@ export default class Connection {
 		if (request.credential) this.credential = request.credential;
 	}
 
-	@bindThis
 	public async fetch() {
 		if (this.user == null) return;
 		if (this.credential != null && Date.now() - this.createdAt >= CREDENTIAL_REVALIDATION_DELAY) {
@@ -130,7 +128,6 @@ export default class Connection {
 		this.userMutedInstances = new Set(userProfile.mutedInstances);
 	}
 
-	@bindThis
 	private async revalidateCredential(credential: string): Promise<void> {
 		if (this.user == null) return;
 		const valid = await this.authenticateService.isCredentialValid(credential, this.user.id, this.token ?? null).catch(() => null);
@@ -142,18 +139,12 @@ export default class Connection {
 		}
 	}
 
-	@bindThis
 	public async init() {
 		if (this.user != null) {
 			await this.fetch();
-
-			if (!this.fetchIntervalId) {
-				this.fetchIntervalId = setInterval(this.fetch, 1000 * 10);
-			}
 		}
 	}
 
-	@bindThis
 	public async listen(subscriber: EventEmitter, wsConnection: WebSocket.WebSocket) {
 		this.subscriber = subscriber;
 
@@ -163,12 +154,16 @@ export default class Connection {
 		this.subscriber.on('broadcast', data => {
 			this.onBroadcastMessage(data);
 		});
+
+		// 接続が成立しないと dispose が呼ばれないため、定期取得は listen で開始する
+		if (this.user != null && !this.fetchIntervalId) {
+			this.fetchIntervalId = setInterval(() => this.fetch(), 1000 * 10);
+		}
 	}
 
 	/**
 	 * クライアントからメッセージ受信時
 	 */
-	@bindThis
 	private async onWsConnectionMessage(data: WebSocket.RawData) {
 		if (this.wsConnection.readyState !== WebSocket.WebSocket.OPEN) return;
 
@@ -196,12 +191,10 @@ export default class Connection {
 		}
 	}
 
-	@bindThis
 	private onBroadcastMessage(data: GlobalEvents['broadcast']['payload']) {
 		this.sendMessageToWs(data.type, data.body);
 	}
 
-	@bindThis
 	private onReadNotification(payload: JsonValue | undefined) {
 		this.notificationService.readAllNotification(this.user!.id);
 	}
@@ -209,7 +202,6 @@ export default class Connection {
 	/**
 	 * 投稿購読要求時
 	 */
-	@bindThis
 	private onSubscribeNote(payload: JsonValue | undefined) {
 		if (!isJsonObject(payload)) return;
 		if (!payload.id || typeof payload.id !== 'string') return;
@@ -239,7 +231,6 @@ export default class Connection {
 	/**
 	 * 投稿購読解除要求時
 	 */
-	@bindThis
 	private onUnsubscribeNote(payload: JsonValue | undefined) {
 		if (!isJsonObject(payload)) return;
 		if (!payload.id || typeof payload.id !== 'string') return;
@@ -255,8 +246,7 @@ export default class Connection {
 		}
 	}
 
-	@bindThis
-	private async onNoteStreamMessage(data: GlobalEvents['note']['payload']) {
+	private readonly onNoteStreamMessage = async (data: GlobalEvents['note']['payload']) => {
 		// 自分自身ではないかつ
 		if (data.body.userId !== this.user?.id) {
 			// 公開範囲が指名で自分が含まれてない
@@ -278,12 +268,11 @@ export default class Connection {
 			type: data.type,
 			body: data.body.body,
 		});
-	}
+	};
 
 	/**
 	 * チャンネル接続要求時
 	 */
-	@bindThis
 	private async onChannelConnectRequested(payload: JsonValue | undefined) {
 		if (!isJsonObject(payload)) return;
 		const { channel, id, params, pong } = payload;
@@ -297,7 +286,6 @@ export default class Connection {
 	/**
 	 * チャンネル切断要求時
 	 */
-	@bindThis
 	private onChannelDisconnectRequested(payload: JsonValue | undefined) {
 		if (!isJsonObject(payload)) return;
 		const { id } = payload;
@@ -308,7 +296,6 @@ export default class Connection {
 	/**
 	 * クライアントにメッセージ送信
 	 */
-	@bindThis
 	public sendMessageToWs(type: string, payload: JsonObject) {
 		const message = JSON.stringify({
 			type: type,
@@ -327,7 +314,6 @@ export default class Connection {
 	/**
 	 * チャンネルに接続
 	 */
-	@bindThis
 	public async connectChannel(id: string, params: JsonObject | undefined, channel: string, pong = false) {
 		if (this.channels.has(id)) {
 			this.disconnectChannel(id);
@@ -384,7 +370,6 @@ export default class Connection {
 		}
 	}
 
-	@bindThis
 	public getChannelConstructor(name: string): ChannelConstructor<boolean> {
 		switch (name) {
 			case 'main': return MainChannel;
@@ -416,7 +401,6 @@ export default class Connection {
 	 * チャンネルから切断
 	 * @param id チャンネルコネクションID
 	 */
-	@bindThis
 	public disconnectChannel(id: string) {
 		const channel = this.channels.get(id);
 
@@ -430,7 +414,6 @@ export default class Connection {
 	 * チャンネルへメッセージ送信要求時
 	 * @param data メッセージ
 	 */
-	@bindThis
 	private onChannelMessageRequested(data: JsonValue | undefined) {
 		if (!isJsonObject(data)) return;
 		if (typeof data.id !== 'string') return;
@@ -446,7 +429,6 @@ export default class Connection {
 	/**
 	 * ストリームが切れたとき
 	 */
-	@bindThis
 	public dispose() {
 		if (this.fetchIntervalId) clearInterval(this.fetchIntervalId);
 

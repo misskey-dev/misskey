@@ -6,12 +6,11 @@
 import { Injectable, Inject } from '@nestjs/common';
 import _Ajv from 'ajv';
 import { IdService } from '@/core/IdService.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import Logger from '@/logger.js';
 import type { AntennasRepository } from '@/models/_.js';
 import { antennaKeywordsSchema, antennaUsersSchema } from '@/models/Antenna.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import { Schema, SchemaType } from '@/misc/json-schema.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import { DBAntennaImportJobData } from '../types.js';
@@ -55,12 +54,11 @@ export class ImportAntennasProcessorService {
 
 		private queueLoggerService: QueueLoggerService,
 		private idService: IdService,
-		private globalEventService: GlobalEventService,
+		private globalEventPublishService: GlobalEventPublishService,
 	) {
 		this.logger = this.queueLoggerService.logger.createSubLogger('import-antennas');
 	}
 
-	@bindThis
 	public async process(job: Bull.Job<DBAntennaImportJobData>): Promise<void> {
 		const now = new Date();
 		try {
@@ -88,7 +86,7 @@ export class ImportAntennasProcessorService {
 					excludeNotesInSensitiveChannel: antenna.excludeNotesInSensitiveChannel,
 				});
 				this.logger.succ('Antenna created: ' + result.id);
-				this.globalEventService.publishInternalEvent('antennaCreated', result);
+				this.globalEventPublishService.publishInternalEvent('antennaCreated', result);
 			}
 		} catch (err: any) {
 			this.logger.error(err);

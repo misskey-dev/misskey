@@ -14,7 +14,6 @@ import type { MiAccessToken } from '@/models/AccessToken.js';
 import type Logger from '@/logger.js';
 import type { MiMeta, UserIpsRepository } from '@/models/_.js';
 import { createTemp } from '@/misc/create-temp.js';
-import { bindThis } from '@/decorators.js';
 import { RoleService } from '@/core/RoleService.js';
 import { TelemetryService } from '@/core/telemetry/TelemetryService.js';
 import type { Config } from '@/config.js';
@@ -211,7 +210,6 @@ export class ApiCallService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	public handleRequest(
 		endpoint: IEndpoint & { exec: any },
 		request: FastifyRequest<{ Body: Record<string, unknown> | undefined, Querystring: Record<string, unknown> }>,
@@ -252,7 +250,6 @@ export class ApiCallService implements OnApplicationShutdown {
 		}));
 	}
 
-	@bindThis
 	public async handleMultipartRequest(
 		endpoint: IEndpoint & { exec: any },
 		request: FastifyRequest<{ Body: Record<string, unknown>, Querystring: Record<string, unknown> }>,
@@ -386,7 +383,6 @@ export class ApiCallService implements OnApplicationShutdown {
 		}, onAccessError));
 	}
 
-	@bindThis
 	private send(reply: FastifyReply, x?: any, y?: ApiError) {
 		if (x == null) {
 			reply.code(204);
@@ -408,7 +404,6 @@ export class ApiCallService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	private logIp(request: FastifyRequest, user: MiLocalUser) {
 		if (!this.meta.enableIpLogging) return;
 		const ip = request.ip;
@@ -440,7 +435,6 @@ export class ApiCallService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	private async checkAccess(
 		ep: IEndpoint,
 		user: MiLocalUser | null | undefined,
@@ -566,7 +560,6 @@ export class ApiCallService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	private async call(
 		ep: IEndpoint & { exec: any },
 		user: MiLocalUser | null | undefined,
@@ -605,12 +598,10 @@ export class ApiCallService implements OnApplicationShutdown {
 			.catch((err: Error) => this.#onExecError(ep, data, err, user?.id));
 	}
 
-	@bindThis
 	public dispose(): void {
 		clearInterval(this.userIpHistoriesClearIntervalId);
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

@@ -9,6 +9,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { WebSocket } from 'ws';
+import { GlobalEventSubscribeService } from '@/core/GlobalEventSubscribeService.js';
 import { RoleService } from '@/core/RoleService.js';
 import { DI } from '@/di-symbols.js';
 import type { JsonObject } from '@/misc/json-value.js';
@@ -28,7 +29,13 @@ describe('Connection.connectChannel', () => {
 
 	beforeAll(async () => {
 		app = await Test.createTestingModule({
-			providers: [Connection, RoleService, HashtagChannel, { provide: DI.meta, useValue: { rootUserId: 'root' } }],
+			providers: [
+				Connection,
+				RoleService,
+				HashtagChannel,
+				{ provide: GlobalEventSubscribeService, useValue: { subscribeInternal: () => vi.fn() } },
+				{ provide: DI.meta, useValue: { rootUserId: 'root' } },
+			],
 		}).useMocker(() => mock()).compile();
 	});
 
@@ -81,9 +88,33 @@ describe('Connection.connectChannel', () => {
 	test('allows anonymous access to public channels', async () => {
 		expect(await connect('hashtag', null, { params: { q: [['test']] } })).toEqual([connected]);
 	});
+
+	test.each([
+		{ channel: 'drive', event: 'driveStream:alice', message: { type: 'fileDeleted', body: 'file' } },
+		{ channel: 'reversi', event: 'reversiStream:alice', message: { type: 'invited', body: { user: { id: 'bob' } } } },
+	])('forwards $channel events and removes the listener on disconnect', async ({ channel, event, message }) => {
+		const context = ContextIdFactory.create();
+		app.registerRequestByContextId<ConnectionRequest>({ user: mock<MiUser>({ id: 'alice' }), token: null }, context);
+		const connection = await app.resolve(Connection, context);
+		const ws = mock<WebSocket>({ readyState: WebSocket.OPEN, bufferedAmount: 0 });
+		const subscriber = new EventEmitter();
+		await connection.listen(subscriber, ws);
+		try {
+			await connection.connectChannel('a', {}, channel);
+			subscriber.emit(event, message);
+			expect(ws.send.mock.calls.map(([data]) => JSON.parse(data.toString()))).toEqual([
+				{ type: 'channel', body: { id: 'a', ...message } },
+			]);
+
+			connection.disconnectChannel('a');
+			expect(subscriber.listenerCount(event)).toBe(0);
+		} finally {
+			connection.dispose();
+		}
+	});
 });
 
-describe('Connection credential revalidation', () => {
+describe('Connection credential revalidation and profile refresh', () => {
 	let isCredentialValid: ReturnType<typeof vi.fn>;
 	const connections: Connection[] = [];
 
@@ -97,14 +128,15 @@ describe('Connection credential revalidation', () => {
 		vi.useRealTimers();
 	});
 
-	async function connect(request: ConnectionRequest) {
+	function createConnection(request: ConnectionRequest) {
 		const cache = <T>(value: T) => ({ fetch: vi.fn(async () => value) });
+		const userProfileCache = cache({ mutedInstances: [] });
 		const connection = new Connection(
 			mock<ModuleRef>(),
 			mock<NotificationService>(),
 			mock<RoleService>(),
 			{
-				userProfileCache: cache({ mutedInstances: [] }),
+				userProfileCache,
 				userFollowingsCache: cache({}),
 				userMutingsCache: cache(new Set()),
 				userBlockedCache: cache(new Set()),
@@ -118,10 +150,32 @@ describe('Connection credential revalidation', () => {
 		);
 		connections.push(connection);
 		const ws = mock<WebSocket>({ readyState: WebSocket.OPEN, bufferedAmount: 0 });
+		return { connection, ws, userProfileCache };
+	}
+
+	async function connect(request: ConnectionRequest) {
+		const { connection, ws } = createConnection(request);
 		await connection.init();
 		await connection.listen(new EventEmitter(), ws);
 		return ws;
 	}
+
+	test('starts periodic profile refreshes on listen and stops them on dispose', async () => {
+		const { connection, ws, userProfileCache } = createConnection({ user: mock<MiUser>({ id: 'alice' }), token: null });
+		await connection.init();
+		expect(userProfileCache.fetch).toHaveBeenCalledOnce();
+
+		await vi.advanceTimersByTimeAsync(1000 * 10);
+		expect(userProfileCache.fetch).toHaveBeenCalledOnce();
+
+		await connection.listen(new EventEmitter(), ws);
+		await vi.advanceTimersByTimeAsync(1000 * 10);
+		expect(userProfileCache.fetch).toHaveBeenCalledTimes(2);
+
+		connection.dispose();
+		await vi.advanceTimersByTimeAsync(1000 * 10);
+		expect(userProfileCache.fetch).toHaveBeenCalledTimes(2);
+	});
 
 	test('closes the connection when the credential is no longer valid', async () => {
 		isCredentialValid.mockResolvedValue(false);

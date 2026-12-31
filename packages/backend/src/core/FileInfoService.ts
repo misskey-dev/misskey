@@ -20,7 +20,6 @@ import { createTempDir } from '@/misc/create-temp.js';
 import { SensitiveMediaDetectionService } from '@/core/SensitiveMediaDetectionService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import type Logger from '@/logger.js';
-import { bindThis } from '@/decorators.js';
 import { isMimeImage } from '@/misc/is-mime-image.js';
 import type { Prediction } from '@/core/SensitiveMediaDetectionService.js';
 
@@ -64,7 +63,6 @@ export class FileInfoService {
 	/**
 	 * Get file information
 	 */
-	@bindThis
 	public async getFileInfo(path: string, opts: {
 		fileName?: string | null;
 		skipSensitiveDetection: boolean;
@@ -188,7 +186,6 @@ export class FileInfoService {
 		};
 	}
 
-	@bindThis
 	private async detectSensitivity(source: string, mime: string, sensitiveThreshold: number, sensitiveThresholdForPorn: number, analyzeVideo: boolean): Promise<[sensitive: boolean, porn: boolean]> {
 		let sensitive = false;
 		let porn = false;
@@ -339,12 +336,10 @@ export class FileInfoService {
 		}
 	}
 
-	@bindThis
 	private exists(path: string): Promise<boolean> {
 		return fs.promises.access(path).then(() => true, () => false);
 	}
 
-	@bindThis
 	public fixMime(mime: string): string {
 		// see https://github.com/misskey-dev/misskey/pull/10686
 		if (mime === 'audio/x-flac') {
@@ -364,7 +359,6 @@ export class FileInfoService {
 	 * @param path ファイルパス
 	 * @returns ビデオトラックがあるかどうか（エラー発生時は常に`true`を返す）
 	 */
-	@bindThis
 	private hasVideoTrackOnVideoFile(path: string): Promise<boolean> {
 		const sublogger = this.logger.createSubLogger('ffprobe');
 		sublogger.info(`Checking the video file. File path: ${path}`);
@@ -388,7 +382,6 @@ export class FileInfoService {
 	/**
 	 * Detect MIME Type and extension
 	 */
-	@bindThis
 	public async detectType(path: string): Promise<{
 		mime: string;
 		ext: string | null;
@@ -439,7 +432,6 @@ export class FileInfoService {
 	/**
 	 * Check the file is SVG or not
 	 */
-	@bindThis
 	public async checkSvg(path: string): Promise<boolean> {
 		try {
 			const size = await this.getFileSize(path);
@@ -454,7 +446,6 @@ export class FileInfoService {
 	/**
 	 * Get file size
 	 */
-	@bindThis
 	public async getFileSize(path: string): Promise<number> {
 		return (await fs.promises.stat(path)).size;
 	}
@@ -462,7 +453,6 @@ export class FileInfoService {
 	/**
 	 * Calculate MD5 hash
 	 */
-	@bindThis
 	private async calcHash(path: string): Promise<string> {
 		const hash = crypto.createHash('md5').setEncoding('hex');
 		await stream.pipeline(fs.createReadStream(path), hash);
@@ -472,7 +462,6 @@ export class FileInfoService {
 	/**
 	 * Detect dimensions of image
 	 */
-	@bindThis
 	private async detectImageSize(path: string): Promise<{
 		width: number;
 		height: number;
@@ -489,7 +478,6 @@ export class FileInfoService {
 	/**
 	 * Calculate blurhash string of image
 	 */
-	@bindThis
 	private async getBlurhash(path: string, type: string): Promise<string> {
 		const sharp = await sharpBmp(path, type);
 		const { data: buffer, info } = await sharp

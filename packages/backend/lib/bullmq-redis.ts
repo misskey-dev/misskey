@@ -1,25 +1,24 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
 import type { Plugin } from 'rolldown';
 
 /**
- * bullmqをESMビルドからバンドルし、未使用のPostgreSQLバックエンドを取り除くプラグイン
+ * bullmqから未使用のPostgreSQLバックエンドを取り除くプラグイン
  *
- * bullmqのpackage.jsonにはexportsが無いため、通常はmain（CJSビルド）が選ばれてtree-shakingが効かない。
- * また、ルートのindexが`export * from './postgres'`しているため、Redisしか使わない場合でも
+ * ルートのindexが`export * from './postgres'`しているため、Redisしか使わない場合でも
  * PostgreSQLバックエンド（インライン化されたSQLを含む）がすべてバンドルされてしまう。
+ * force-esmプラグインによってbullmqがESM版に解決されていることを前提とする。
  */
-export function bullmqEsmPlugin(): Plugin {
+export function bullmqRedisPlugin(): Plugin {
 	let postgresStubbed = false;
 
 	return {
-		name: 'bullmq-esm',
+		name: 'bullmq-redis',
 		buildStart() {
 			postgresStubbed = false;
-		},
-		resolveId: {
-			filter: { id: /^bullmq$/ },
-			async handler(source, importer, options) {
-				return this.resolve('bullmq/dist/esm/index.js', importer, { ...options, skipSelf: true });
-			},
 		},
 		load: {
 			filter: { id: /[\\/]node_modules[\\/]bullmq[\\/]dist[\\/]esm[\\/]postgres[\\/]index\.js$/ },

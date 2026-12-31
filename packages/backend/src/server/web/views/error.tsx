@@ -51,9 +51,9 @@ export function ErrorPage(props: {
 					</p>
 
 					<div id="errors">
-						<code safe>
-							ERROR CODE: {props.code}<br />
-							ERROR ID: {props.id}
+						<code>
+							ERROR CODE: <span safe>{props.code}</span><br />
+							ERROR ID: <span safe>{props.id}</span>
 						</code>
 					</div>
 
