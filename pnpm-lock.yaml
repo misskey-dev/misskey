@@ -233,8 +233,8 @@ importers:
         specifier: 5.6.0
         version: 5.6.0
       tar:
-        specifier: 8.1.9
-        version: 8.1.9
+        specifier: 8.2.1
+        version: 8.2.1
     devDependencies:
       '@eslint/js':
         specifier: 9.39.5
@@ -7652,8 +7652,8 @@ packages:
     resolution: {integrity: sha512-yEFYrVhod+hdNyx7g5Bnkkb0G6si8HJurOoOEgC8B/O0uXLHlaey/65KRv6cuWBNhBgHKAROVpc7QyYqE5gFng==}
     engines: {node: '>=20'}
 
-  tar@8.1.9:
-    resolution: {integrity: sha512-Plyss5boVYRxjz6MJKWsEvXdCsIHqIheY/E/ZqbNIbsPhh0IBIvfumnSHzjeZT3tNV3k5+37+YR5sGoFi9ZIBg==}
+  tar@8.2.1:
+    resolution: {integrity: sha512-UEFA/1FvBZJDftJjqng+aNGmjCOno9kKg2dpKeXDFwn08CwPCfkPOsVj1ChABiMDs/BMPvRMo11KAsKAxh+C5A==}
     engines: {node: '>=22'}
 
   taskkill@5.0.0:
@@ -14188,7 +14188,7 @@ snapshots:
       nopt: 10.0.1
       proc-log: 7.0.0
       semver: 7.8.6
-      tar: 8.1.9
+      tar: 8.2.1
       tinyglobby: 0.2.17
       undici: 8.14.1
       which: 7.0.0
@@ -15488,7 +15488,7 @@ snapshots:
 
   tagged-tag@1.0.0: {}
 
-  tar@8.1.9: {}
+  tar@8.2.1: {}
 
   taskkill@5.0.0:
     dependencies:
