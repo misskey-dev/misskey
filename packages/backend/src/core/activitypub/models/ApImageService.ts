@@ -9,7 +9,8 @@ import type { DriveFilesRepository, MiMeta } from '@/models/_.js';
 import type { MiRemoteUser } from '@/models/User.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
 import { truncate } from '@/misc/truncate.js';
-import { DB_MAX_IMAGE_COMMENT_LENGTH } from '@/const.js';
+import { DB_MAX_IMAGE_COMMENT_LENGTH, FILE_TYPE_BROWSERSAFE } from '@/const.js';
+import { DownloadSizeExceededError } from '@/core/DownloadService.js';
 import { DriveService } from '@/core/DriveService.js';
 import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
@@ -17,6 +18,19 @@ import { checkHttps } from '@/misc/check-https.js';
 import { ApResolverService } from '../ApResolverService.js';
 import { ApLoggerService } from '../ApLoggerService.js';
 import { isDocument, type IObject } from '../type.js';
+
+type ResolveOptions = { allowOversizedLink?: boolean };
+
+// 未検証の申告値は表示形式の選択にのみ使用する。
+function getLinkType(contentType?: string, mediaType?: string): string {
+	const unknown = 'application/octet-stream';
+	const types = [contentType, mediaType]
+		.map(type => typeof type === 'string' ? type.split(';')[0].trim().toLowerCase() : '')
+		.filter(type => type && type !== unknown);
+	const [mime, other] = types;
+	if (!mime || (other && mime !== other)) return unknown;
+	return FILE_TYPE_BROWSERSAFE.includes(mime) && /^(image|video|audio)\//.test(mime) ? mime : unknown;
+}
 
 @Injectable()
 export class ApImageService {
@@ -40,7 +54,7 @@ export class ApImageService {
 	 * Imageを作成します。
 	 */
 	@bindThis
-	public async createImage(actor: MiRemoteUser, value: string | IObject): Promise<MiDriveFile | null> {
+	public async createImage(actor: MiRemoteUser, value: string | IObject, options?: ResolveOptions): Promise<MiDriveFile | null> {
 		// 投稿者が凍結されていたらスキップ
 		if (actor.isSuspended) {
 			throw new Error('actor has been suspended');
@@ -69,13 +83,24 @@ export class ApImageService {
 		// 2. or the image is not sensitive
 		const shouldBeCached = this.meta.cacheRemoteFiles && (this.meta.cacheRemoteSensitiveFiles || !image.sensitive);
 
+		const url = image.url;
+		const comment = truncate(image.name ?? undefined, DB_MAX_IMAGE_COMMENT_LENGTH) ?? null;
 		const file = await this.driveService.uploadFromUrl({
-			url: image.url,
+			url,
 			user: actor,
-			uri: image.url,
+			uri: url,
 			sensitive: image.sensitive,
 			isLink: !shouldBeCached,
-			comment: truncate(image.name ?? undefined, DB_MAX_IMAGE_COMMENT_LENGTH),
+			comment,
+		}).catch(err => {
+			if (!options?.allowOversizedLink || !(err instanceof DownloadSizeExceededError)) throw err;
+			return this.driveService.addOversizedLink(actor, {
+				url,
+				name: err.filename,
+				type: getLinkType(err.contentType, image.mediaType),
+				isSensitive: image.sensitive === true,
+				comment,
+			});
 		});
 		if (!file.isLink || file.url === image.url) return file;
 
@@ -90,10 +115,10 @@ export class ApImageService {
 	 * ImageをリモートサーバーからフェッチしてMisskeyに登録しそれを返します。
 	 */
 	@bindThis
-	public async resolveImage(actor: MiRemoteUser, value: string | IObject): Promise<MiDriveFile | null> {
+	public async resolveImage(actor: MiRemoteUser, value: string | IObject, options?: ResolveOptions): Promise<MiDriveFile | null> {
 		// TODO: Misskeyに対象のImageが登録されていればそれを返す
 
 		// リモートサーバーからフェッチしてきて登録
-		return await this.createImage(actor, value);
+		return await this.createImage(actor, value, options);
 	}
 }

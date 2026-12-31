@@ -37,10 +37,10 @@ export class MiDriveFile {
 
 	@Index()
 	@Column('varchar', {
-		length: 32,
+		length: 32, nullable: true,
 		comment: 'The MD5 hash of the DriveFile.',
 	})
-	public md5: string;
+	public md5: string | null;
 
 	@Column('varchar', {
 		length: 256,

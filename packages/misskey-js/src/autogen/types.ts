@@ -4819,9 +4819,10 @@ export type components = {
             type: string;
             /**
              * Format: md5
+             * @description Null for remote attachments that exceeded the download limit.
              * @example 15eca7fba0480996e2245f5185bf39f2
              */
-            md5: string;
+            md5: string | null;
             /** @example 51469 */
             size: number;
             isSensitive: boolean;
@@ -7801,9 +7802,10 @@ export interface operations {
                         userHost: string | null;
                         /**
                          * Format: md5
+                         * @description Null for remote attachments that exceeded the download limit.
                          * @example 15eca7fba0480996e2245f5185bf39f2
                          */
-                        md5: string;
+                        md5: string | null;
                         /** @example 192.jpg */
                         name: string;
                         /** @example image/jpeg */

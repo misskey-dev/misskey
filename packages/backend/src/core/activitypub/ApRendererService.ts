@@ -493,7 +493,7 @@ export class ApRendererService {
 			to,
 			cc,
 			inReplyTo,
-			attachment: files.map(x => this.renderDocument(x)),
+			attachment: files.filter(file => !this.driveFileEntityService.usesDummyImage(file)).map(file => this.renderDocument(file)),
 			sensitive: note.cw != null || files.some(file => file.isSensitive),
 			tag,
 			...asPoll,

@@ -9,7 +9,9 @@ import * as assert from 'assert';
 import { readFile } from 'node:fs/promises';
 import Fastify from 'fastify';
 import { describe, beforeAll, test } from 'vitest';
-import { api, castAsError, connectStream, post, signup, uploadFile } from '../utils.js';
+import { MiDriveFile } from '@/models/DriveFile.js';
+import { genAidx } from '@/misc/id/aidx.js';
+import { api, castAsError, connectStream, initTestDb, post, signup, uploadFile } from '../utils.js';
 import type * as misskey from 'misskey-js';
 
 describe('Drive', () => {
@@ -57,6 +59,23 @@ describe('Drive', () => {
 
 		assert.strictEqual(res.body?.name, 'テスト画像.jpg');
 		assert.strictEqual(res.body.type, 'image/jpeg');
+		assert.match(res.body.md5!, /^[a-f0-9]{32}$/);
+	});
+
+	test('容量超過で未取得のリンクは管理画面とドライブの両方で md5 が null になる', async ({ onTestFinished }) => {
+		const db = await initTestDb(true);
+		onTestFinished(() => db.destroy());
+		const fileId = genAidx(Date.now());
+		const uri = 'https://remote.test/large.mp4';
+		await db.getRepository(MiDriveFile).insert({
+			id: fileId, userHost: 'remote.test', name: 'large.mp4', type: 'video/mp4',
+			url: uri, uri, md5: null, size: 0, isLink: true, storedInternal: false,
+		});
+		for (const endpoint of ['admin/drive/show-file', 'drive/files/show'] as const) {
+			const res = await api(endpoint, { fileId }, alice);
+			assert.strictEqual(res.status, 200);
+			assert.strictEqual(res.body.md5, null);
+		}
 	});
 
 	test('存在しないフォルダを指定するとエラーになる', async () => {
