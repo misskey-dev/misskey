@@ -5,11 +5,11 @@
 
 import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { Brackets, In, IsNull, Not } from 'typeorm';
-import * as Redis from 'ioredis';
 import sanitizeHtml from 'sanitize-html';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
-import { GlobalEvents, GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
+import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
 import type {
 	AbuseReportNotificationRecipientRepository,
 	MiAbuseReportNotificationRecipient,
@@ -27,6 +27,8 @@ import { IdService } from './IdService.js';
 
 @Injectable()
 export class AbuseReportNotificationService implements OnApplicationShutdown {
+	private readonly unsubscribe: () => void;
+
 	constructor(
 		@Inject(DI.meta)
 		private meta: MiMeta,
@@ -34,18 +36,16 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 		@Inject(DI.abuseReportNotificationRecipientRepository)
 		private abuseReportNotificationRecipientRepository: AbuseReportNotificationRecipientRepository,
 
-		@Inject(DI.redisForSub)
-		private redisForSub: Redis.Redis,
-
 		private idService: IdService,
 		private roleService: RoleService,
 		private systemWebhookService: SystemWebhookService,
 		private emailService: EmailService,
 		private moderationLogService: ModerationLogService,
-		private globalEventService: GlobalEventService,
+		private globalEventPublishService: GlobalEventPublishService,
 		private userEntityService: UserEntityService,
+		globalEventSubscribeService: GlobalEventSubscribeService,
 	) {
-		this.redisForSub.on('message', this.onMessage);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(this.onInternalEvent);
 	}
 
 	/**
@@ -53,7 +53,7 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 	 * 通知先ユーザは{@link getModeratorIds}の取得結果に依る.
 	 *
 	 * @see RoleService.getModeratorIds
-	 * @see GlobalEventService.publishAdminStream
+	 * @see GlobalEventPublishService.publishAdminStream
 	 */
 	@bindThis
 	public async notifyAdminStream(abuseReports: MiAbuseUserReport[]) {
@@ -68,7 +68,7 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 
 		for (const moderatorId of moderatorIds) {
 			for (const abuseReport of abuseReports) {
-				this.globalEventService.publishAdminStream(
+				this.globalEventPublishService.publishAdminStream(
 					moderatorId,
 					'newAbuseUserReport',
 					{
@@ -394,24 +394,17 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	private async onMessage(_: string, data: string): Promise<void> {
-		const obj = JSON.parse(data);
-		if (obj.channel !== 'internal') {
-			return;
-		}
-
-		const { type } = obj.message as GlobalEvents['internal']['payload'];
+	private async onInternalEvent({ type }: InternalEvent): Promise<void> {
 		switch (type) {
 			case 'roleUpdated':
 			case 'roleDeleted':
 			case 'userRoleUnassigned': {
 				// 場合によってはキャッシュ更新よりも先にここが呼ばれてしまう可能性があるのでnextTickで遅延実行
-				process.nextTick(async () => {
-					const recipients = await this.abuseReportNotificationRecipientRepository.findBy({
-						userId: Not(IsNull()),
-					});
-					await this.removeUnauthorizedRecipientUsers(recipients);
+				await new Promise<void>(resolve => process.nextTick(resolve));
+				const recipients = await this.abuseReportNotificationRecipientRepository.findBy({
+					userId: Not(IsNull()),
 				});
+				await this.removeUnauthorizedRecipientUsers(recipients);
 				break;
 			}
 			default: {
@@ -422,7 +415,7 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 
 	@bindThis
 	public dispose(): void {
-		this.redisForSub.off('message', this.onMessage);
+		this.unsubscribe();
 	}
 
 	@bindThis
