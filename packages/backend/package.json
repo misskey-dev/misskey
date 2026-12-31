@@ -55,7 +55,7 @@
 		"@fastify/http-proxy": "11.7.2",
 		"@fastify/multipart": "10.1.10",
 		"@fastify/static": "11.0.0",
-		"@kitajs/html": "4.2.13",
+		"@kitajs/html": "5.0.3",
 		"@misskey-dev/emoji-assets": "17.0.3",
 		"@misskey-dev/emoji-data": "17.0.3",
 		"@misskey-dev/sharp-read-bmp": "2.0.0",
@@ -106,7 +106,7 @@
 		"negotiator": "1.1.0",
 		"nested-property": "4.0.0",
 		"node-fetch": "3.3.2",
-		"nodemailer": "10.6.11",
+		"nodemailer": "11.1.0",
 		"otpauth": "9.6.0",
 		"pg": "8.23.1",
 		"pkce-challenge": "6.0.2",
@@ -135,7 +135,6 @@
 		"xev": "3.0.2"
 	},
 	"devDependencies": {
-		"@kitajs/ts-html-plugin": "4.1.4",
 		"@nestjs/testing": "12.7.6",
 		"@sentry/vue": "11.29.0",
 		"@types/fluent-ffmpeg": "2.1.28",

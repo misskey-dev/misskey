@@ -13,8 +13,7 @@
 		"@types/estree": "1.0.11",
 		"@types/node": "26.6.12",
 		"@typescript-eslint/eslint-plugin": "8.77.0",
-		"@typescript-eslint/parser": "8.77.0",
-		"rollup": "4.71.1"
+		"@typescript-eslint/parser": "8.77.0"
 	},
 	"dependencies": {
 		"i18n": "workspace:*",
