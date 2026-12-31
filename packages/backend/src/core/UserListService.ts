@@ -134,6 +134,7 @@ export class UserListService implements OnApplicationShutdown, OnModuleInit {
 			withReplies: options.withReplies,
 		});
 
+		this.globalEventPublishService.publishInternalEvent('userListMemberUpdated', { memberId: target.id });
 		this.globalEventPublishService.publishUserListStream(list.id, 'internalMembershipUpdated', { userId: target.id });
 	}
 

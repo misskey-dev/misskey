@@ -280,6 +280,9 @@ export class UserFollowingService implements OnModuleInit {
 			}
 		});
 
+		if (!alreadyFollowed) {
+			this.globalEventPublishService.publishInternalEvent('follow', { followerId: follower.id, followeeId: followee.id });
+		}
 		this.cacheService.userFollowingsCache.refresh(follower.id);
 
 		const requestExist = await this.followRequestsRepository.exists({
@@ -306,8 +309,6 @@ export class UserFollowingService implements OnModuleInit {
 				message: profile.followedMessage,
 			}, followee.id);
 		}
-
-		this.globalEventPublishService.publishInternalEvent('follow', { followerId: follower.id, followeeId: followee.id });
 
 		const [followeeUser, followerUser] = await Promise.all([
 			this.usersRepository.findOneByOrFail({ id: followee.id }),

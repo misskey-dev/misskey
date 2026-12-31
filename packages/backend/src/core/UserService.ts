@@ -8,6 +8,7 @@ import type { FollowingsRepository, UsersRepository } from '@/models/_.js';
 import type { MiUser } from '@/models/User.js';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { SystemWebhookService } from '@/core/SystemWebhookService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 
@@ -18,6 +19,7 @@ export class UserService {
 		private usersRepository: UsersRepository,
 		@Inject(DI.followingsRepository)
 		private followingsRepository: FollowingsRepository,
+		private globalEventPublishService: GlobalEventPublishService,
 		private systemWebhookService: SystemWebhookService,
 		private userEntityService: UserEntityService,
 	) {
@@ -41,11 +43,12 @@ export class UserService {
 				this.usersRepository.update(user.id, {
 					isHibernated: false,
 				});
-				this.followingsRepository.update({
+				await this.followingsRepository.update({
 					followerId: user.id,
 				}, {
 					isFollowerHibernated: false,
 				});
+				this.globalEventPublishService.publishInternalEvent('followerHibernationChanged');
 			}
 		} else {
 			this.usersRepository.update(user.id, {

@@ -17,6 +17,7 @@ import type { BlockingsRepository, ChannelFollowingsRepository, ChannelsReposito
 import type { MiDriveFile } from '@/models/DriveFile.js';
 import type { MiApp } from '@/models/App.js';
 import { concat } from '@/misc/prelude/array.js';
+import type { MemoryKVCache } from '@/misc/cache.js';
 import { IdService } from '@/core/IdService.js';
 import type { MiUser, MiLocalUser, MiRemoteUser } from '@/models/User.js';
 import type { IPoll } from '@/models/Poll.js';
@@ -60,6 +61,26 @@ import { isQuote, isRenote } from '@/misc/is-renote.js';
 import { extractUrlsForKeyWordCheck } from '@/misc/extract-urls-for-keyword-check.js';
 
 type NotificationType = 'reply' | 'renote' | 'quote' | 'mention';
+
+async function fetchNoteRecipients<T>(note: MiNote, cache: MemoryKVCache<Promise<T[]>>, fetcher: () => Promise<T[]>): Promise<T[]> {
+	// 限定公開の配信先は投稿ごとに最新の関係を確認する
+	if (note.visibility !== 'public' && note.visibility !== 'home') return fetcher();
+
+	const cached = cache.get(note.userId);
+	if (cached) return cached;
+
+	// 取得中の投稿でも共有し、無効化された古い結果は書き戻さない
+	const pending = fetcher();
+	cache.set(note.userId, pending);
+	try {
+		const recipients = await pending;
+		if (recipients.length > 1000 && cache.get(note.userId) === pending) cache.delete(note.userId);
+		return recipients;
+	} catch (err) {
+		if (cache.get(note.userId) === pending) cache.delete(note.userId);
+		throw err;
+	}
+}
 
 class NotificationManager {
 	private notifier: { id: MiUser['id']; };
@@ -789,26 +810,20 @@ export class NoteCreateService implements OnApplicationShutdown {
 			this.saveReply(data.reply, note);
 		}
 
-		if (data.reply == null) {
-			// TODO: キャッシュ
-			this.followingsRepository.findBy({
-				followeeId: user.id,
-				notify: 'normal',
-			}).then(async followings => {
-				if (note.visibility !== 'specified') {
-					const isPureRenote = this.isRenote(data) && !this.isQuote(data) ? true : false;
-					for (const following of followings) {
-						let isRenoteMuted = false;
-						if (isPureRenote) {
-							const userIdsWhoMeMutingRenotes = await this.cacheService.renoteMutingsCache.fetch(following.followerId);
-							isRenoteMuted = userIdsWhoMeMutingRenotes.has(user.id);
-						}
-						if (!isRenoteMuted) {
-							this.notificationService.createNotification(following.followerId, 'note', {
-								noteId: note.id,
-							}, user.id, note);
-						}
+		if (data.reply == null && note.visibility !== 'specified') {
+			fetchNoteRecipients(note, this.cacheService.noteNotificationFollowersCache, () => this.followingsRepository.find({
+				where: { followeeId: user.id, notify: 'normal' },
+				select: { followerId: true },
+			})).then(async followings => {
+				const isPureRenote = this.isRenote(data) && !this.isQuote(data);
+				for (const following of followings) {
+					if (isPureRenote) {
+						const userIdsWhoMeMutingRenotes = await this.cacheService.renoteMutingsCache.fetch(following.followerId);
+						if (userIdsWhoMeMutingRenotes.has(user.id)) continue;
 					}
+					this.notificationService.createNotification(following.followerId, 'note', {
+						noteId: note.id,
+					}, user.id, note);
 				}
 			});
 		}
@@ -1105,10 +1120,8 @@ export class NoteCreateService implements OnApplicationShutdown {
 				}
 			}
 		} else {
-			// TODO: キャッシュ？
-			// eslint-disable-next-line prefer-const
-			let [followings, userListMemberships] = await Promise.all([
-				this.followingsRepository.find({
+			const [followings, memberships] = await Promise.all([
+				fetchNoteRecipients(note, this.cacheService.noteTimelineFollowersCache, () => this.followingsRepository.find({
 					where: {
 						followeeId: user.id,
 						followerHost: IsNull(),
@@ -1118,8 +1131,8 @@ export class NoteCreateService implements OnApplicationShutdown {
 						followerId: true,
 						withReplies: true,
 					},
-				}),
-				this.userListMembershipsRepository.find({
+				})),
+				fetchNoteRecipients(note, this.cacheService.noteListMembershipsCache, () => this.userListMembershipsRepository.find({
 					where: {
 						userId: user.id,
 					},
@@ -1128,13 +1141,13 @@ export class NoteCreateService implements OnApplicationShutdown {
 						userListUserId: true,
 						withReplies: true,
 					},
-				}),
+				})),
 			]);
 
-			if (note.visibility === 'followers') {
+			const userListMemberships = note.visibility === 'followers'
 				// TODO: 重そうだから何とかしたい Set 使う？
-				userListMemberships = userListMemberships.filter(x => x.userListUserId === user.id || followings.some(f => f.followerId === x.userListUserId));
-			}
+				? memberships.filter(x => x.userListUserId === user.id || followings.some(f => f.followerId === x.userListUserId))
+				: memberships;
 
 			// TODO: あまりにも数が多いと redisPipeline.exec に失敗する(理由は不明)ため、3万件程度を目安に分割して実行するようにする
 			for (const following of followings) {
@@ -1216,10 +1229,10 @@ export class NoteCreateService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	public async checkHibernation(followings: MiFollowing[]) {
+	public async checkHibernation(followings: Pick<MiFollowing, 'followerId'>[]) {
 		if (followings.length === 0) return;
 
-		const shuffle = (array: MiFollowing[]) => {
+		const shuffle = (array: Pick<MiFollowing, 'followerId'>[]) => {
 			for (let i = array.length - 1; i > 0; i--) {
 				const j = Math.floor(Math.random() * (i + 1));
 				[array[i], array[j]] = [array[j], array[i]];
@@ -1228,7 +1241,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 		};
 
 		// ランダムに最大1000件サンプリング
-		const samples = shuffle(followings).slice(0, Math.min(followings.length, 1000));
+		const samples = shuffle([...followings]).slice(0, 1000);
 
 		const hibernatedUsers = await this.usersRepository.find({
 			where: {
@@ -1245,11 +1258,12 @@ export class NoteCreateService implements OnApplicationShutdown {
 				isHibernated: true,
 			});
 
-			this.followingsRepository.update({
+			await this.followingsRepository.update({
 				followerId: In(hibernatedUsers.map(x => x.id)),
 			}, {
 				isFollowerHibernated: true,
 			});
+			this.globalEventPublishService.publishInternalEvent('followerHibernationChanged');
 		}
 	}
 

@@ -5,7 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
-import type { BlockingsRepository, FollowingsRepository, MutingsRepository, RenoteMutingsRepository, MiUserProfile, UserProfilesRepository, UsersRepository, MiFollowing } from '@/models/_.js';
+import type { BlockingsRepository, FollowingsRepository, MutingsRepository, RenoteMutingsRepository, MiUserProfile, UserProfilesRepository, UsersRepository, MiFollowing, MiUserListMembership } from '@/models/_.js';
 import { MemoryKVCache, RedisKVCache } from '@/misc/cache.js';
 import type { MiLocalUser, MiUser } from '@/models/User.js';
 import { DI } from '@/di-symbols.js';
@@ -13,6 +13,10 @@ import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { bindThis } from '@/decorators.js';
 import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
 import type { OnApplicationShutdown } from '@nestjs/common';
+
+function clearCache(cache: MemoryKVCache<unknown>): void {
+	for (const [key] of cache.entries) cache.delete(key);
+}
 
 @Injectable()
 export class CacheService implements OnApplicationShutdown {
@@ -27,6 +31,9 @@ export class CacheService implements OnApplicationShutdown {
 	public userBlockedCache: RedisKVCache<Set<string>>; // NOTE: 「被」Blockキャッシュ
 	public renoteMutingsCache: RedisKVCache<Set<string>>;
 	public userFollowingsCache: RedisKVCache<Record<string, Pick<MiFollowing, 'withReplies'> | undefined>>;
+	public readonly noteNotificationFollowersCache = new MemoryKVCache<Promise<Pick<MiFollowing, 'followerId'>[]>>(30_000, 256);
+	public readonly noteTimelineFollowersCache = new MemoryKVCache<Promise<Pick<MiFollowing, 'followerId' | 'withReplies'>[]>>(30_000, 256);
+	public readonly noteListMembershipsCache = new MemoryKVCache<Promise<Pick<MiUserListMembership, 'userListId' | 'userListUserId' | 'withReplies'>[]>>(30_000, 256);
 
 	constructor(
 		@Inject(DI.redis)
@@ -132,6 +139,16 @@ export class CacheService implements OnApplicationShutdown {
 		this.unsubscribe = globalEventSubscribeService.subscribeInternal(this.onInternalEvent);
 	}
 
+	private invalidateNoteFollowers(authorId: string | null): void {
+		if (authorId == null) {
+			clearCache(this.noteNotificationFollowersCache);
+			clearCache(this.noteTimelineFollowersCache);
+			return;
+		}
+		this.noteNotificationFollowersCache.delete(authorId);
+		this.noteTimelineFollowersCache.delete(authorId);
+	}
+
 	@bindThis
 	private async onInternalEvent({ type, body }: InternalEvent): Promise<void> {
 		switch (type) {
@@ -169,6 +186,7 @@ export class CacheService implements OnApplicationShutdown {
 				break;
 			}
 			case 'follow': {
+				this.invalidateNoteFollowers(body.followeeId);
 				const follower = this.userByIdCache.get(body.followerId);
 				if (follower) follower.followingCount++;
 				const followee = this.userByIdCache.get(body.followeeId);
@@ -176,6 +194,25 @@ export class CacheService implements OnApplicationShutdown {
 				await this.userFollowingsCache.delete(body.followerId);
 				break;
 			}
+			case 'unfollow':
+			case 'followingsUpdated':
+				this.invalidateNoteFollowers(body.followeeId);
+				break;
+			case 'followerHibernationChanged':
+				clearCache(this.noteTimelineFollowersCache);
+				break;
+			case 'userListMemberAdded':
+			case 'userListMemberRemoved':
+			case 'userListMemberUpdated':
+				this.noteListMembershipsCache.delete(body.memberId);
+				break;
+			case 'userListDeleted':
+				clearCache(this.noteListMembershipsCache);
+				break;
+			case 'userDeleted':
+				this.invalidateNoteFollowers(null);
+				clearCache(this.noteListMembershipsCache);
+				break;
 			default:
 				break;
 		}
@@ -199,6 +236,9 @@ export class CacheService implements OnApplicationShutdown {
 		this.userBlockedCache.dispose();
 		this.renoteMutingsCache.dispose();
 		this.userFollowingsCache.dispose();
+		this.noteNotificationFollowersCache.dispose();
+		this.noteTimelineFollowersCache.dispose();
+		this.noteListMembershipsCache.dispose();
 	}
 
 	@bindThis

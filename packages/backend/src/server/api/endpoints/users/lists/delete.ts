@@ -55,6 +55,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			await this.userListsRepository.delete(userList.id);
+			this.globalEventPublishService.publishInternalEvent('userListDeleted');
 			this.globalEventPublishService.publishUserListStream(userList.id, 'internalListDeleted');
 		});
 	}

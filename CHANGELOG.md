@@ -1,3 +1,15 @@
+## Unreleased
+
+### General
+-
+
+### Client
+-
+
+### Server
+- Enhance: ノート作成時の配信先情報をキャッシュしてDB負荷を軽減
+
+
 ## 2026.12.2
 
 ### General
