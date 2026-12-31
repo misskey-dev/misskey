@@ -228,13 +228,59 @@ describe('ノートの配信先とキャッシュ', () => {
 		expectQueries(258);
 	});
 
-	test('配信先が1,000件を超えても全員に配信し、その検索結果はキャッシュに残さない', async () => {
-		followers.mockResolvedValue(Array.from({ length: 1001 }, (_, i) => ({ followerId: String(i), withReplies: false })));
+	test('ホームの配信先が1,500件なら次の投稿でも検索結果を再利用する', async () => {
+		followers.mockResolvedValue(Array.from({ length: 1500 }, (_, i) => ({ followerId: String(i), withReplies: false })));
 		await post();
-		expect(recipients()).toContain('homeTimeline:1000');
+		await post();
+		expect(followers).toHaveBeenCalledTimes(1);
+	});
+
+	test('配信先が1,500件を超えても全員に配信し、その検索結果はキャッシュに残さない', async () => {
+		followers.mockResolvedValue(Array.from({ length: 1501 }, (_, i) => ({ followerId: String(i), withReplies: false })));
+		await post();
+		expect(recipients()).toContain('homeTimeline:1500');
 		await post();
 		expect(followers).toHaveBeenCalledTimes(2);
 		expect(memberships).toHaveBeenCalledTimes(1);
+	});
+
+	test('3種類の配信先の合計が131,072行を超えると、最後に使ってから最も時間が経った検索結果を削除する', async () => {
+		const note = { userId: author.id, visibility: 'public' } as const;
+		const home = vi.fn(async () => Array.from({ length: 1024 }, () => follower));
+		const notification = vi.fn(async () => [follower]);
+		const lists = vi.fn(async () => Array.from({ length: 1023 }, () => list));
+		const recipients = cache.noteRecipients;
+		await recipients.fetch('notifications', note, notification);
+		await recipients.fetch('lists', note, lists);
+		for (let i = 0; i < 127; i++) {
+			await recipients.fetch('home', { ...note, userId: String(i) }, home);
+		}
+		// 上限ちょうどで通知先を再利用すると、次に削除されるのはリスト。
+		await recipients.fetch('notifications', note, notification);
+		await recipients.fetch('home', note, async () => [follower]);
+		await recipients.fetch('notifications', note, notification);
+		await recipients.fetch('home', { ...note, userId: '0' }, home);
+		await recipients.fetch('lists', note, lists);
+		expect(notification).toHaveBeenCalledTimes(1);
+		expect(home).toHaveBeenCalledTimes(127);
+		expect(lists).toHaveBeenCalledTimes(2);
+	});
+
+	test('取得中に無効化した検索が完了しても、保持行数に加算せず他の配信先を追い出さない', async () => {
+		const recipients = cache.noteRecipients;
+		const note = { userId: author.id, visibility: 'public' } as const;
+		const pending = Promise.withResolvers<typeof follower[]>();
+		const first = recipients.fetch('notifications', note, () => pending.promise);
+		recipients.invalidate('notifications', author.id);
+
+		const home = vi.fn(async () => Array.from({ length: 1024 }, () => follower));
+		for (let i = 0; i < 128; i++) {
+			await recipients.fetch('home', { ...note, userId: String(i) }, home);
+		}
+		pending.resolve([follower]);
+		await first;
+		await recipients.fetch('home', { ...note, userId: '0' }, home);
+		expect(home).toHaveBeenCalledTimes(128);
 	});
 
 	test('フォロワー限定・ダイレクト投稿ではキャッシュがあっても最新の配信先を取得する', async () => {

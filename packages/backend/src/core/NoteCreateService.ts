@@ -17,7 +17,6 @@ import type { BlockingsRepository, ChannelFollowingsRepository, ChannelsReposito
 import type { MiDriveFile } from '@/models/DriveFile.js';
 import type { MiApp } from '@/models/App.js';
 import { concat } from '@/misc/prelude/array.js';
-import type { MemoryKVCache } from '@/misc/cache.js';
 import { IdService } from '@/core/IdService.js';
 import type { MiUser, MiLocalUser, MiRemoteUser } from '@/models/User.js';
 import type { IPoll } from '@/models/Poll.js';
@@ -61,28 +60,6 @@ import { isQuote, isRenote } from '@/misc/is-renote.js';
 import { extractUrlsForKeyWordCheck } from '@/misc/extract-urls-for-keyword-check.js';
 
 type NotificationType = 'reply' | 'renote' | 'quote' | 'mention';
-
-const MAX_CACHED_RECIPIENTS_PER_AUTHOR = 1_000;
-
-async function fetchNoteRecipients<T>(note: MiNote, cache: MemoryKVCache<Promise<T[]>>, fetcher: () => Promise<T[]>): Promise<T[]> {
-	// 限定公開の配信先は投稿ごとに最新の関係を確認する
-	if (note.visibility !== 'public' && note.visibility !== 'home') return fetcher();
-
-	const cached = cache.get(note.userId);
-	if (cached) return cached;
-
-	// 取得中の投稿でも共有し、無効化された古い結果は書き戻さない
-	const pending = fetcher();
-	cache.set(note.userId, pending);
-	try {
-		const recipients = await pending;
-		if (recipients.length > MAX_CACHED_RECIPIENTS_PER_AUTHOR && cache.get(note.userId) === pending) cache.delete(note.userId);
-		return recipients;
-	} catch (err) {
-		if (cache.get(note.userId) === pending) cache.delete(note.userId);
-		throw err;
-	}
-}
 
 class NotificationManager {
 	private notifier: { id: MiUser['id']; };
@@ -813,7 +790,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 		}
 
 		if (data.reply == null && note.visibility !== 'specified') {
-			fetchNoteRecipients(note, this.cacheService.noteNotificationFollowersCache, () => this.followingsRepository.createQueryBuilder('f')
+			this.cacheService.noteRecipients.fetch('notifications', note, () => this.followingsRepository.createQueryBuilder('f')
 				.select('f.followerId', 'followerId')
 				.where({ followeeId: user.id, notify: 'normal' })
 				.getRawMany<Pick<MiFollowing, 'followerId'>>(),
@@ -1124,13 +1101,13 @@ export class NoteCreateService implements OnApplicationShutdown {
 			}
 		} else {
 			const [followings, memberships] = await Promise.all([
-				fetchNoteRecipients(note, this.cacheService.noteTimelineFollowersCache, () => this.followingsRepository.createQueryBuilder('f')
+				this.cacheService.noteRecipients.fetch('home', note, () => this.followingsRepository.createQueryBuilder('f')
 					.select('f.followerId', 'followerId')
 					.addSelect('f.withReplies', 'withReplies')
 					.where({ followeeId: user.id, followerHost: IsNull(), isFollowerHibernated: false })
 					.getRawMany<Pick<MiFollowing, 'followerId' | 'withReplies'>>(),
 				),
-				fetchNoteRecipients(note, this.cacheService.noteListMembershipsCache, () => this.userListMembershipsRepository.createQueryBuilder('m')
+				this.cacheService.noteRecipients.fetch('lists', note, () => this.userListMembershipsRepository.createQueryBuilder('m')
 					.select('m.userListId', 'userListId')
 					.addSelect('m.userListUserId', 'userListUserId')
 					.addSelect('m.withReplies', 'withReplies')
