@@ -129,9 +129,9 @@ async function draw() {
 
 	if (props.blurhash == null) return;
 
-	const work = await workersPromise;
-	if (work instanceof WorkerMultiDispatch) {
-		work.postMessage(
+	const workers = await workersPromise;
+	if (workers instanceof WorkerMultiDispatch) {
+		workers.postMessage(
 			{
 				id: viewId,
 				hash: props.blurhash,
