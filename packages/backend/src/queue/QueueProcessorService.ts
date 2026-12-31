@@ -43,11 +43,12 @@ import { ResyncChartsProcessorService } from './processors/ResyncChartsProcessor
 import { CleanChartsProcessorService } from './processors/CleanChartsProcessorService.js';
 import { CheckExpiredMutingsProcessorService } from './processors/CheckExpiredMutingsProcessorService.js';
 import { ArchiveAnnouncementProcessorService } from './processors/ArchiveAnnouncementProcessorService.js';
-import type { ArchiveAnnouncementJobData } from './types.js';
+import type { ArchiveAnnouncementJobData, SearchIndexMaintenanceJobData } from './types.js';
 import { BakeBufferedReactionsProcessorService } from './processors/BakeBufferedReactionsProcessorService.js';
 import { CleanProcessorService } from './processors/CleanProcessorService.js';
 import { AggregateRetentionProcessorService } from './processors/AggregateRetentionProcessorService.js';
 import { CleanRemoteNotesProcessorService } from './processors/CleanRemoteNotesProcessorService.js';
+import { SearchIndexMaintenanceProcessorService } from './processors/SearchIndexMaintenanceProcessorService.js';
 import { QueueLoggerService } from './QueueLoggerService.js';
 import { QUEUE, baseWorkerOptions } from './const.js';
 
@@ -77,11 +78,83 @@ function getJobInfo(job: Bull.Job | undefined, increment = false): string {
 	return `id=${job.id} attempts=${currentAttempts}/${maxAttempts} age=${formated}`;
 }
 
+function renderError(e?: Error) {
+	// 何故かeがundefinedで来ることがある
+	if (!e) return '?';
+
+	if (e instanceof Bull.UnrecoverableError || e.name === 'AbortError') {
+		return `${e.name}: ${e.message}`;
+	}
+
+	return {
+		stack: e.stack,
+		message: e.message,
+		name: e.name,
+	};
+}
+
+function renderJob(job?: Bull.Job) {
+	if (!job) return '?';
+
+	return {
+		name: job.name || undefined,
+		info: getJobInfo(job),
+		failedReason: job.failedReason || undefined,
+		data: job.data,
+	};
+}
+
+export function createSearchIndexMaintenanceWorker(
+	config: Config, processor: SearchIndexMaintenanceProcessorService, telemetry: TelemetryService, logger: Logger,
+): Bull.Worker<SearchIndexMaintenanceJobData> {
+	function logFailure(job: Bull.Job<SearchIndexMaintenanceJobData>, err: Error) {
+		logger.error(`Search index maintenance failed id=${job.id}`, { job: renderJob(job), e: renderError(err) });
+	}
+
+	const worker = new Bull.Worker<SearchIndexMaintenanceJobData>(
+		QUEUE.SEARCH_INDEX_MAINTENANCE,
+		(job, _token, signal) => runQueueJob(
+			telemetry,
+			'Queue: Search index maintenance: ' + job.name,
+			() => processor.process(job, signal),
+			err => logFailure(job, err),
+		),
+		{
+			...baseWorkerOptions(config, QUEUE.SEARCH_INDEX_MAINTENANCE),
+			autorun: false,
+			// Allow multiple restarts during a long reindex, but bound repeated scans.
+			maxStalledCount: 5,
+		},
+	);
+	worker
+		.on('completed', job => processor.notifyResult(job, 'completed'))
+		.on('failed', (job, err) => {
+			if (job == null) return;
+			// BullMQ skips the processor when the stall limit is exceeded.
+			if (job.deferredFailure) logFailure(job, err);
+			processor.notifyResult(job, 'failed');
+
+			// A worker that lost its lock can throw while another finishes the job.
+			// Report only confirmed failures, without serializing SDK requests.
+			telemetry.captureMessage(`Queue: Search index maintenance: ${job.name}: ${err.name}`, {
+				level: 'error',
+				extra: { jobId: job.id, error: err.name },
+			});
+		})
+		.on('stalled', jobId => logger.warn(`Search index maintenance stalled id=${jobId}`))
+		.on('error', err => logger.error(err))
+		.on('lockRenewalFailed', jobIds => {
+			for (const id of jobIds) worker.cancelJob(id, 'Lost the search maintenance job lock.');
+		});
+	return worker;
+}
+
 @Injectable()
 export class QueueProcessorService implements OnApplicationShutdown {
 	private logger: Logger;
 	private systemQueueWorker: Bull.Worker;
 	private dbQueueWorker: Bull.Worker;
+	private searchIndexMaintenanceWorker: Bull.Worker<SearchIndexMaintenanceJobData>;
 	private deliverQueueWorker: Bull.Worker;
 	private inboxQueueWorker: Bull.Worker;
 	private userWebhookDeliverQueueWorker: Bull.Worker;
@@ -133,34 +206,9 @@ export class QueueProcessorService implements OnApplicationShutdown {
 		private checkModeratorsActivityProcessorService: CheckModeratorsActivityProcessorService,
 		private cleanProcessorService: CleanProcessorService,
 		private cleanRemoteNotesProcessorService: CleanRemoteNotesProcessorService,
+		private searchIndexMaintenanceProcessorService: SearchIndexMaintenanceProcessorService,
 	) {
 		this.logger = this.queueLoggerService.logger;
-
-		function renderError(e?: Error) {
-			// 何故かeがundefinedで来ることがある
-			if (!e) return '?';
-
-			if (e instanceof Bull.UnrecoverableError || e.name === 'AbortError') {
-				return `${e.name}: ${e.message}`;
-			}
-
-			return {
-				stack: e.stack,
-				message: e.message,
-				name: e.name,
-			};
-		}
-
-		function renderJob(job?: Bull.Job) {
-			if (!job) return '?';
-
-			return {
-				name: job.name || undefined,
-				info: getJobInfo(job),
-				failedReason: job.failedReason || undefined,
-				data: job.data,
-			};
-		}
 
 		// 以下の各 Worker はジョブの実処理全体を worker span で囲む。
 		//#region system
@@ -231,6 +279,8 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					case 'importCustomEmojis': return this.importCustomEmojisProcessorService.process(job);
 					case 'importAntennas': return this.importAntennasProcessorService.process(job);
 					case 'deleteAccount': return this.deleteAccountProcessorService.process(job);
+					case 'reIndexNotes':
+					case 'resetNoteIndex': throw new Bull.UnrecoverableError('Submit a new Meilisearch maintenance job on the dedicated queue.');
 					default: throw new Error(`unrecognized job type ${job.name} for db`);
 				}
 			};
@@ -261,6 +311,10 @@ export class QueueProcessorService implements OnApplicationShutdown {
 				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
 		}
 		//#endregion
+
+		this.searchIndexMaintenanceWorker = createSearchIndexMaintenanceWorker(
+			this.config, this.searchIndexMaintenanceProcessorService, this.telemetryService, this.logger,
+		);
 
 		//#region deliver
 		{
@@ -551,6 +605,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 		await Promise.all([
 			this.systemQueueWorker.run(),
 			this.dbQueueWorker.run(),
+			this.searchIndexMaintenanceWorker.run(),
 			this.deliverQueueWorker.run(),
 			this.inboxQueueWorker.run(),
 			this.userWebhookDeliverQueueWorker.run(),
@@ -564,9 +619,11 @@ export class QueueProcessorService implements OnApplicationShutdown {
 
 	@bindThis
 	public async stop(): Promise<void> {
+		this.searchIndexMaintenanceWorker.cancelAllJobs('Search maintenance worker is stopping.');
 		await Promise.all([
 			this.systemQueueWorker.close(),
 			this.dbQueueWorker.close(),
+			this.searchIndexMaintenanceWorker.close(true),
 			this.deliverQueueWorker.close(),
 			this.inboxQueueWorker.close(),
 			this.userWebhookDeliverQueueWorker.close(),

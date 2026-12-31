@@ -7,6 +7,7 @@ import { Test } from '@nestjs/testing';
 import { Redis } from 'ioredis';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { QueueModule } from '@/core/QueueModule.js';
+import { SearchIndexMaintenanceQueue } from '@/queue/SearchIndexMaintenanceQueue.js';
 import { DI } from '@/di-symbols.js';
 import { QUEUE } from '@/queue/const.js';
 import type { TestingModule } from '@nestjs/testing';
@@ -35,14 +36,15 @@ describe('QueueModule', () => {
 		queueModule = app.get(QueueModule);
 	});
 
-	test('keeps deliver and inbox independent and shares one connection among the other eight queues', async () => {
+	test('keeps deliver and inbox independent and shares one connection among the other queues', async () => {
 		const queues = Object.values(QUEUE).map(name => app.get<Queue>(`queue:${name}`));
+		expect(app.get(SearchIndexMaintenanceQueue).queue).toBe(app.get(`queue:${QUEUE.SEARCH_INDEX_MAINTENANCE}`));
 		const clients = await Promise.all(queues.map(queue => queue.getBackend().client));
 		const shared = await queueModule.systemQueue.getBackend().client;
 
 		expect(Redis.prototype.connect).toHaveBeenCalledTimes(3);
 		expect(new Set(clients).size).toBe(3);
-		expect(clients.filter(client => client === shared)).toHaveLength(8);
+		expect(clients.filter(client => client === shared)).toHaveLength(queues.length - 2);
 		for (const [i, queue] of queues.entries()) {
 			expect(clients[i] === shared).toBe(queue.name !== 'deliver' && queue.name !== 'inbox');
 			expect(queue.toKey('wait')).toBe(`test:queue:${queue.name}:${queue.name}:wait`);

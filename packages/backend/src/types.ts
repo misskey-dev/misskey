@@ -20,6 +20,7 @@
  * chatRoomInvitationReceived - チャットルームに招待された
  * achievementEarned - 実績を獲得
  * exportCompleted - エクスポートが完了
+ * searchIndexMaintenance - Meilisearchの検索インデックスメンテナンスの結果
  * login - ログイン
  * createToken - トークン作成
  * app - アプリ通知
@@ -42,6 +43,7 @@ export const notificationTypes = [
 	'chatRoomInvitationReceived',
 	'achievementEarned',
 	'exportCompleted',
+	'searchIndexMaintenance',
 	'login',
 	'createToken',
 	'app',
@@ -135,6 +137,8 @@ export const moderationLogTypes = [
 	'deleteGalleryPost',
 	'deleteChatRoom',
 	'updateProxyAccountDescription',
+	'reIndexNotesRequested',
+	'resetNoteIndexRequested',
 ] as const;
 
 export type ModerationLogPayloads = {
@@ -401,6 +405,14 @@ export type ModerationLogPayloads = {
 	updateProxyAccountDescription: {
 		before: string | null;
 		after: string | null;
+	};
+	reIndexNotesRequested: {
+		jobId: string;
+		sinceDate: number | null;
+		untilDate: number | null;
+	};
+	resetNoteIndexRequested: {
+		jobId: string;
 	};
 };
 

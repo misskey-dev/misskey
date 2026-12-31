@@ -34,6 +34,7 @@ export const notificationTypes = [
 	'chatRoomInvitationReceived',
 	'achievementEarned',
 	'exportCompleted',
+	'searchIndexMaintenance',
 	'test',
 	'login',
 	'createToken',
@@ -190,6 +191,8 @@ export const moderationLogTypes = [
 	'deleteGalleryPost',
 	'deleteChatRoom',
 	'updateProxyAccountDescription',
+	'reIndexNotesRequested',
+	'resetNoteIndexRequested',
 ] as const;
 
 export const rolePolicies = [
@@ -241,6 +244,7 @@ export const queueTypes = [
 	'deliver',
 	'inbox',
 	'db',
+	'searchIndexMaintenance',
 	'relationship',
 	'objectStorage',
 	'userWebhookDeliver',

@@ -9,11 +9,13 @@ import { Redis } from 'ioredis';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import { baseQueueOptions, QUEUE, queueRedisOptions } from '@/queue/const.js';
+import { SearchIndexMaintenanceQueue } from '@/queue/SearchIndexMaintenanceQueue.js';
 import { allSettled } from '@/misc/promise-tracker.js';
 import {
 	DeliverJobData,
 	EndedPollNotificationJobData,
 	InboxJobData,
+	SearchIndexMaintenanceJobData,
 	RelationshipJobData,
 	UserWebhookDeliverJobData,
 	SystemWebhookDeliverJobData,
@@ -56,9 +58,15 @@ const queueProviders: Provider[] = Object.values(QUEUE).map(queueName => {
 	};
 });
 
+const $searchIndexMaintenance: Provider = {
+	provide: SearchIndexMaintenanceQueue,
+	useFactory: (config: Config, queue: Bull.Queue<SearchIndexMaintenanceJobData>) => new SearchIndexMaintenanceQueue(config, queue),
+	inject: [DI.config, `queue:${QUEUE.SEARCH_INDEX_MAINTENANCE}`],
+};
+
 @Module({
-	providers: [$redisForQueueProducers, ...queueProviders],
-	exports: queueProviders,
+	providers: [$redisForQueueProducers, ...queueProviders, $searchIndexMaintenance],
+	exports: [...queueProviders, $searchIndexMaintenance],
 })
 export class QueueModule implements OnApplicationShutdown {
 	private closing?: Promise<void>;
@@ -71,6 +79,7 @@ export class QueueModule implements OnApplicationShutdown {
 		@Inject('queue:deliver') public deliverQueue: DeliverQueue,
 		@Inject('queue:inbox') public inboxQueue: InboxQueue,
 		@Inject('queue:db') public dbQueue: DbQueue,
+		private readonly searchIndexMaintenance: SearchIndexMaintenanceQueue,
 		@Inject('queue:relationship') public relationshipQueue: RelationshipQueue,
 		@Inject('queue:objectStorage') public objectStorageQueue: ObjectStorageQueue,
 		@Inject('queue:userWebhookDeliver') public userWebhookDeliverQueue: UserWebhookDeliverQueue,
@@ -92,6 +101,7 @@ export class QueueModule implements OnApplicationShutdown {
 			this.deliverQueue.close(),
 			this.inboxQueue.close(),
 			this.dbQueue.close(),
+			this.searchIndexMaintenance.queue.close(),
 			this.relationshipQueue.close(),
 			this.objectStorageQueue.close(),
 			this.userWebhookDeliverQueue.close(),
