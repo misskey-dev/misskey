@@ -266,6 +266,43 @@ describe('ノートの配信先とキャッシュ', () => {
 		expect(lists).toHaveBeenCalledTimes(2);
 	});
 
+	test('総行数が上限を超えたら、最近参照しても期限が切れた別のキャッシュの結果から削除する', async () => {
+		const clock = vi.spyOn(Date, 'now').mockReturnValue(0);
+		const recipients = cache.noteRecipients;
+		const note = { userId: author.id, visibility: 'public' } as const;
+		const notification = vi.fn(async () => [follower]);
+		const home = vi.fn(async () => Array.from({ length: 1024 }, () => follower));
+		await recipients.fetch('notifications', note, notification);
+		clock.mockReturnValue(10_000);
+		for (let i = 0; i < 127; i++) {
+			await recipients.fetch('home', { ...note, userId: String(i) }, home);
+		}
+		await recipients.fetch('notifications', note, notification);
+		clock.mockReturnValue(30_001);
+		await recipients.fetch('home', note, home);
+		await recipients.fetch('home', { ...note, userId: '0' }, home);
+		expect(home).toHaveBeenCalledTimes(128);
+		expect(notification).toHaveBeenCalledTimes(1);
+	});
+
+	test('無効化前の検索が遅れて完了しても、新しい検索結果の参照順は変わらない', async () => {
+		const recipients = cache.noteRecipients;
+		const note = { userId: author.id, visibility: 'public' } as const;
+		const pending = Promise.withResolvers<typeof follower[]>();
+		const first = recipients.fetch('home', note, () => pending.promise);
+		recipients.invalidate('home', author.id);
+		const home = vi.fn(async () => [follower]);
+		await recipients.fetch('home', note, home);
+		for (let i = 0; i < 255; i++) {
+			await recipients.fetch('home', { ...note, userId: String(i) }, home);
+		}
+		pending.resolve([]);
+		await first;
+		await recipients.fetch('home', { ...note, userId: '255' }, home);
+		await recipients.fetch('home', note, home);
+		expect(home).toHaveBeenCalledTimes(258);
+	});
+
 	test('取得中に無効化した検索が完了しても、保持行数に加算せず他の配信先を追い出さない', async () => {
 		const recipients = cache.noteRecipients;
 		const note = { userId: author.id, visibility: 'public' } as const;

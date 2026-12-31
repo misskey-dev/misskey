@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { MemoryKVCache } from '@/misc/cache.js';
 import type { MiFollowing, MiNote, MiUserListMembership } from '@/models/_.js';
 
 const TTL_MS = 30_000;
@@ -20,23 +21,28 @@ type Kind = keyof Recipients;
 type Entry<T = unknown> = {
 	kind: Kind;
 	authorId: string;
-	expiresAt: number;
 	result: Promise<T[]>;
 	rows: number;
+	removed: boolean;
 };
 
 export class NoteRecipientCache {
-	private readonly caches: { [K in Kind]: Map<string, Entry<Recipients[K]>> } = {
-		notifications: new Map(),
-		home: new Map(),
-		lists: new Map(),
-	};
-
-	// 参照しても有効期限は延ばさないため、期限順と最終アクセス順は別々に管理する。
-	private readonly byExpiry = new Set<Entry>();
+	// 投稿者数はキャッシュごとに制限し、取得済みの行数と参照順は3種類を通算する。
 	private readonly byAccess = new Set<Entry>();
 	private totalRows = 0;
-	private readonly timer = setInterval(() => this.expire(), TTL_MS);
+	private readonly caches: { [K in Kind]: MemoryKVCache<Entry<Recipients[K]>> } = {
+		notifications: this.createCache(),
+		home: this.createCache(),
+		lists: this.createCache(),
+	};
+
+	private createCache<T>(): MemoryKVCache<Entry<T>> {
+		return new MemoryKVCache<Entry<T>>(TTL_MS, MAX_AUTHORS_PER_CACHE, (_, entry) => {
+			entry.removed = true;
+			this.byAccess.delete(entry);
+			this.totalRows -= entry.rows;
+		});
+	}
 
 	public async fetch<K extends Kind>(
 		kind: K,
@@ -46,30 +52,23 @@ export class NoteRecipientCache {
 		// 限定公開では投稿ごとに最新の関係を確認する。
 		if (note.visibility !== 'public' && note.visibility !== 'home') return fetcher();
 
-		this.expire();
 		const cache = this.caches[kind];
 		const authorId = note.userId;
 		const cached = cache.get(authorId);
 		if (cached) {
-			cache.delete(authorId);
-			cache.set(authorId, cached);
 			if (this.byAccess.delete(cached)) this.byAccess.add(cached);
 			return cached.result;
 		}
 
-		const entry: Entry<Recipients[K]> = {
-			kind, authorId, expiresAt: Date.now() + TTL_MS, result: fetcher(), rows: 0,
-		};
+		const entry = { kind, authorId, result: fetcher(), rows: 0, removed: false };
 		cache.set(authorId, entry);
-		this.byExpiry.add(entry);
-		if (cache.size > MAX_AUTHORS_PER_CACHE) this.remove(cache.values().next().value!);
 
 		try {
 			const recipients = await entry.result;
-			// 取得中に無効化・追い出しがあれば、新しい検索結果や行数には触れない。
-			if (cache.get(authorId) !== entry) return recipients;
-			if (recipients.length > MAX_ROWS_PER_QUERY || Date.now() >= entry.expiresAt) {
-				this.remove(entry);
+			// get() で確認すると、取得中に入れ替わった新しい結果の参照順まで変わってしまう。
+			if (entry.removed) return recipients;
+			if (recipients.length > MAX_ROWS_PER_QUERY) {
+				cache.delete(authorId);
 				return recipients;
 			}
 
@@ -78,12 +77,16 @@ export class NoteRecipientCache {
 			this.totalRows += entry.rows;
 			this.byAccess.add(entry);
 			if (this.totalRows > MAX_TOTAL_ROWS) {
-				this.expire();
-				while (this.totalRows > MAX_TOTAL_ROWS) this.remove(this.byAccess.values().next().value!);
+				// 他の種類に期限切れの結果があれば、まだ有効な結果より先に回収する。
+				for (const other of Object.values(this.caches)) other.gc();
+				for (const oldest of this.byAccess) {
+					if (this.totalRows <= MAX_TOTAL_ROWS) break;
+					this.caches[oldest.kind].delete(oldest.authorId);
+				}
 			}
 			return recipients;
 		} catch (err) {
-			if (cache.get(authorId) === entry) this.remove(entry);
+			if (!entry.removed) cache.delete(authorId);
 			throw err;
 		}
 	}
@@ -91,30 +94,16 @@ export class NoteRecipientCache {
 	public invalidate(kind: Kind, authorId: string | null): void {
 		const cache = this.caches[kind];
 		if (authorId == null) {
-			for (const entry of cache.values()) this.remove(entry);
+			for (const [key] of cache.entries) cache.delete(key);
 		} else {
-			const entry = cache.get(authorId);
-			if (entry) this.remove(entry);
-		}
-	}
-
-	private remove(entry: Entry): void {
-		this.caches[entry.kind].delete(entry.authorId);
-		this.byExpiry.delete(entry);
-		this.byAccess.delete(entry);
-		this.totalRows -= entry.rows;
-	}
-
-	private expire(): void {
-		const now = Date.now();
-		for (const entry of this.byExpiry) {
-			if (entry.expiresAt > now) break;
-			this.remove(entry);
+			cache.delete(authorId);
 		}
 	}
 
 	public dispose(): void {
-		clearInterval(this.timer);
-		for (const entry of this.byExpiry) this.remove(entry);
+		for (const cache of Object.values(this.caches)) {
+			for (const [key] of cache.entries) cache.delete(key);
+			cache.dispose();
+		}
 	}
 }
