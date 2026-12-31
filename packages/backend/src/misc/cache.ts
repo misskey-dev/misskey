@@ -211,6 +211,8 @@ export class MemoryKVCache<T> {
 	constructor(
 		private readonly lifetime: number,
 		private readonly limit: number = Infinity,
+		/** 上書き・削除・期限切れ・容量超過で値が外れたときに通知する。参照順の更新は除く。 */
+		private readonly onRemove?: (key: string, value: T) => void,
 	) {}
 
 	@bindThis
@@ -227,21 +229,24 @@ export class MemoryKVCache<T> {
 			this.gc();
 
 			// 挿入順を更新して LRU を保つため、同一キーは一度削除する
-			this.cache.delete(key);
+			this.delete(key);
 
 			while (this.cache.size >= this.limit) {
 				const oldestKey = this.cache.keys().next().value;
 				if (oldestKey == null) {
 					throw new Error('Cache is empty but size exceeds the limit');
 				}
-				this.cache.delete(oldestKey);
+				this.delete(oldestKey);
 			}
 		}
 
+		// 上限なしの場合は、反復中のキーを再訪しないよう挿入順を維持して上書きする。
+		const replaced = this.limit === Infinity && this.onRemove && this.cache.get(key);
 		this.cache.set(key, {
 			date: Date.now(),
 			value,
 		});
+		if (replaced) this.onRemove?.(key, replaced.value);
 	}
 
 	@bindThis
@@ -249,7 +254,7 @@ export class MemoryKVCache<T> {
 		const cached = this.cache.get(key);
 		if (cached == null) return undefined;
 		if ((Date.now() - cached.date) > this.lifetime) {
-			this.cache.delete(key);
+			this.delete(key);
 			return undefined;
 		}
 		if (this.limit !== Infinity) {
@@ -262,7 +267,9 @@ export class MemoryKVCache<T> {
 
 	@bindThis
 	public delete(key: string): void {
+		const removed = this.onRemove && this.cache.get(key);
 		this.cache.delete(key);
+		if (removed) this.onRemove?.(key, removed.value);
 	}
 
 	/**
@@ -323,7 +330,7 @@ export class MemoryKVCache<T> {
 
 		for (const [key, { date }] of this.cache.entries()) {
 			const age = now - date;
-			if (age >= this.lifetime) this.cache.delete(key);
+			if (age >= this.lifetime) this.delete(key);
 		}
 	}
 

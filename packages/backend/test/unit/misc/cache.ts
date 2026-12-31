@@ -61,6 +61,43 @@ describe('misc:MemoryKVCache', () => {
 		cache.dispose();
 	});
 
+	describe('onRemove', () => {
+		test.each([2, Infinity])('上書きと明示的な削除で古い値を1回ずつ通知する（上限 %s）', limit => {
+			const removed = vi.fn();
+			const cache = new MemoryKVCache<number | undefined>(1000, limit, removed);
+			cache.set('a', 0);
+			cache.set('a', undefined);
+			cache.delete('a');
+			cache.delete('a');
+			expect(removed.mock.calls).toEqual([['a', 0], ['a', undefined]]);
+			cache.dispose();
+		});
+
+		test('参照順の更新では通知せず、容量超過で追い出した値だけを通知する', () => {
+			const removed = vi.fn();
+			const cache = new MemoryKVCache<number>(1000, 2, removed);
+			cache.set('a', 1);
+			cache.set('b', 2);
+			cache.get('a');
+			cache.set('c', 3);
+			expect(removed.mock.calls).toEqual([['b', 2]]);
+			cache.dispose();
+		});
+
+		test('参照時とgc時に期限切れで削除した値を1回ずつ通知する', () => {
+			const removed = vi.fn();
+			const cache = new MemoryKVCache<number>(1000, 2, removed);
+			cache.set('a', 1);
+			cache.set('b', 2);
+			vi.advanceTimersByTime(1001);
+			cache.get('a');
+			cache.gc();
+			cache.gc();
+			expect(removed.mock.calls).toEqual([['a', 1], ['b', 2]]);
+			cache.dispose();
+		});
+	});
+
 	describe('gc()', () => {
 		test('removes expired entries', () => {
 			const cache = new MemoryKVCache<string>(1000);
