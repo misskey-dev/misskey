@@ -9,11 +9,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<Transition>
 			<MkImgWithBlurhash
 				class="img layered"
-				:transition="safe ? null : {
-					duration: 500,
-					leaveActiveClass: $style.transition_toggle_leaveActive,
-					leaveToClass: $style.transition_toggle_leaveTo,
-				}"
 				:src="post.files?.[0]?.thumbnailUrl"
 				:hash="post.files?.[0]?.blurhash"
 				:forceBlurhash="!show"
@@ -53,19 +48,6 @@ function leaveHover(): void {
 	hover.value = false;
 }
 </script>
-
-<style lang="scss" module>
-.transition_toggle_leaveActive {
-	transition: opacity .5s;
-	position: absolute;
-	top: 0;
-	left: 0;
-}
-
-.transition_toggle_leaveTo {
-	opacity: 0;
-}
-</style>
 
 <style lang="scss" scoped>
 .ttasepnz {
