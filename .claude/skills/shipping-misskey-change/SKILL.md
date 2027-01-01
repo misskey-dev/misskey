@@ -30,7 +30,7 @@ node scripts/check-shipping.mjs
 統合先を明示する場合は `--base <ref>`、または `MISSKEY_BASE_REF` を使う。
 script は次を行い、独立した検査を最後まで続けて exit 0 (合格) / 1 (違反) / 2 (検査不能) に集約する。
 
-- commit 済み・未commit・untracked の変更集合を NUL-safe に列挙し、変更ファイルだけへ package root から `oxlint --quiet` を実行
+- commit 済み・未commit・untracked の変更集合を NUL-safe に列挙し、変更ファイルだけへ package root から `oxlint --quiet` を実行 (`frontend` / `frontend-embed` の `.vue` には `vize lint --quiet` も実行)
 - SPDX 違反時はローカル変更の欠落だけ `check-spdx.mjs --fix` で補い、通常検査を再実行
 - SPDX の結果にかかわらず、`locales/ja-JP.yml` 以外の locale YAML 変更を検査
 

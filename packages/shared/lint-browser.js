@@ -15,6 +15,10 @@ export const frontendJsRules = {
 		allowSingleExtends: true,
 	}],
 	'import/consistent-type-specifier-style': ['error', 'prefer-top-level'],
+	// Node.js 組み込みの punycode は非推奨のため、代わりに punycode.js を使う
+	'no-restricted-imports': ['error', {
+		paths: [{ name: 'punycode' }],
+	}],
 	// e ... error や event など、複数のキーワードの頭文字であり分かりにくいため
 	// window ... グローバルスコープと衝突し、予期せぬ結果を招くため
 	'id-denylist': ['error', 'e', 'window'],

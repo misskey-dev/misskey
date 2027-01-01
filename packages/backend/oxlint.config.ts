@@ -13,6 +13,10 @@ export default defineMisskeyDevOxlintConfig({
 			'test-federation/volumes/**/*',
 		],
 		rules: {
+			// Node.js 組み込みの punycode は非推奨
+			'no-restricted-imports': ['error', {
+				paths: [{ name: 'punycode' }],
+			}],
 			'typescript/await-thenable': 'off',
 			'no-restricted-globals': ['error', {
 				name: '__dirname',

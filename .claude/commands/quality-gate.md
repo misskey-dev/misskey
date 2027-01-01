@@ -30,7 +30,7 @@ package または repo 全体の状態が必要なときに任意で使う。
 - `repo` (default) — 全 workspace の lint + backend / frontend の unit test
 - `backend` — `packages/backend` のみ
 - `frontend` — `packages/frontend` のみ
-- `path/to/file.ts` — 単一ファイルへの oxlint `--quiet` のみ
+- `path/to/file.ts` — 単一ファイルへの oxlint `--quiet` のみ (`frontend` / `frontend-embed` の `.vue` は `vize lint --quiet` も実行)
 
 ## Pipeline
 
@@ -81,13 +81,19 @@ pnpm --filter frontend test
 
 ### Single file scope
 
-repo-relative path を package-relative path に変換し、該当 package root で実行する。
+指定ファイルから親ディレクトリを辿り、最初に見つかる `oxlint.config.ts` のあるディレクトリを package root とする (`packages/*`、`packages-private/*`、`packages/misskey-js/generator` など)。見つからなければ lint 対象外として `SKIPPED` にする。
+repo-relative path を package root からの相対パスに変換し、package root で実行する。
 oxlint は cwd から `oxlint.config.ts` を探すため、repo root から実行すると package のルールが効かない。
 指定ファイルが全て `ignorePatterns` に該当すると exit 1 になるので `--no-error-on-unmatched-pattern` を付ける。
 
 ```bash
-pnpm --filter backend exec oxlint --quiet --no-error-on-unmatched-pattern -- src/path/to/file.ts
-pnpm --filter frontend exec oxlint --quiet --no-error-on-unmatched-pattern -- src/path/to/component.vue
+pnpm -C <package root> exec oxlint --quiet --no-error-on-unmatched-pattern -- <package root からの相対パス>
+```
+
+oxlint は `.vue` の `<script>` しか検査しない。`packages/frontend` / `packages/frontend-embed` の `.vue` では、oxlint の成否にかかわらず次も実行する:
+
+```bash
+pnpm -C <package root> exec vize lint --quiet -- <package root からの相対パス>
 ```
 
 ## Output
