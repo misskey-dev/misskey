@@ -418,11 +418,8 @@ export class Paginator<
 	}
 
 	public removeItem(id: string): void {
-		const queueIndex = this.aheadQueue.findIndex(x => x.id === id);
-		if (queueIndex !== -1) {
-			this.aheadQueue.splice(queueIndex, 1);
-			this.queuedAheadItemsCount.value = this.aheadQueue.length;
-		}
+		this.aheadQueue = this.aheadQueue.filter(x => x.id !== id);
+		this.queuedAheadItemsCount.value = this.aheadQueue.length;
 
 		const index = this.items.value.findIndex(x => x.id === id);
 		if (index !== -1) {
