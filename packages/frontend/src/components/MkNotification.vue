@@ -255,7 +255,7 @@ function getActualReactedUsersCount(notification: Misskey.entities.Notification)
 
 	&.contentVisibilityAuto {
 		content-visibility: auto;
-		contain-intrinsic-size: 0 100px;
+		contain-intrinsic-size: 0 auto 100px;
 	}
 
 	--eventFollow: #36aed2;
