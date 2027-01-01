@@ -80,7 +80,6 @@ ARG UID="991"
 ARG GID="991"
 
 ENV PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN=false
-# pnpm-lock.yaml が無いため、無効にしないとコマンドのたびに pnpm 自身のバージョンをレジストリへ問い合わせる
 ENV PNPM_CONFIG_PM_ON_FAIL=ignore
 
 RUN apt-get update \
