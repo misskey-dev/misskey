@@ -14,7 +14,6 @@ import type { MiAccessToken } from '@/models/AccessToken.js';
 import type Logger from '@/logger.js';
 import type { MiMeta, UserIpsRepository } from '@/models/_.js';
 import { createTemp } from '@/misc/create-temp.js';
-import { bindThis } from '@/decorators.js';
 import { RoleService } from '@/core/RoleService.js';
 import { TelemetryService } from '@/core/telemetry/TelemetryService.js';
 import type { Config } from '@/config.js';
@@ -38,6 +37,14 @@ const accessDenied = {
 	code: 'ACCESS_DENIED',
 	id: '56f35758-7dd5-468b-8439-5d6fb8ec9b8e',
 };
+
+// i エンドポイントの userIsDeleted と同じ id (フロントエンドがアカウント削除済みとして識別する)
+const userIsDeleted = {
+	message: 'User is deleted.',
+	code: 'USER_IS_DELETED',
+	id: 'e5b3b9f0-2b8f-4b9f-9c1f-8c5c1b2e1b1a',
+	kind: 'permission',
+} as const;
 
 const MULTIPART_LIMIT_ERROR_CODES = new Set(['FST_PARTS_LIMIT', 'FST_FIELDS_LIMIT', 'FST_FILES_LIMIT']);
 
@@ -203,7 +210,6 @@ export class ApiCallService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	public handleRequest(
 		endpoint: IEndpoint & { exec: any },
 		request: FastifyRequest<{ Body: Record<string, unknown> | undefined, Querystring: Record<string, unknown> }>,
@@ -223,7 +229,9 @@ export class ApiCallService implements OnApplicationShutdown {
 		}
 
 		return this.telemetryService.startSpan('API: ' + endpoint.name, () => this.authenticateService.authenticate(token).then(([user, app]) => {
-			const call = this.call(endpoint, user, app, body, null, request).then((res) => {
+			const call = this.checkAccess(endpoint, user, app, request).then(() => {
+				return this.call(endpoint, user, app, body, null, request);
+			}).then((res) => {
 				if (request.method === 'GET' && endpoint.meta.cacheSec && !token && !user) {
 					reply.header('Cache-Control', `public, max-age=${endpoint.meta.cacheSec}`);
 				}
@@ -242,112 +250,139 @@ export class ApiCallService implements OnApplicationShutdown {
 		}));
 	}
 
-	@bindThis
 	public async handleMultipartRequest(
 		endpoint: IEndpoint & { exec: any },
 		request: FastifyRequest<{ Body: Record<string, unknown>, Querystring: Record<string, unknown> }>,
 		reply: FastifyReply,
 	): Promise<void> {
-		const files = request.files();
-		let first: IteratorResult<MultipartFile>;
+		// fields はパーサーの先読みでファイルより後の値も含み得るため、受信順で認証情報を確定する。
+		const parts = request.parts();
+		let multipartData: MultipartFile;
+		let formToken: unknown;
 		try {
-			first = await files.next();
+			while (true) {
+				const part = await parts.next();
+				if (part.done) {
+					reply.code(400).send();
+					return;
+				}
+				if (part.value.type === 'file') {
+					multipartData = part.value;
+					break;
+				}
+				if (part.value.fieldname === 'i') {
+					if (part.value.fieldnameTruncated || part.value.valueTruncated) {
+						reply.code(413).send();
+						return;
+					}
+					formToken = part.value.value;
+				}
+			}
 		} catch (err) {
-			reply.code(getMultipartErrorStatusCode(err));
-			reply.send();
+			reply.code(getMultipartErrorStatusCode(err)).send();
 			return;
 		}
-		if (first.done) {
-			reply.code(400);
-			reply.send();
+
+		const bearerToken = request.headers.authorization?.startsWith('Bearer ')
+			? request.headers.authorization.slice(7)
+			: undefined;
+		const token = bearerToken ?? formToken;
+		if (token != null && typeof token !== 'string') {
+			multipartData.file.resume();
+			reply.code(400).send();
 			return;
 		}
-		const multipartData = first.value;
-		const [path, cleanup] = await createTemp();
 
-		try {
-			const multipartError = await writeMultipartFileToTemp(multipartData.file, path);
+		const handleFile = async (user: MiLocalUser | null, app: MiAccessToken | null) => {
+			const [path, cleanup] = await createTemp();
 
-			// multipartを読み切れなかった場合
-			// クライアント起因なので400
-			if (multipartError != null) {
-				this.logger.debug(`Failed to read the multipart request body: ${multipartError.message}`);
-				reply.code(400);
-				reply.send();
-				return;
-			}
-
-			// ファイルサイズが制限を超えていた場合
-			// truncated はストリームを読み切ってからでないと機能しないため、書き出しより後にある必要がある
-			if (multipartData.file.truncated) {
-				reply.code(413);
-				reply.send();
-				return;
-			}
-
-			// ファイルの後に送られたフィールドも受信してから検査する
 			try {
-				const rest = await files.next();
-				if (!rest.done) {
-					rest.value.file.resume();
+				const multipartError = await writeMultipartFileToTemp(multipartData.file, path);
+
+				// multipartを読み切れなかった場合
+				// クライアント起因なので400
+				if (multipartError != null) {
+					this.logger.debug(`Failed to read the multipart request body: ${multipartError.message}`);
+					reply.code(400);
+					reply.send();
+					return;
+				}
+
+				// ファイルサイズが制限を超えていた場合
+				// truncated はストリームを読み切ってからでないと機能しないため、書き出しより後にある必要がある
+				if (multipartData.file.truncated) {
 					reply.code(413);
 					reply.send();
 					return;
 				}
-			} catch (err) {
-				reply.code(getMultipartErrorStatusCode(err));
-				reply.send();
-				return;
-			}
 
-			// フィールド名・値がサイズ制限を超えて切り詰められていた場合
-			const truncatedField = Object.values(multipartData.fields)
-				.flatMap(v => v == null ? [] : Array.isArray(v) ? v : [v])
-				.some(v => v.type === 'field' && (v.fieldnameTruncated || v.valueTruncated));
-			if (truncatedField) {
-				reply.code(413);
-				reply.send();
-				return;
-			}
+				// ファイルの後に送られたフィールドも受信してから検査する
+				try {
+					for await (const part of parts) {
+						if (part.type === 'file') {
+							part.file.resume();
+							reply.code(413).send();
+							return;
+						}
+					}
+				} catch (err) {
+					reply.code(getMultipartErrorStatusCode(err)).send();
+					return;
+				}
 
-			const fields = {} as Record<string, unknown>;
-			for (const [k, v] of Object.entries(multipartData.fields)) {
-				fields[k] = typeof v === 'object' && 'value' in v ? v.value : undefined;
-			}
+				if (bearerToken == null && Array.isArray(multipartData.fields.i)) {
+					reply.code(400).send();
+					return;
+				}
 
-			// https://datatracker.ietf.org/doc/html/rfc6750.html#section-2.1 (case sensitive)
-			const token = request.headers.authorization?.startsWith('Bearer ')
-				? request.headers.authorization.slice(7)
-				: fields['i'];
-			if (token != null && typeof token !== 'string') {
-				reply.code(400);
-				return;
-			}
+				// フィールド名・値がサイズ制限を超えて切り詰められていた場合
+				const truncatedField = Object.values(multipartData.fields)
+					.flatMap(v => v == null ? [] : Array.isArray(v) ? v : [v])
+					.some(v => v.type === 'field' && (v.fieldnameTruncated || v.valueTruncated));
+				if (truncatedField) {
+					reply.code(413);
+					reply.send();
+					return;
+				}
 
-			return await this.telemetryService.startSpan('API: ' + endpoint.name, () => this.authenticateService.authenticate(token).then(([user, app]) => {
-				const call = this.call(endpoint, user, app, fields, {
+				const fields = {} as Record<string, unknown>;
+				for (const [k, v] of Object.entries(multipartData.fields)) {
+					fields[k] = typeof v === 'object' && 'value' in v ? v.value : undefined;
+				}
+
+				return await this.call(endpoint, user, app, fields, {
 					name: multipartData.filename,
-					path: path,
+					path,
 				}, request).then((res) => {
 					this.send(reply, res);
 				}).catch((err: ApiError) => {
 					this.#sendApiError(reply, err);
 				});
+			} finally {
+				cleanup();
+			}
+		};
 
-				if (user) {
-					this.logIp(request, user);
-				}
-
-				return call;
-			}).catch(err => {
+		const onAccessError = (err: unknown) => {
+			multipartData.file.resume();
+			if (err instanceof ApiError) {
+				this.#sendApiError(reply, err);
+			} else {
 				this.#sendAuthenticationError(reply, err);
-			}));
-		} finally {
-			cleanup();
-		}
+			}
+		};
+
+		return await this.telemetryService.startSpan('API: ' + endpoint.name, () => this.authenticateService.authenticate(token).then(([user, app]) => {
+			const call = this.checkAccess(endpoint, user, app, request).then(() => handleFile(user, app), onAccessError);
+
+			if (user) {
+				this.logIp(request, user);
+			}
+
+			return call;
+		}, onAccessError));
 	}
 
-	@bindThis
 	private send(reply: FastifyReply, x?: any, y?: ApiError) {
 		if (x == null) {
 			reply.code(204);
@@ -369,7 +404,6 @@ export class ApiCallService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	private logIp(request: FastifyRequest, user: MiLocalUser) {
 		if (!this.meta.enableIpLogging) return;
 		const ip = request.ip;
@@ -401,19 +435,17 @@ export class ApiCallService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
-	private async call(
-		ep: IEndpoint & { exec: any },
+	private async checkAccess(
+		ep: IEndpoint,
 		user: MiLocalUser | null | undefined,
 		token: MiAccessToken | null | undefined,
-		data: any,
-		file: {
-			name: string;
-			path: string;
-		} | null,
-		request: FastifyRequest<{ Body: Record<string, unknown> | undefined, Querystring: Record<string, unknown> }>,
-	) {
+		request: FastifyRequest,
+	): Promise<void> {
 		const isSecure = user != null && token == null;
+
+		if (user?.isDeleted) {
+			throw new ApiError(userIsDeleted);
+		}
 
 		if (ep.meta.secure && !isSecure) {
 			throw new ApiError(accessDenied);
@@ -526,7 +558,19 @@ export class ApiCallService implements OnApplicationShutdown {
 				id: '1370e5b7-d4eb-4566-bb1d-7748ee6a1838',
 			});
 		}
+	}
 
+	private async call(
+		ep: IEndpoint & { exec: any },
+		user: MiLocalUser | null | undefined,
+		token: MiAccessToken | null | undefined,
+		data: any,
+		file: {
+			name: string;
+			path: string;
+		} | null,
+		request: FastifyRequest<{ Body: Record<string, unknown> | undefined, Querystring: Record<string, unknown> }>,
+	) {
 		// Cast non JSON input
 		if ((ep.meta.requireFile || request.method === 'GET') && ep.params.properties) {
 			for (const k of Object.keys(ep.params.properties)) {
@@ -554,12 +598,10 @@ export class ApiCallService implements OnApplicationShutdown {
 			.catch((err: Error) => this.#onExecError(ep, data, err, user?.id));
 	}
 
-	@bindThis
 	public dispose(): void {
 		clearInterval(this.userIpHistoriesClearIntervalId);
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

@@ -3,25 +3,16 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import * as htmlParser from 'node-html-parser';
+import { Parser } from 'htmlparser2';
+import { DomHandler } from 'domhandler';
+import { findOne } from 'domutils';
+import type { Document, Element } from 'domhandler';
 
 /** パースを受け付ける HTML の最大長 (UTF-16 code unit 数) */
 export const UNTRUSTED_HTML_MAX_LENGTH = 1024 * 1024;
 
 /** パース結果として受け付ける要素の最大ネスト深さ */
 export const UNTRUSTED_HTML_MAX_DEPTH = 512;
-
-/** 受け付ける開始タグ名の最大長 */
-export const UNTRUSTED_HTML_MAX_TAG_NAME_LENGTH = 256;
-
-/**
- * 最大長を超える開始タグ名
- *
- * node-html-parser は、現在の親要素と一致しない閉じタグを処理するたびに親のタグ名全体を大文字・小文字に変換する。
- * そのため長いタグ名の要素の中に一致しない閉じタグを並べると、パースに入力長の二乗の時間がかかる。
- * 文字クラスは node-html-parser のタグ名の文字クラスを包含するように広めに取っている。
- */
-const tooLongTagNamePattern = new RegExp(`<[a-zA-Z][-.:\\w@\\u00B7\\u00C0-\\uFFFD]{${UNTRUSTED_HTML_MAX_TAG_NAME_LENGTH}}`);
 
 export class UntrustedHtmlLimitError extends Error {
 	constructor(message: string) {
@@ -30,38 +21,49 @@ export class UntrustedHtmlLimitError extends Error {
 	}
 }
 
+export type UntrustedHtmlParseOptions = {
+	maxLength?: number;
+	maxDepth?: number;
+};
+
+/** 要素が閉じられた時点でパースを打ち切るための内部的な例外 */
+class StopParsing extends Error {}
+
 /**
- * 終端の無い開始トークン (`<!--` や `<![CDATA[`) の `!` を `&#33;` に置き換える
+ * ネストの深さをパース中に検査する DomHandler
  *
- * node-html-parser の tokenizer は `<!--[\s\S]*?-->` のような正規表現で開始トークンから終端を探す。
- * 後ろに終端の無い開始トークンでは毎回入力の末尾まで走査してから失敗するため、
- * それが並んだ入力ではパースに入力長の二乗の時間がかかる。
- * 終端の無い開始トークンはパーサーにとっても元々ただのテキストなので、
- * 先にテキストとして書き換えておけば、textContent などで得られる結果を変えずに線形時間で処理できる。
- *
- * `<` を残すのは、引用符の無い属性値に `<` が含まれるかどうかで node-html-parser が自己終了タグの扱いを変えるため。
- * `-->` と重なる `<!-->` のような開始トークンでも、`!` だけを書き換えれば手前のコメントの終端は壊れない。
+ * htmlparser2 の Parser は開いている要素のスタックを Array#unshift で積むため、
+ * 閉じられない要素が並んだ入力では、パース後に深さを検査していては入力長の二乗の時間がかかる。
+ * 制限を超えた時点で例外を投げ、スタックの長さを maxDepth までに抑える。
  */
-function escapeUnterminatedOpeners(html: string, opener: string, terminator: string): string {
-	const lastTerminator = html.lastIndexOf(terminator);
+class DepthLimitedDomHandler extends DomHandler {
+	constructor(
+		private readonly maxDepth: number,
+		stopAfter?: (element: Element) => boolean,
+	) {
+		super(null, null, stopAfter == null ? undefined : element => {
+			if (stopAfter(element)) throw new StopParsing();
+		});
+	}
 
-	// 終端は opener の直後から探されるので、lastTerminator より手前で opener が終わっていなければ終端を持たない
-	const from = lastTerminator === -1 ? 0 : Math.max(0, lastTerminator - opener.length + 1);
-	if (!html.includes(opener, from)) return html;
-
-	return html.slice(0, from) + html.slice(from).replaceAll(opener, `<&#33;${opener.slice(2)}`);
+	override onopentag(name: string, attribs: Record<string, string>): void {
+		// tagStack[0] は Document なので、tagStack.length がこれから開く要素の深さになる
+		if (this.tagStack.length > this.maxDepth) {
+			throw new UntrustedHtmlLimitError(`HTML is nested too deeply: > ${this.maxDepth}`);
+		}
+		super.onopentag(name, attribs);
+	}
 }
 
 /**
  * 外部 (リモートサーバー・第三者のWebページ等) から取得した信頼できない HTML をパースする
+ *
+ * 壊れた HTML も、ブラウザに近い規則で (閉じられていない要素は入力の終わりで閉じる等) 受け付ける。
  */
 export function parseUntrustedHtml(
 	html: string,
-	options: {
-		maxLength?: number;
-		maxDepth?: number;
-	} = {},
-): htmlParser.HTMLElement {
+	options: UntrustedHtmlParseOptions = {},
+): Document {
 	const maxLength = options.maxLength ?? UNTRUSTED_HTML_MAX_LENGTH;
 	const maxDepth = options.maxDepth ?? UNTRUSTED_HTML_MAX_DEPTH;
 
@@ -69,29 +71,75 @@ export function parseUntrustedHtml(
 		throw new UntrustedHtmlLimitError(`HTML is too large: ${html.length} > ${maxLength}`);
 	}
 
-	if (tooLongTagNamePattern.test(html)) {
-		throw new UntrustedHtmlLimitError(`HTML has a tag name longer than ${UNTRUSTED_HTML_MAX_TAG_NAME_LENGTH}`);
-	}
+	const handler = new DepthLimitedDomHandler(maxDepth);
+	new Parser(handler).end(html);
+	return handler.root;
+}
 
-	// 長さの検査は元の入力に対して行い、書き換えで伸びた分は数えない
-	let escaped = escapeUnterminatedOpeners(html, '<!--', '-->');
-	escaped = escapeUnterminatedOpeners(escaped, '<![CDATA[', ']]>');
+/**
+ * 信頼できない HTML を、チャンクの列 (HTTP レスポンスのボディ等) から読みながらパースする
+ *
+ * バイト列は UTF-8 として解釈する。
+ * `stopAfter` が true を返した要素が閉じられた時点で読み込みをやめ、それまでに得られた DOM を返す。
+ * 読み込みをやめると source のイテレーターは閉じられる (Node.js の Readable なら destroy される)。
+ * `maxLength` は読み込んだ分の長さに対する上限で、打ち切る前に超えた場合はエラーになる。
+ */
+export async function parseUntrustedHtmlStream(
+	source: AsyncIterable<Uint8Array | string> | Iterable<Uint8Array | string>,
+	options: UntrustedHtmlParseOptions & {
+		stopAfter?: (element: Element) => boolean;
+	} = {},
+): Promise<Document> {
+	const maxLength = options.maxLength ?? UNTRUSTED_HTML_MAX_LENGTH;
+	const maxDepth = options.maxDepth ?? UNTRUSTED_HTML_MAX_DEPTH;
 
-	const root = htmlParser.parse(escaped, { parseNoneClosedTags: true });
+	const handler = new DepthLimitedDomHandler(maxDepth, options.stopAfter);
+	const parser = new Parser(handler);
+	const decoder = new TextDecoder();
+	let length = 0;
 
-	// 再帰を使わずに深さを検査する
-	const stack: [htmlParser.HTMLElement, number][] = [[root, 0]];
-	for (let item = stack.pop(); item != null; item = stack.pop()) {
-		const [element, depth] = item;
-		if (depth > maxDepth) {
-			throw new UntrustedHtmlLimitError(`HTML is nested too deeply: > ${maxDepth}`);
+	const write = (chunk: string) => {
+		const remaining = maxLength - length;
+		if (chunk.length > remaining) {
+			// 上限までは読み、その中で打ち切れるならエラーにしない
+			parser.write(chunk.slice(0, remaining));
+			throw new UntrustedHtmlLimitError(`HTML is too large: > ${maxLength}`);
 		}
-		for (const child of element.childNodes) {
-			if (child instanceof htmlParser.HTMLElement) {
-				stack.push([child, depth + 1]);
+		length += chunk.length;
+		parser.write(chunk);
+	};
+
+	try {
+		for await (const chunk of source) {
+			if (typeof chunk === 'string') {
+				write(decoder.decode());
+				write(chunk);
+			} else {
+				write(decoder.decode(chunk, { stream: true }));
 			}
 		}
+		write(decoder.decode());
+		parser.end();
+	} catch (err) {
+		if (err instanceof StopParsing) return handler.root;
+		throw err;
 	}
 
-	return root;
+	return handler.root;
+}
+
+/**
+ * 要素の class 属性に、指定したクラス名が含まれるか
+ */
+export function hasClass(element: Element, className: string): boolean {
+	const classes = element.attribs.class;
+	if (classes == null) return false;
+	return classes.split(/[\t\n\f\r ]+/).includes(className);
+}
+
+/**
+ * `<meta {key}="{value}" content="...">` を探し、最初に見つかった要素の content 属性の値を返す
+ */
+export function findMetaContent(doc: Document, key: 'name' | 'property', value: string): string | undefined {
+	return findOne(el => el.name === 'meta' && el.attribs[key] === value, doc)?.attribs.content;
 }

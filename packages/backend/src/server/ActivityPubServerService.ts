@@ -24,7 +24,6 @@ import type { MiNote } from '@/models/Note.js';
 import { QueryService } from '@/core/QueryService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
-import { bindThis } from '@/decorators.js';
 import { IActivity } from '@/core/activitypub/type.js';
 import { isQuote, isRenote } from '@/misc/is-renote.js';
 import * as Acct from '@/misc/acct.js';
@@ -77,11 +76,8 @@ export class ActivityPubServerService {
 		private userKeypairService: UserKeypairService,
 		private queryService: QueryService,
 		private fanoutTimelineEndpointService: FanoutTimelineEndpointService,
-	) {
-		//this.createServer = this.createServer.bind(this);
-	}
+	) {}
 
-	@bindThis
 	private setResponseType(request: FastifyRequest, reply: FastifyReply): void {
 		const accept = negotiateMediaType(request.raw, [ACTIVITY_JSON, LD_JSON]);
 		if (accept === LD_JSON) {
@@ -95,7 +91,6 @@ export class ActivityPubServerService {
 	 * Pack Create<Note> or Announce Activity
 	 * @param note Note
 	 */
-	@bindThis
 	private async packActivity(note: MiNote): Promise<any> {
 		if (isRenote(note) && !isQuote(note)) {
 			const renote = await this.notesRepository.findOneByOrFail({ id: note.renoteId });
@@ -105,7 +100,6 @@ export class ActivityPubServerService {
 		return this.apRendererService.renderCreate(await this.apRendererService.renderNote(note, false), note);
 	}
 
-	@bindThis
 	private inbox(request: FastifyRequest, reply: FastifyReply) {
 		if (this.meta.federation === 'none') {
 			reply.code(403);
@@ -190,7 +184,6 @@ export class ActivityPubServerService {
 		reply.code(202);
 	}
 
-	@bindThis
 	private async followers(
 		request: FastifyRequest<{ Params: { user: string; }; Querystring: { cursor?: string; page?: string; }; }>,
 		reply: FastifyReply,
@@ -287,7 +280,6 @@ export class ActivityPubServerService {
 		}
 	}
 
-	@bindThis
 	private async following(
 		request: FastifyRequest<{ Params: { user: string; }; Querystring: { cursor?: string; page?: string; }; }>,
 		reply: FastifyReply,
@@ -384,7 +376,6 @@ export class ActivityPubServerService {
 		}
 	}
 
-	@bindThis
 	private async featured(request: FastifyRequest<{ Params: { user: string; }; }>, reply: FastifyReply) {
 		if (this.meta.federation === 'none') {
 			reply.code(403);
@@ -412,7 +403,7 @@ export class ActivityPubServerService {
 			this.notesRepository.findOneByOrFail({ id: pining.noteId }))))
 			.filter(note => !note.localOnly && ['public', 'home'].includes(note.visibility));
 
-		const renderedNotes = await Promise.all(pinnedNotes.map(note => this.apRendererService.renderNote(note)));
+		const renderedNotes = await Promise.all(pinnedNotes.map(note => this.apRendererService.renderNote(note, false)));
 
 		const rendered = this.apRendererService.renderOrderedCollection(
 			`${this.config.url}/users/${userId}/collections/featured`,
@@ -427,7 +418,6 @@ export class ActivityPubServerService {
 		return (this.apRendererService.addContext(rendered));
 	}
 
-	@bindThis
 	private async outbox(
 		request: FastifyRequest<{
 			Params: { user: string; };
@@ -544,7 +534,6 @@ export class ActivityPubServerService {
 		}
 	}
 
-	@bindThis
 	private async getUserNotesFromDb(ps: {
 		untilId: string | null,
 		sinceId: string | null,
@@ -563,7 +552,6 @@ export class ActivityPubServerService {
 			.getMany();
 	}
 
-	@bindThis
 	private async userInfo(request: FastifyRequest, reply: FastifyReply, user: MiUser | null) {
 		if (this.meta.federation === 'none') {
 			reply.code(403);
@@ -590,8 +578,7 @@ export class ActivityPubServerService {
 		return (this.apRendererService.addContext(await this.apRendererService.renderPerson(user as MiLocalUser)));
 	}
 
-	@bindThis
-	public createServer(fastify: FastifyInstance, options: FastifyPluginOptions, done: (err?: Error) => void) {
+	public readonly createServer = (fastify: FastifyInstance, options: FastifyPluginOptions, done: (err?: Error) => void) => {
 		fastify.addConstraintStrategy({
 			name: 'apOrHtml',
 			storage() {
@@ -923,5 +910,5 @@ export class ActivityPubServerService {
 		});
 
 		done();
-	}
+	};
 }

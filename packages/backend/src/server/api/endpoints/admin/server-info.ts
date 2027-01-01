@@ -111,11 +111,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 	) {
 		super(meta, paramDef, async () => {
-			const si = await import('systeminformation');
+			const { mem } = await import('systeminformation/mem');
+			const { fsSize } = await import('systeminformation/fs-size');
+			const { networkInterfaceDefault } = await import('systeminformation/network-interface-default');
 
-			const memStats = await si.mem();
-			const fsStats = await si.fsSize();
-			const netInterface = await si.networkInterfaceDefault();
+			const memStats = await mem();
+			const fsStats = await fsSize();
+			const netInterface = await networkInterfaceDefault();
 
 			const redisServerInfo = await this.redisClient.info('Server');
 			const m = redisServerInfo.match(new RegExp('^redis_version:(.*)', 'm'));

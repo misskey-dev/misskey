@@ -4,14 +4,13 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import * as Redis from 'ioredis';
 import { MiUser, type WebhooksRepository } from '@/models/_.js';
 import { MiWebhook, WebhookEventTypes } from '@/models/Webhook.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
-import { GlobalEvents } from '@/core/GlobalEventService.js';
+import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { QueueService } from '@/core/QueueService.js';
+import type { DeepReadonly } from '@/types.js';
 import type { OnApplicationShutdown } from '@nestjs/common';
 
 export type UserWebhookPayload<T extends WebhookEventTypes> =
@@ -27,20 +26,19 @@ export type UserWebhookPayload<T extends WebhookEventTypes> =
 
 @Injectable()
 export class UserWebhookService implements OnApplicationShutdown {
+	private readonly unsubscribe: () => void;
 	private activeWebhooksFetched = false;
-	private activeWebhooks: MiWebhook[] = [];
+	private activeWebhooks: DeepReadonly<MiWebhook>[] = [];
 
 	constructor(
-		@Inject(DI.redisForSub)
-		private redisForSub: Redis.Redis,
 		@Inject(DI.webhooksRepository)
 		private webhooksRepository: WebhooksRepository,
 		private queueService: QueueService,
+		globalEventSubscribeService: GlobalEventSubscribeService,
 	) {
-		this.redisForSub.on('message', this.onMessage);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(event => this.onInternalEvent(event));
 	}
 
-	@bindThis
 	public async getActiveWebhooks() {
 		if (!this.activeWebhooksFetched) {
 			this.activeWebhooks = await this.webhooksRepository.findBy({
@@ -55,7 +53,6 @@ export class UserWebhookService implements OnApplicationShutdown {
 	/**
 	 * UserWebhook の一覧を取得する.
 	 */
-	@bindThis
 	public fetchWebhooks(params?: {
 		ids?: MiWebhook['id'][];
 		isActive?: MiWebhook['active'];
@@ -81,7 +78,6 @@ export class UserWebhookService implements OnApplicationShutdown {
 	 * UserWebhook をWebhook配送キューに追加する
 	 * @see QueueService.userWebhookDeliver
 	 */
-	@bindThis
 	public async enqueueUserWebhook<T extends WebhookEventTypes>(
 		userId: MiUser['id'],
 		type: T,
@@ -96,14 +92,7 @@ export class UserWebhookService implements OnApplicationShutdown {
 		);
 	}
 
-	@bindThis
-	private async onMessage(_: string, data: string): Promise<void> {
-		const obj = JSON.parse(data);
-		if (obj.channel !== 'internal') {
-			return;
-		}
-
-		const { type, body } = obj.message as GlobalEvents['internal']['payload'];
+	private onInternalEvent({ type, body }: InternalEvent): void {
 		switch (type) {
 			case 'webhookCreated': {
 				if (body.active) {
@@ -145,12 +134,10 @@ export class UserWebhookService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	public dispose(): void {
-		this.redisForSub.off('message', this.onMessage);
+		this.unsubscribe();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

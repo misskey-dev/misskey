@@ -10,7 +10,6 @@ import type { Packed } from '@/misc/json-schema.js';
 import type { MiMeta } from '@/models/Meta.js';
 import type { AdsRepository } from '@/models/_.js';
 import { MAX_NOTE_TEXT_LENGTH } from '@/const.js';
-import { bindThis } from '@/decorators.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
@@ -31,7 +30,6 @@ export class MetaEntityService {
 		private systemAccountService: SystemAccountService,
 	) { }
 
-	@bindThis
 	public async pack(meta?: MiMeta): Promise<Packed<'MetaLite'>> {
 		let instance = meta;
 
@@ -140,7 +138,6 @@ export class MetaEntityService {
 		return packed;
 	}
 
-	@bindThis
 	public async packDetailed(meta?: MiMeta): Promise<Packed<'MetaDetailed'>> {
 		let instance = meta;
 

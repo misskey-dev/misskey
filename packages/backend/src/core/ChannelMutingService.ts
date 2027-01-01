@@ -9,25 +9,25 @@ import { Brackets, In } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { ChannelMutingRepository, ChannelsRepository, MiChannel, MiChannelMuting, MiUser } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
-import { GlobalEvents, GlobalEventService } from '@/core/GlobalEventService.js';
-import { bindThis } from '@/decorators.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
+import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
 import { RedisKVCache } from '@/misc/cache.js';
 
 @Injectable()
 export class ChannelMutingService {
+	private readonly unsubscribe: () => void;
 	public mutingChannelsCache: RedisKVCache<Set<string>>;
 
 	constructor(
 		@Inject(DI.redis)
 		private redisClient: Redis.Redis,
-		@Inject(DI.redisForSub)
-		private redisForSub: Redis.Redis,
 		@Inject(DI.channelsRepository)
 		private channelsRepository: ChannelsRepository,
 		@Inject(DI.channelMutingRepository)
 		private channelMutingRepository: ChannelMutingRepository,
 		private idService: IdService,
-		private globalEventService: GlobalEventService,
+		private globalEventPublishService: GlobalEventPublishService,
+		globalEventSubscribeService: GlobalEventSubscribeService,
 	) {
 		this.mutingChannelsCache = new RedisKVCache<Set<string>>(this.redisClient, 'channelMutingChannels', {
 			lifetime: 1000 * 60 * 30, // 30m
@@ -40,7 +40,7 @@ export class ChannelMutingService {
 			fromRedisConverter: (value) => new Set(JSON.parse(value)),
 		});
 
-		this.redisForSub.on('message', this.onMessage);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(event => this.onInternalEvent(event));
 	}
 
 	/**
@@ -51,7 +51,6 @@ export class ChannelMutingService {
 	 * @param {(boolean|undefined)} [opts.joinUser=undefined] チャンネルオーナーのユーザ情報をJOINするかどうか(falseまたは省略時はJOINしない).
 	 * @param {(boolean|undefined)} [opts.joinBannerFile=undefined] バナー画像のドライブファイルをJOINするかどうか(falseまたは省略時はJOINしない).
 	 */
-	@bindThis
 	public async list(
 		params: {
 			requestUserId: MiUser['id'],
@@ -126,7 +125,6 @@ export class ChannelMutingService {
 	 * @param params
 	 * @param params.requestUserId
 	 */
-	@bindThis
 	public async isMuted(params: {
 		requestUserId: MiUser['id'],
 		targetChannelId: MiChannel['id'],
@@ -140,7 +138,6 @@ export class ChannelMutingService {
 	 * @param params
 	 * @param {(Date|null|undefined)} [params.expiresAt] ミュートの有効期限. nullまたは省略時は無期限.
 	 */
-	@bindThis
 	public async mute(params: {
 		requestUserId: MiUser['id'],
 		targetChannelId: MiChannel['id'],
@@ -153,7 +150,7 @@ export class ChannelMutingService {
 			expiresAt: params.expiresAt,
 		});
 
-		this.globalEventService.publishInternalEvent('muteChannel', {
+		this.globalEventPublishService.publishInternalEvent('muteChannel', {
 			userId: params.requestUserId,
 			channelId: params.targetChannelId,
 		});
@@ -163,7 +160,6 @@ export class ChannelMutingService {
 	 * チャンネルのミュートを解除する.
 	 * @param params
 	 */
-	@bindThis
 	public async unmute(params: {
 		requestUserId: MiUser['id'],
 		targetChannelId: MiChannel['id'],
@@ -173,7 +169,7 @@ export class ChannelMutingService {
 			channelId: params.targetChannelId,
 		});
 
-		this.globalEventService.publishInternalEvent('unmuteChannel', {
+		this.globalEventPublishService.publishInternalEvent('unmuteChannel', {
 			userId: params.requestUserId,
 			channelId: params.targetChannelId,
 		});
@@ -182,7 +178,6 @@ export class ChannelMutingService {
 	/**
 	 * 期限切れのチャンネルミュート情報を削除する.
 	 */
-	@bindThis
 	public async eraseExpiredMutings(): Promise<void> {
 		const expiredMutings = await this.findExpiredMutings();
 		await this.channelMutingRepository.delete({ id: In(expiredMutings.map(x => x.id)) });
@@ -193,31 +188,24 @@ export class ChannelMutingService {
 		}
 	}
 
-	@bindThis
-	private async onMessage(_: string, data: string): Promise<void> {
-		const obj = JSON.parse(data);
-
-		if (obj.channel === 'internal') {
-			const { type, body } = obj.message as GlobalEvents['internal']['payload'];
-			switch (type) {
-				case 'muteChannel': {
-					this.mutingChannelsCache.refresh(body.userId).then();
-					break;
-				}
-				case 'unmuteChannel': {
-					this.mutingChannelsCache.delete(body.userId).then();
-					break;
-				}
+	private async onInternalEvent({ type, body }: InternalEvent): Promise<void> {
+		switch (type) {
+			case 'muteChannel': {
+				await this.mutingChannelsCache.refresh(body.userId);
+				break;
+			}
+			case 'unmuteChannel': {
+				await this.mutingChannelsCache.delete(body.userId);
+				break;
 			}
 		}
 	}
 
-	@bindThis
 	public dispose(): void {
+		this.unsubscribe();
 		this.mutingChannelsCache.dispose();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

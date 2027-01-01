@@ -147,6 +147,8 @@ const file3 = await uploadFile(alice, { blob: new Blob([...]) });           // �
 // file.body.id を fileIds に渡せる
 ```
 
+添付ファイルの準備には `await uploadFixture(alice, '192.png')` も使える。ローカルのテスト画像をアップロードして成功を確認し、`DriveFile` を直接返す。ファイル名を省略すると `192.jpg` を使う。
+
 ### `role()` — ロール作成 + アサイン
 
 [test/utils.ts](../../../../../packages/backend/test/utils.ts) の `role()`:
@@ -205,4 +207,4 @@ docker compose -f packages/backend/test/compose.yml up -d
 docker compose -f compose.local-db.yml up -d
 ```
 
-`compose.local-db.yml` は開発向け (標準ポート `5432` / `6379`) で、テスト用 DB (`test-misskey` / ポート `54312` / `56312`) とは別物。CI (`.github/workflows/test-backend.yml`) は docker compose ではなく GitHub Actions の `services:` で同じテスト用ポートの postgres / redis コンテナを立ててから走る。
+CI では GitHub Actions がサービスコンテナのホスト側ポートを自動で割り当てる。[configure-test.mjs](../../../../../.github/misskey/configure-test.mjs) が PostgreSQL と Redis のポートを `.config/ci.yml` に書き、`MISSKEY_CONFIG_YML=ci.yml` で読み込ませる。Meilisearch のポートは `MK_TEST_MEILISEARCH_PORT` で検索テストに渡す。

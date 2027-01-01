@@ -6,11 +6,11 @@
 import { Injectable, Inject } from '@nestjs/common';
 import _Ajv from 'ajv';
 import { IdService } from '@/core/IdService.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import Logger from '@/logger.js';
 import type { AntennasRepository } from '@/models/_.js';
+import { antennaKeywordsSchema, antennaUsersSchema } from '@/models/Antenna.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import { Schema, SchemaType } from '@/misc/json-schema.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import { DBAntennaImportJobData } from '../types.js';
@@ -24,25 +24,12 @@ const exportedAntennaSchema = {
 		name: { type: 'string', minLength: 1, maxLength: 100 },
 		src: { type: 'string', enum: ['home', 'all', 'users', 'list', 'users_blacklist'] },
 		userListAccts: {
-			type: 'array',
-			items: {
-				type: 'string',
-			},
+			...antennaUsersSchema,
 			nullable: true,
 		},
-		keywords: { type: 'array', items: {
-			type: 'array', items: {
-				type: 'string',
-			},
-		} },
-		excludeKeywords: { type: 'array', items: {
-			type: 'array', items: {
-				type: 'string',
-			},
-		} },
-		users: { type: 'array', items: {
-			type: 'string',
-		} },
+		keywords: antennaKeywordsSchema,
+		excludeKeywords: antennaKeywordsSchema,
+		users: antennaUsersSchema,
 		caseSensitive: { type: 'boolean' },
 		localOnly: { type: 'boolean' },
 		excludeBots: { type: 'boolean' },
@@ -67,12 +54,11 @@ export class ImportAntennasProcessorService {
 
 		private queueLoggerService: QueueLoggerService,
 		private idService: IdService,
-		private globalEventService: GlobalEventService,
+		private globalEventPublishService: GlobalEventPublishService,
 	) {
 		this.logger = this.queueLoggerService.logger.createSubLogger('import-antennas');
 	}
 
-	@bindThis
 	public async process(job: Bull.Job<DBAntennaImportJobData>): Promise<void> {
 		const now = new Date();
 		try {
@@ -100,7 +86,7 @@ export class ImportAntennasProcessorService {
 					excludeNotesInSensitiveChannel: antenna.excludeNotesInSensitiveChannel,
 				});
 				this.logger.succ('Antenna created: ' + result.id);
-				this.globalEventService.publishInternalEvent('antennaCreated', result);
+				this.globalEventPublishService.publishInternalEvent('antennaCreated', result);
 			}
 		} catch (err: any) {
 			this.logger.error(err);

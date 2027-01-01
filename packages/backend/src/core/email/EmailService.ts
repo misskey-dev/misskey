@@ -12,8 +12,8 @@ import type { Config } from '@/config.js';
 import type Logger from '@/logger.js';
 import type { MiMeta, UserProfilesRepository } from '@/models/_.js';
 import { LoggerService } from '@/core/LoggerService.js';
-import { bindThis } from '@/decorators.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { getEmailSender } from './email-sender.js';
 import { EmailTemplate, emailLinkStyle } from './email-template.js';
 
 @Injectable()
@@ -37,7 +37,6 @@ export class EmailService {
 		this.logger = this.loggerService.getLogger('email');
 	}
 
-	@bindThis
 	public async sendEmail(to: string, subject: string, html: string, text: string) {
 		if (!this.meta.enableEmail) return;
 
@@ -80,10 +79,7 @@ export class EmailService {
 
 		try {
 			const info = await transporter.sendMail({
-				from: this.meta.name ? {
-					name: this.meta.name,
-					address: this.meta.email!,
-				} : this.meta.email!,
+				from: getEmailSender(this.meta),
 				to: to,
 				subject: subject,
 				text: text,
@@ -97,7 +93,6 @@ export class EmailService {
 		}
 	}
 
-	@bindThis
 	public async validateEmailForAccount(emailAddress: string): Promise<{
 		available: boolean;
 		reason: null | 'used' | 'format' | 'disposable' | 'mx' | 'smtp' | 'banned' | 'network' | 'blacklist';
@@ -180,8 +175,12 @@ export class EmailService {
 		valid: boolean;
 		reason: 'used' | 'format' | 'disposable' | 'mx' | 'smtp' | null;
 	}> {
-		const endpoint = 'https://verifymail.io/api/' + emailAddress + '?key=' + verifymailAuthKey;
-		const res = await this.httpRequestService.send(endpoint, {
+		const atIndex = emailAddress.lastIndexOf('@');
+		const localPart = emailAddress.slice(0, atIndex);
+		const domain = emailAddress.slice(atIndex + 1);
+		const endpoint = new URL(`https://verifymail.io/api/${encodeURIComponent(localPart)}@${encodeURIComponent(domain)}`);
+		endpoint.searchParams.set('key', verifymailAuthKey);
+		const res = await this.httpRequestService.send(endpoint.toString(), {
 			method: 'GET',
 			headers: {
 				'Content-Type': 'application/x-www-form-urlencoded',
@@ -249,9 +248,10 @@ export class EmailService {
 		valid: boolean;
 		reason: 'used' | 'format' | 'blacklist' | 'mx' | 'smtp' | 'network' | T | null;
 	}> {
-		const endpoint = truemailInstance + '?email=' + emailAddress;
 		try {
-			const res = await this.httpRequestService.send(endpoint, {
+			const endpoint = new URL(truemailInstance);
+			endpoint.searchParams.set('email', emailAddress);
+			const res = await this.httpRequestService.send(endpoint.toString(), {
 				method: 'POST',
 				headers: {
 					'Content-Type': 'application/json',

@@ -8,7 +8,6 @@ import * as Bull from 'bullmq';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
 import type Logger from '@/logger.js';
-import { bindThis } from '@/decorators.js';
 import { TelemetryService } from '@/core/telemetry/TelemetryService.js';
 import { CheckModeratorsActivityProcessorService } from '@/queue/processors/CheckModeratorsActivityProcessorService.js';
 import { runQueueJob } from './queue-job-runner.js';
@@ -546,7 +545,6 @@ export class QueueProcessorService implements OnApplicationShutdown {
 		//#endregion
 	}
 
-	@bindThis
 	public async start(): Promise<void> {
 		await Promise.all([
 			this.systemQueueWorker.run(),
@@ -562,7 +560,6 @@ export class QueueProcessorService implements OnApplicationShutdown {
 		]);
 	}
 
-	@bindThis
 	public async stop(): Promise<void> {
 		await Promise.all([
 			this.systemQueueWorker.close(),
@@ -578,7 +575,6 @@ export class QueueProcessorService implements OnApplicationShutdown {
 		]);
 	}
 
-	@bindThis
 	public async onApplicationShutdown(signal?: string | undefined): Promise<void> {
 		await this.stop();
 	}

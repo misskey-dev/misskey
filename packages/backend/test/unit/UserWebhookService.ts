@@ -6,18 +6,20 @@
 import { afterEach, beforeEach, describe, expect, test, beforeAll, afterAll, vi } from 'vitest';
 import type { Mocked } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
+import { createTestDatabase } from '../prelude/test-database.js';
 import { randomString } from '../utils.js';
 import { MiUser } from '@/models/User.js';
 import { MiWebhook, UsersRepository, WebhooksRepository } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
 import { GlobalModule } from '@/GlobalModule.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { DI } from '@/di-symbols.js';
 import { QueueService } from '@/core/QueueService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { UserWebhookService } from '@/core/UserWebhookService.js';
 
 describe('UserWebhookService', () => {
+	const database = createTestDatabase();
 	let app: TestingModule;
 	let service: UserWebhookService;
 
@@ -69,12 +71,13 @@ describe('UserWebhookService', () => {
 					UserWebhookService,
 					IdService,
 					LoggerService,
-					GlobalEventService,
+					GlobalEventPublishService,
 					{
 						provide: QueueService, useFactory: () => ({ userWebhookDeliver: vi.fn() }),
 					},
 				],
 			})
+			.overrideProvider(DI.db).useFactory(database.provider)
 			.compile();
 
 		usersRepository = app.get(DI.usersRepository);
@@ -106,9 +109,11 @@ describe('UserWebhookService', () => {
 		beforeAll(beforeAllImpl);
 		afterAll(afterAllImpl);
 		beforeEach(beforeEachImpl);
-		afterEach(afterEachImpl);
+		afterEach(() => database.reset(afterEachImpl));
 
-		describe('fetchSystemWebhooks', () => {
+		describe('fetchWebhooks', () => {
+			const byId = (a: MiWebhook, b: MiWebhook) => a.id.localeCompare(b.id);
+
 			test('フィルタなし', async () => {
 				const webhook1 = await createWebhook({
 					active: true,
@@ -128,7 +133,7 @@ describe('UserWebhookService', () => {
 				});
 
 				const fetchedWebhooks = await service.fetchWebhooks();
-				expect(fetchedWebhooks).toEqual([webhook1, webhook2, webhook3, webhook4]);
+				expect(fetchedWebhooks.toSorted(byId)).toEqual([webhook1, webhook2, webhook3, webhook4].toSorted(byId));
 			});
 
 			test('activeのみ', async () => {
@@ -150,7 +155,7 @@ describe('UserWebhookService', () => {
 				});
 
 				const fetchedWebhooks = await service.fetchWebhooks({ isActive: true });
-				expect(fetchedWebhooks).toEqual([webhook1, webhook3]);
+				expect(fetchedWebhooks.toSorted(byId)).toEqual([webhook1, webhook3].toSorted(byId));
 			});
 
 			test('特定のイベントのみ', async () => {
@@ -172,7 +177,7 @@ describe('UserWebhookService', () => {
 				});
 
 				const fetchedWebhooks = await service.fetchWebhooks({ on: ['mention'] });
-				expect(fetchedWebhooks).toEqual([webhook1, webhook2]);
+				expect(fetchedWebhooks.toSorted(byId)).toEqual([webhook1, webhook2].toSorted(byId));
 			});
 
 			test('activeな特定のイベントのみ', async () => {
@@ -216,7 +221,7 @@ describe('UserWebhookService', () => {
 				});
 
 				const fetchedWebhooks = await service.fetchWebhooks({ ids: [webhook1.id, webhook4.id] });
-				expect(fetchedWebhooks).toEqual([webhook1, webhook4]);
+				expect(fetchedWebhooks.toSorted(byId)).toEqual([webhook1, webhook4].toSorted(byId));
 			});
 
 			test('ID指定(他条件とANDになるか見たい)', async () => {
@@ -250,8 +255,7 @@ describe('UserWebhookService', () => {
 		});
 
 		afterEach(async () => {
-			await afterEachImpl();
-			await afterAllImpl();
+			await database.reset(afterEachImpl).finally(afterAllImpl);
 		});
 
 		describe('enqueueUserWebhook', () => {
