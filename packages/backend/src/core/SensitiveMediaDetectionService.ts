@@ -5,8 +5,7 @@
 
 import { Injectable, Inject } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
-import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { discardResponseBody, HttpRequestService } from '@/core/HttpRequestService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import type { MiMeta } from '@/models/_.js';
 import type Logger from '@/logger.js';
@@ -86,7 +85,6 @@ export class SensitiveMediaDetectionService {
 	 * 正規化済み画像 1 枚を外部サービスに送り、生の予測値を得る。
 	 * 接続先未設定・通信失敗・タイムアウト時は null（= 非センシティブ扱い）を返す。
 	 */
-	@bindThis
 	public async detectSensitive(source: Buffer): Promise<Prediction[] | null> {
 		return (await this.detectSensitiveMany([source]))[0] ?? null;
 	}
@@ -97,7 +95,6 @@ export class SensitiveMediaDetectionService {
 	 * 接続先未設定・通信失敗・タイムアウト時は該当分を null（= 非センシティブ扱い）にしてフォールバックする
 	 * （API 呼び出し失敗時はセンシティブではない判定とする方針: misskey-dev/misskey#16804）。
 	 */
-	@bindThis
 	public async detectSensitiveMany(sources: Buffer[]): Promise<(Prediction[] | null)[]> {
 		if (sources.length === 0) return [];
 
@@ -128,7 +125,6 @@ export class SensitiveMediaDetectionService {
 		return results;
 	}
 
-	@bindThis
 	private async detectChunk(url: string, apiKey: string | null, timeout: number, chunk: Buffer[]): Promise<(Prediction[] | null)[]> {
 		try {
 			const form = new FormData();
@@ -154,6 +150,7 @@ export class SensitiveMediaDetectionService {
 			});
 
 			if (!res.ok) {
+				discardResponseBody(res);
 				this.logger.warn(`sensitive detection request failed: ${res.status} ${res.statusText}`);
 				return chunk.map(() => null);
 			}

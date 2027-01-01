@@ -8,8 +8,7 @@ import { DI } from '@/di-symbols.js';
 import type { AntennasRepository } from '@/models/_.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { NoteStreamingHidingService } from '../NoteStreamingHidingService.js';
-import { bindThis } from '@/decorators.js';
-import type { GlobalEvents } from '@/core/GlobalEventService.js';
+import type { GlobalEvents } from '@/core/GlobalEventPublishService.js';
 import type { JsonObject } from '@/misc/json-value.js';
 import Channel, { type ChannelRequest } from '../channel.js';
 import { REQUEST } from '@nestjs/core';
@@ -33,10 +32,8 @@ export class AntennaChannel extends Channel {
 		private noteStreamingHidingService: NoteStreamingHidingService,
 	) {
 		super(request);
-		//this.onEvent = this.onEvent.bind(this);
 	}
 
-	@bindThis
 	public async init(params: JsonObject): Promise<boolean> {
 		if (typeof params.antennaId !== 'string') return false;
 		if (!this.user) return false;
@@ -58,8 +55,7 @@ export class AntennaChannel extends Channel {
 		return true;
 	}
 
-	@bindThis
-	private async onEvent(data: GlobalEvents['antenna']['payload']) {
+	private readonly onEvent = async (data: GlobalEvents['antenna']['payload']) => {
 		if (data.type === 'note') {
 			let note = data.body;
 
@@ -68,15 +64,14 @@ export class AntennaChannel extends Channel {
 
 			const filtered = await this.noteStreamingHidingService.filter(note, this.user?.id ?? null);
 			if (!filtered) return;
-			note = filtered;
+			note = await this.noteEntityService.withMyPollVotes(filtered, this.user?.id ?? null);
 
 			this.send('note', await this.noteEntityService.withMyRenoteReaction(note, this.user?.id ?? null));
 		} else {
 			this.send(data.type, data.body);
 		}
-	}
+	};
 
-	@bindThis
 	public dispose() {
 		// Unsubscribe events
 		this.subscriber.off(`antennaStream:${this.antennaId}`, this.onEvent);

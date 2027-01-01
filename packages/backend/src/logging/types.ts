@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import type { Keyword } from 'color-convert';
+import type { LogColor } from './colors.js';
 
 /** ログの重要度を表します。 */
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'fatal';
@@ -71,7 +71,7 @@ export type LogWriteInput = LogEntryInput & {
  */
 export type LoggerContext = {
 	readonly name: string;
-	readonly color?: Keyword;
+	readonly color?: LogColor;
 };
 
 /**

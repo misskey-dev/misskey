@@ -12,7 +12,6 @@ import { MemoryKVCache } from '@/misc/cache.js';
 import type { MiApp } from '@/models/App.js';
 import { CacheService } from '@/core/CacheService.js';
 import { isNativeUserToken } from '@/misc/token.js';
-import { bindThis } from '@/decorators.js';
 
 export class AuthenticationError extends Error {
 	constructor(message: string) {
@@ -40,7 +39,6 @@ export class AuthenticateService implements OnApplicationShutdown {
 		this.appCache = new MemoryKVCache<MiApp>(1000 * 60 * 60 * 24 * 7); // 1w
 	}
 
-	@bindThis
 	public async authenticate(token: string | null | undefined): Promise<[MiLocalUser | null, MiAccessToken | null]> {
 		if (token == null) {
 			return [null, null];
@@ -91,12 +89,29 @@ export class AuthenticateService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
+	/**
+	 * authenticate で得た資格情報が、いまも有効かを確かめる。
+	 * 通常の API リクエストの認証と同じくキャッシュを参照するため、失効の反映には同程度の遅延がありうる
+	 * @param token authenticate に渡したトークン
+	 */
+	public async isCredentialValid(token: string, userId: MiLocalUser['id'], accessToken: MiAccessToken | null): Promise<boolean> {
+		let latest: MiLocalUser | null;
+		if (accessToken == null) {
+			// トークンの再発行も反映されるよう、authenticate と同じくトークンから引き直す
+			latest = await this.cacheService.localUserByNativeTokenCache.fetch(token,
+				() => this.usersRepository.findOneBy({ token }) as Promise<MiLocalUser | null>);
+		} else {
+			if (!await this.accessTokensRepository.existsBy({ id: accessToken.id })) return false;
+			latest = await this.cacheService.localUserByIdCache.fetch(userId,
+				() => this.usersRepository.findOneBy({ id: userId }) as Promise<MiLocalUser>);
+		}
+		return latest != null && latest.id === userId && !latest.isSuspended && !latest.isDeleted;
+	}
+
 	public dispose(): void {
 		this.appCache.dispose();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

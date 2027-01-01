@@ -7,7 +7,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import type { AnnouncementsRepository, AnnouncementReadsRepository, MiAnnouncement, MiUser } from '@/models/_.js';
 import type { Packed } from '@/misc/json-schema.js';
-import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
 
 @Injectable()
@@ -23,7 +22,6 @@ export class AnnouncementEntityService {
 	) {
 	}
 
-	@bindThis
 	public async pack(
 		src: MiAnnouncement['id'] | MiAnnouncement & { isRead?: boolean | null },
 		me?: { id: MiUser['id'] } | null | undefined,
@@ -59,7 +57,6 @@ export class AnnouncementEntityService {
 		};
 	}
 
-	@bindThis
 	public async packMany(
 		announcements: (MiAnnouncement['id'] | MiAnnouncement & { isRead?: boolean | null } | MiAnnouncement)[],
 		me?: { id: MiUser['id'] } | null | undefined,

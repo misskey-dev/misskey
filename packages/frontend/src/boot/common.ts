@@ -106,7 +106,7 @@ export async function common(createVue: () => Promise<App<Element>>) {
 
 	// 一斉リロード
 	reloadChannel.addEventListener('message', path => {
-		if (path !== null) window.location.href = path;
+		if (path.data !== null) window.location.href = path.data;
 		else window.location.reload();
 	});
 
@@ -194,6 +194,10 @@ export async function common(createVue: () => Promise<App<Element>>) {
 
 	watch(prefer.r.overridedDeviceKind, (kind) => {
 		updateDeviceKind(kind);
+	}, { immediate: true });
+
+	watch(prefer.r.animation, enabled => {
+		html.style.setProperty('--MI-indicator-blink-iterations', enabled ? 'infinite' : '0');
 	}, { immediate: true });
 
 	watch(prefer.r.useBlurEffectForModal, v => {

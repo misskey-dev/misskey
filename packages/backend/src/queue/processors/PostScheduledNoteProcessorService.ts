@@ -8,7 +8,6 @@ import { DI } from '@/di-symbols.js';
 import type { NoteDraftsRepository } from '@/models/_.js';
 import type Logger from '@/logger.js';
 import { NotificationService } from '@/core/NotificationService.js';
-import { bindThis } from '@/decorators.js';
 import { NoteCreateService } from '@/core/NoteCreateService.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import type * as Bull from 'bullmq';
@@ -29,13 +28,37 @@ export class PostScheduledNoteProcessorService {
 		this.logger = this.queueLoggerService.logger.createSubLogger('post-scheduled-note');
 	}
 
-	@bindThis
 	public async process(job: Bull.Job<PostScheduledNoteJobData>): Promise<void> {
 		const draft = await this.noteDraftsRepository.findOne({
 			where: { id: job.data.noteDraftId },
 			relations: { user: true },
 		});
 		if (draft == null || draft.user == null || draft.scheduledAt == null || !draft.isActuallyScheduled) {
+			return;
+		}
+
+		if (draft.user.isDeleted) {
+			return;
+		}
+
+		// 投稿できない状態のアカウントからは投稿しない
+		// 凍結解除後などに再度予約できるよう、下書き自体は残しておく
+		if (draft.user.isSuspended || draft.user.movedToUri != null) {
+			// 読み込んだ後に予約し直されていた場合は、新しい予約を解除しない
+			const result = await this.noteDraftsRepository.update({
+				id: draft.id,
+				isActuallyScheduled: true,
+				scheduledAt: draft.scheduledAt,
+			}, {
+				isActuallyScheduled: false,
+				scheduledAt: null,
+			});
+
+			if (result.affected) {
+				this.notificationService.createNotification(draft.userId, 'scheduledNotePostFailed', {
+					noteDraftId: draft.id,
+				});
+			}
 			return;
 		}
 
