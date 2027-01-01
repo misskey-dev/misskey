@@ -69,7 +69,7 @@
 		"globals": "17.15.1",
 		"ncp": "2.0.0",
 		"oxlint": "1.91.0",
-		"oxlint-tsgolint": "7.0.2006",
+		"oxlint-tsgolint": "7.1.2000",
 		"start-server-and-test": "3.0.13",
 		"typescript": "npm:@typescript/typescript6@6.0.2"
 	}
