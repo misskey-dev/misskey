@@ -787,22 +787,23 @@ export class NoteCreateService implements OnApplicationShutdown {
 		}
 
 		if (data.reply == null && note.visibility !== 'specified') {
-			this.cacheService.noteRecipients.fetch('notifications', note, () => this.followingsRepository.createQueryBuilder('f')
+			// TODO: キャッシュ
+			this.followingsRepository.createQueryBuilder('f')
 				.select('f.followerId', 'followerId')
 				.where({ followeeId: user.id, notify: 'normal' })
-				.getRawMany<Pick<MiFollowing, 'followerId'>>(),
-			).then(async followings => {
-				const isPureRenote = this.isRenote(data) && !this.isQuote(data);
-				for (const following of followings) {
-					if (isPureRenote) {
-						const userIdsWhoMeMutingRenotes = await this.cacheService.renoteMutingsCache.fetch(following.followerId);
-						if (userIdsWhoMeMutingRenotes.has(user.id)) continue;
+				.getRawMany<Pick<MiFollowing, 'followerId'>>()
+				.then(async followings => {
+					const isPureRenote = this.isRenote(data) && !this.isQuote(data);
+					for (const following of followings) {
+						if (isPureRenote) {
+							const userIdsWhoMeMutingRenotes = await this.cacheService.renoteMutingsCache.fetch(following.followerId);
+							if (userIdsWhoMeMutingRenotes.has(user.id)) continue;
+						}
+						this.notificationService.createNotification(following.followerId, 'note', {
+							noteId: note.id,
+						}, user.id, note);
 					}
-					this.notificationService.createNotification(following.followerId, 'note', {
-						noteId: note.id,
-					}, user.id, note);
-				}
-			});
+				});
 		}
 
 		if (data.renote && data.renote.userId !== user.id && !user.isBot) {
@@ -1087,20 +1088,19 @@ export class NoteCreateService implements OnApplicationShutdown {
 				}
 			}
 		} else {
+			// TODO: キャッシュ？
 			const [followings, memberships] = await Promise.all([
-				this.cacheService.noteRecipients.fetch('home', note, () => this.followingsRepository.createQueryBuilder('f')
+				this.followingsRepository.createQueryBuilder('f')
 					.select('f.followerId', 'followerId')
 					.addSelect('f.withReplies', 'withReplies')
 					.where({ followeeId: user.id, followerHost: IsNull(), isFollowerHibernated: false })
 					.getRawMany<Pick<MiFollowing, 'followerId' | 'withReplies'>>(),
-				),
-				this.cacheService.noteRecipients.fetch('lists', note, () => this.userListMembershipsRepository.createQueryBuilder('m')
+				this.userListMembershipsRepository.createQueryBuilder('m')
 					.select('m.userListId', 'userListId')
 					.addSelect('m.userListUserId', 'userListUserId')
 					.addSelect('m.withReplies', 'withReplies')
 					.where({ userId: user.id })
 					.getRawMany<Pick<MiUserListMembership, 'userListId' | 'userListUserId' | 'withReplies'>>(),
-				),
 			]);
 
 			// フォロワー限定では、リスト所有者のうち投稿者本人とフォロワーを除いた人には配信しない。
@@ -1205,7 +1205,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 		};
 
 		// ランダムに最大1000件サンプリング
-		const samples = shuffle([...followings]).slice(0, 1000);
+		const samples = shuffle(followings).slice(0, Math.min(followings.length, 1000));
 
 		const hibernatedUsers = await this.usersRepository.find({
 			where: {
@@ -1222,12 +1222,11 @@ export class NoteCreateService implements OnApplicationShutdown {
 				isHibernated: true,
 			});
 
-			await this.followingsRepository.update({
+			this.followingsRepository.update({
 				followerId: In(hibernatedUsers.map(x => x.id)),
 			}, {
 				isFollowerHibernated: true,
 			});
-			this.globalEventPublishService.publishInternalEvent('followerHibernationChanged');
 		}
 	}
 
