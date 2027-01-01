@@ -58,8 +58,6 @@ minimumReleaseAgeExclude:
   - vize
   - '@tsrs/*'
   - tsrs
-  - '@typescript/typescript-*'
-  - typescript
   # そのうち消す
   - tar@8.2.3
   - '@isaacs/nonrecursive-glob-match@1.1.13'
