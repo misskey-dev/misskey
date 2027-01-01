@@ -23,7 +23,6 @@ import { UtilityService } from '@/core/UtilityService.js';
 import { ApPersonService } from '@/core/activitypub/models/ApPersonService.js';
 import { JsonLdError, JsonLdService } from '@/core/activitypub/JsonLdService.js';
 import { ApInboxService } from '@/core/activitypub/ApInboxService.js';
-import { bindThis } from '@/decorators.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
 import { CollapsedQueue } from '@/misc/collapsed-queue.js';
 import { MiNote } from '@/models/Note.js';
@@ -59,19 +58,22 @@ export class InboxProcessorService implements OnApplicationShutdown {
 		private queueLoggerService: QueueLoggerService,
 	) {
 		this.logger = this.queueLoggerService.logger.createSubLogger('inbox');
-		this.updateInstanceQueue = new CollapsedQueue(process.env.NODE_ENV !== 'test' ? 60 * 1000 * 5 : 0, this.collapseUpdateInstanceJobs, this.performUpdateInstance);
+		this.updateInstanceQueue = new CollapsedQueue(
+			process.env.NODE_ENV !== 'test' ? 60 * 1000 * 5 : 0,
+			this.collapseUpdateInstanceJobs,
+			this.performUpdateInstance.bind(this),
+		);
 	}
 
-	@bindThis
 	public async process(job: Bull.Job<InboxJobData>): Promise<string> {
 		const signature = job.data.signature;	// HTTP-signature
 		let activity = job.data.activity;
 
-		//#region Log
-		const info = Object.assign({}, activity);
-		delete info['@context'];
-		this.logger.debug(JSON.stringify(info, null, 2));
-		//#endregion
+		if (this.logger.isLevelEnabled('debug')) {
+			const info = Object.assign({}, activity);
+			delete info['@context'];
+			this.logger.debug(JSON.stringify(info, null, 2));
+		}
 
 		const host = this.utilityService.toPuny(new URL(signature.keyId).hostname);
 
@@ -175,11 +177,11 @@ export class InboxProcessorService implements OnApplicationShutdown {
 					throw new Bull.UnrecoverableError(`skip: ${error}`);
 				}
 
-				//#region Log
-				const compactedInfo = Object.assign({}, activity);
-				delete compactedInfo['@context'];
-				this.logger.debug(`compacted: ${JSON.stringify(compactedInfo, null, 2)}`);
-				//#endregion
+				if (this.logger.isLevelEnabled('debug')) {
+					const compactedInfo = Object.assign({}, activity);
+					delete compactedInfo['@context'];
+					this.logger.debug(`compacted: ${JSON.stringify(compactedInfo, null, 2)}`);
+				}
 
 				activity.signature = ldSignature;
 
@@ -275,8 +277,7 @@ export class InboxProcessorService implements OnApplicationShutdown {
 		return 'ok';
 	}
 
-	@bindThis
-	public collapseUpdateInstanceJobs(oldJob: UpdateInstanceJob, newJob: UpdateInstanceJob) {
+	public collapseUpdateInstanceJobs(this: void, oldJob: UpdateInstanceJob, newJob: UpdateInstanceJob) {
 		const latestRequestReceivedAt = oldJob.latestRequestReceivedAt < newJob.latestRequestReceivedAt
 			? newJob.latestRequestReceivedAt
 			: oldJob.latestRequestReceivedAt;
@@ -287,7 +288,6 @@ export class InboxProcessorService implements OnApplicationShutdown {
 		};
 	}
 
-	@bindThis
 	public async performUpdateInstance(id: string, job: UpdateInstanceJob) {
 		await this.federatedInstanceService.update(id, {
 			latestRequestReceivedAt: new Date(),
@@ -297,12 +297,10 @@ export class InboxProcessorService implements OnApplicationShutdown {
 		});
 	}
 
-	@bindThis
 	public async dispose(): Promise<void> {
 		await this.updateInstanceQueue.performAllNow();
 	}
 
-	@bindThis
 	async onApplicationShutdown(signal?: string) {
 		await this.dispose();
 	}

@@ -10,7 +10,6 @@ import { DataSource, IsNull, LessThan, QueryFailedError, Not } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { MiMeta, MiNote, NotesRepository } from '@/models/_.js';
 import type Logger from '@/logger.js';
-import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import type * as Bull from 'bullmq';
@@ -43,7 +42,6 @@ export class CleanRemoteNotesProcessorService {
 		this.logger = this.queueLoggerService.logger.createSubLogger('clean-remote-notes');
 	}
 
-	@bindThis
 	private computeProgress(minId: string, maxId: string, cursorLeft: string) {
 		const minTs = this.idService.parse(minId).date.getTime();
 		const maxTs = this.idService.parse(maxId).date.getTime();
@@ -52,7 +50,6 @@ export class CleanRemoteNotesProcessorService {
 		return ((cursorTs - minTs) / (maxTs - minTs)) * 100;
 	}
 
-	@bindThis
 	public async process(job: Bull.Job<Record<string, unknown>>): Promise<{
 		deletedCount: number;
 		oldest: number | null;

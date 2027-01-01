@@ -6,7 +6,7 @@
 import Parser from 'rss-parser';
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { discardResponseBody, HttpRequestService } from '@/core/HttpRequestService.js';
 import { ApiError } from '../error.js';
 
 const MAX_URL_LENGTH = 8192;
@@ -314,6 +314,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		const finalUrl = new URL(res.url);
 		if (finalUrl.protocol !== 'http:' && finalUrl.protocol !== 'https:') {
+			discardResponseBody(res);
 			throw new Error('Invalid final URL protocol');
 		}
 

@@ -8,10 +8,17 @@ import { normalizeTag } from '@/misc/normalize-tag.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { NoteStreamingHidingService } from '../NoteStreamingHidingService.js';
-import { bindThis } from '@/decorators.js';
 import type { JsonObject } from '@/misc/json-value.js';
 import Channel, { type ChannelRequest } from '../channel.js';
 import { REQUEST } from '@nestjs/core';
+
+// タグのグループの最大数
+const MAX_TAG_GROUPS = 32;
+// 1つのタググループ内の最大タグ数
+const MAX_TAGS_PER_GROUP = 32;
+// タグの最大文字数
+const MAX_TAG_LENGTH = 128;
+
 @Injectable({ scope: Scope.TRANSIENT })
 export class HashtagChannel extends Channel {
 	public readonly chName = 'hashtag';
@@ -27,16 +34,16 @@ export class HashtagChannel extends Channel {
 		private noteStreamingHidingService: NoteStreamingHidingService,
 	) {
 		super(request);
-		//this.onNote = this.onNote.bind(this);
 	}
 
-	@bindThis
 	public async init(params: JsonObject): Promise<boolean> {
 		if (!Array.isArray(params.q)) return false;
+		if (params.q.length < 1 || params.q.length > MAX_TAG_GROUPS) return false;
 		if (!params.q.every((x): x is string[] => (
 			Array.isArray(x) &&
 			x.length >= 1 &&
-			x.every(y => typeof y === 'string' && Array.from(y).length <= 128)
+			x.length <= MAX_TAGS_PER_GROUP &&
+			x.every(y => typeof y === 'string' && y.length >= 1 && Array.from(y).length <= MAX_TAG_LENGTH)
 		))) return false;
 		this.q = params.q.map(tags => tags.map(tag => normalizeTag(tag)));
 
@@ -46,8 +53,7 @@ export class HashtagChannel extends Channel {
 		return true;
 	}
 
-	@bindThis
-	private async onNote(note: Packed<'Note'>) {
+	private readonly onNote = async (note: Packed<'Note'>) => {
 		const noteTags = note.tags ? note.tags.map((t: string) => t.toLowerCase()) : [];
 		const matched = this.q.some(tags => tags.every(tag => noteTags.includes(tag)));
 		if (!matched) return;
@@ -64,9 +70,8 @@ export class HashtagChannel extends Channel {
 		note = filtered;
 
 		this.send('note', await this.noteEntityService.withMyRenoteReaction(note, this.user?.id ?? null));
-	}
+	};
 
-	@bindThis
 	public dispose() {
 		// Unsubscribe events
 		this.subscriber.off('notesStream', this.onNote);

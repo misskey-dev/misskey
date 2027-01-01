@@ -1,6 +1,6 @@
 import assert from 'assert';
 import { mkdir, readFile, writeFile } from 'fs/promises';
-import type { OpenAPIV3_1 } from 'openapi-types';
+import type { Document, RequestBodyObject, ResponseObject } from '@scalar/openapi-types/3.1';
 import { toPascal } from 'ts-case-convert';
 import { parse } from '@readme/openapi-parser';
 import openapiTS, { astToString } from 'openapi-typescript';
@@ -9,7 +9,7 @@ import ts from 'typescript';
 import { removeNeverPropertiesFromAST } from './ast-transformer.js';
 
 async function generateBaseTypes(
-	openApiDocs: OpenAPIV3_1.Document,
+	openApiDocs: Document,
 	openApiJsonPath: string,
 	typeFileName: string,
 ) {
@@ -65,7 +65,7 @@ async function generateBaseTypes(
 }
 
 async function generateSchemaEntities(
-	openApiDocs: OpenAPIV3_1.Document,
+	openApiDocs: Document,
 	typeFileName: string,
 	outputPath: string,
 ) {
@@ -87,7 +87,7 @@ async function generateSchemaEntities(
 }
 
 async function generateEndpoints(
-	openApiDocs: OpenAPIV3_1.Document,
+	openApiDocs: Document,
 	typeFileName: string,
 	entitiesOutputPath: string,
 	endpointOutputPath: string,
@@ -203,7 +203,7 @@ async function generateEndpoints(
 }
 
 async function generateApiClientJSDoc(
-	openApiDocs: OpenAPIV3_1.Document,
+	openApiDocs: Document,
 	apiClientFileName: string,
 	endpointsFileName: string,
 	warningsOutputPath: string,
@@ -269,21 +269,21 @@ async function generateApiClientJSDoc(
 	await writeFile(warningsOutputPath, endpointOutputLine.join('\n'));
 }
 
-function isRequestBodyObject(value: unknown): value is OpenAPIV3_1.RequestBodyObject {
+function isRequestBodyObject(value: unknown): value is RequestBodyObject {
 	if (!value) {
 		return false;
 	}
 
-	const { content } = value as Record<keyof OpenAPIV3_1.RequestBodyObject, unknown>;
+	const { content } = value as Record<keyof RequestBodyObject, unknown>;
 	return content !== undefined;
 }
 
-function isResponseObject(value: unknown): value is OpenAPIV3_1.ResponseObject {
+function isResponseObject(value: unknown): value is ResponseObject {
 	if (!value) {
 		return false;
 	}
 
-	const { description } = value as Record<keyof OpenAPIV3_1.ResponseObject, unknown>;
+	const { description } = value as Record<keyof ResponseObject, unknown>;
 	return description !== undefined;
 }
 
@@ -401,7 +401,7 @@ async function main() {
 	await mkdir(generatePath, { recursive: true });
 
 	const openApiJsonPath = './api.json';
-	const openApiDocs = await parse(openApiJsonPath) as OpenAPIV3_1.Document;
+	const openApiDocs = await parse(openApiJsonPath) as Document;
 
 	const typeFileName = './built/autogen/types.ts';
 	await generateBaseTypes(openApiDocs, openApiJsonPath, typeFileName);

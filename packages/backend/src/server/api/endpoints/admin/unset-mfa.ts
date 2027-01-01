@@ -73,6 +73,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				// TOTP・パスワードレスログインを無効化
 				await transactionalEntityManager.update(MiUserProfile, { userId: user.id }, {
 					twoFactorSecret: null,
+					twoFactorTempSecret: null,
 					twoFactorBackupSecret: null,
 					twoFactorEnabled: false,
 					usePasswordLessLogin: false,

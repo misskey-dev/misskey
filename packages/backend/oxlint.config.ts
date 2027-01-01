@@ -22,5 +22,11 @@ export default defineMisskeyDevOxlintConfig({
 				message: 'Not in ESModule. Use `import.meta.url` instead.',
 			}],
 		},
+		overrides: [{
+			files: ['src/**/*.{ts,tsx}', 'test-federation/**/*.ts'],
+			rules: {
+				'@typescript-eslint/unbound-method': 'error',
+			},
+		}],
 	},
 });

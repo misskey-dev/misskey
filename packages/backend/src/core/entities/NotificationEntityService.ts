@@ -12,7 +12,6 @@ import { awaitAll } from '@/misc/prelude/await-all.js';
 import type { MiGroupedNotification, MiNotification } from '@/models/Notification.js';
 import type { MiNote } from '@/models/Note.js';
 import type { Packed } from '@/misc/json-schema.js';
-import { bindThis } from '@/decorators.js';
 import { FilterUnionByProperty, groupedNotificationTypes } from '@/types.js';
 import { CacheService } from '@/core/CacheService.js';
 import { RoleEntityService } from './RoleEntityService.js';
@@ -243,7 +242,10 @@ export class NotificationEntityService implements OnModuleInit {
 		const followRequestNotifications = validNotifications.filter((x): x is FilterUnionByProperty<T, 'type', 'receiveFollowRequest'> => x.type === 'receiveFollowRequest');
 		if (followRequestNotifications.length > 0) {
 			const reqs = await this.followRequestsRepository.find({
-				where: { followerId: In(followRequestNotifications.map(x => x.notifierId)) },
+				where: {
+					followeeId: meId,
+					followerId: In(followRequestNotifications.map(x => x.notifierId)),
+				},
 			});
 			validNotifications = validNotifications.filter(x => (x.type !== 'receiveFollowRequest') || reqs.some(r => r.followerId === x.notifierId));
 		}
@@ -260,7 +262,6 @@ export class NotificationEntityService implements OnModuleInit {
 		return (await Promise.all(packPromises)).filter(x => x != null);
 	}
 
-	@bindThis
 	public async pack(
 		src: MiNotification | MiGroupedNotification,
 		meId: MiUser['id'],
@@ -276,7 +277,6 @@ export class NotificationEntityService implements OnModuleInit {
 		return await this.#packInternal(src, meId, options, hint);
 	}
 
-	@bindThis
 	public async packMany(
 		notifications: MiNotification[],
 		meId: MiUser['id'],
@@ -284,7 +284,6 @@ export class NotificationEntityService implements OnModuleInit {
 		return await this.#packManyInternal(notifications, meId);
 	}
 
-	@bindThis
 	public async packGroupedMany(
 		notifications: MiGroupedNotification[],
 		meId: MiUser['id'],

@@ -8,7 +8,6 @@ import { DataSource } from 'typeorm';
 import * as Redis from 'ioredis';
 import type { MiUser } from '@/models/User.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
 import { acquireChartInsertLock } from '@/misc/distributed-lock.js';
 import Chart from '../core.js';
@@ -46,7 +45,6 @@ export default class ActiveUsersChart extends Chart<typeof schema> { // eslint-d
 		return {};
 	}
 
-	@bindThis
 	public async read(user: { id: MiUser['id'], host: null }): Promise<void> {
 		const createdAt = this.idService.parse(user.id).date;
 		await this.commit({
@@ -60,7 +58,6 @@ export default class ActiveUsersChart extends Chart<typeof schema> { // eslint-d
 		});
 	}
 
-	@bindThis
 	public async write(user: { id: MiUser['id'], host: null }): Promise<void> {
 		await this.commit({
 			'write': [user.id],

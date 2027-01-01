@@ -6,7 +6,6 @@
 import * as fs from 'node:fs';
 import { Inject, Injectable } from '@nestjs/common';
 import { IsNull } from 'typeorm';
-import { format as dateFormat } from 'date-fns';
 import mime from 'mime-types';
 import { DI } from '@/di-symbols.js';
 import type { EmojisRepository, UsersRepository } from '@/models/_.js';
@@ -14,10 +13,10 @@ import type { Config } from '@/config.js';
 import type Logger from '@/logger.js';
 import { DriveService } from '@/core/DriveService.js';
 import { createTemp, createTempDir } from '@/misc/create-temp.js';
+import { formatDateTimeForFilename } from '@/misc/format-date.js';
 import { ZipArchive } from '@/misc/zip.js';
 import { DownloadService } from '@/core/DownloadService.js';
 import { NotificationService } from '@/core/NotificationService.js';
-import { bindThis } from '@/decorators.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import type * as Bull from 'bullmq';
 
@@ -43,7 +42,6 @@ export class ExportCustomEmojisProcessorService {
 		this.logger = this.queueLoggerService.logger.createSubLogger('export-custom-emojis');
 	}
 
-	@bindThis
 	public async process(job: Bull.Job): Promise<void> {
 		this.logger.info('Exporting custom emojis ...');
 
@@ -157,7 +155,7 @@ export class ExportCustomEmojisProcessorService {
 
 			this.logger.succ(`Exported to: ${archivePath}`);
 
-			const fileName = 'custom-emojis-' + dateFormat(new Date(), 'yyyy-MM-dd-HH-mm-ss') + '.zip';
+			const fileName = 'custom-emojis-' + formatDateTimeForFilename(new Date()) + '.zip';
 			const driveFile = await this.driveService.addFile({ user, path: archivePath, name: fileName, force: true });
 
 			this.logger.succ(`Exported to: ${driveFile.id}`);

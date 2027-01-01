@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+export const BLURHASH_FALLBACK_COLOR = '#888';
+
 export function extractAvgColorFromBlurhash(hash: string) {
 	return typeof hash === 'string'
 		? '#' + [...hash.slice(2, 6)]

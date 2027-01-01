@@ -10,6 +10,9 @@
 		"esModuleInterop": true,
 		"lib": [
 			"esnext",
+		],
+		"types": [
+			"node"
 		]
 	},
 	"include": [

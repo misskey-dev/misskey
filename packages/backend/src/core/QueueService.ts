@@ -13,11 +13,11 @@ import type { MiWebhook, WebhookEventTypes } from '@/models/Webhook.js';
 import type { MiSystemWebhook, SystemWebhookEventType } from '@/models/SystemWebhook.js';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import type { Antenna } from '@/server/api/endpoints/i/import-antennas.js';
 import { ApRequestCreator } from '@/core/activitypub/ApRequestService.js';
 import { type SystemWebhookPayload } from '@/core/SystemWebhookService.js';
 import type { Packed } from '@/misc/json-schema.js';
+import type { DeepReadonly } from '@/types.js';
 import { type UserWebhookPayload } from './UserWebhookService.js';
 import type {
 	DbJobData,
@@ -145,7 +145,6 @@ export class QueueService {
 		});
 	}
 
-	@bindThis
 	public deliver(user: ThinUser, content: IActivity | null, to: string | null, isSharedInbox: boolean) {
 		if (content == null) return null;
 		if (to == null) return null;
@@ -188,7 +187,6 @@ export class QueueService {
 	 * @param inboxes `Map<string, boolean>` / key: to (inbox url), value: isSharedInbox (whether it is sharedInbox)
 	 * @returns void
 	 */
-	@bindThis
 	public async deliverMany(user: ThinUser, content: IActivity | null, inboxes: Map<string, boolean>) {
 		if (content == null) return null;
 		const contentBody = JSON.stringify(content);
@@ -224,7 +222,6 @@ export class QueueService {
 		return;
 	}
 
-	@bindThis
 	public inbox(activity: IActivity, signature: httpSignature.IParsedSignature) {
 		const data = {
 			activity: activity,
@@ -253,7 +250,6 @@ export class QueueService {
 		return `archiveAnnouncement-${announcementId}-${autoArchiveAt.getTime()}`;
 	}
 
-	@bindThis
 	public async scheduleAnnouncementArchive(announcementId: MiAnnouncement['id'], autoArchiveAt: Date): Promise<void> {
 		const jobId = this.announcementArchiveJobId(announcementId, autoArchiveAt);
 		const existingJob = await this.systemQueue.getJob(jobId);
@@ -282,12 +278,10 @@ export class QueueService {
 		});
 	}
 
-	@bindThis
 	public async clearAnnouncementArchive(announcementId: MiAnnouncement['id'], autoArchiveAt: Date): Promise<void> {
 		await this.systemQueue.remove(this.announcementArchiveJobId(announcementId, autoArchiveAt));
 	}
 
-	@bindThis
 	public createDeleteDriveFilesJob(user: ThinUser) {
 		return this.dbQueue.add('deleteDriveFiles', {
 			user: { id: user.id },
@@ -303,7 +297,6 @@ export class QueueService {
 		});
 	}
 
-	@bindThis
 	public createExportCustomEmojisJob(user: ThinUser) {
 		return this.dbQueue.add('exportCustomEmojis', {
 			user: { id: user.id },
@@ -319,7 +312,6 @@ export class QueueService {
 		});
 	}
 
-	@bindThis
 	public createExportNotesJob(user: ThinUser) {
 		return this.dbQueue.add('exportNotes', {
 			user: { id: user.id },
@@ -335,7 +327,6 @@ export class QueueService {
 		});
 	}
 
-	@bindThis
 	public createExportClipsJob(user: ThinUser) {
 		return this.dbQueue.add('exportClips', {
 			user: { id: user.id },
@@ -351,7 +342,6 @@ export class QueueService {
 		});
 	}
 
-	@bindThis
 	public createExportFavoritesJob(user: ThinUser) {
 		return this.dbQueue.add('exportFavorites', {
 			user: { id: user.id },
@@ -367,7 +357,6 @@ export class QueueService {
 		});
 	}
 
-	@bindThis
 	public createExportFollowingJob(user: ThinUser, excludeMuting = false, excludeInactive = false) {
 		return this.dbQueue.add('exportFollowing', {
 			user: { id: user.id },
@@ -385,7 +374,6 @@ export class QueueService {
 		});
 	}
 
-	@bindThis
 	public createExportMuteJob(user: ThinUser) {
 		return this.dbQueue.add('exportMuting', {
 			user: { id: user.id },
@@ -401,7 +389,6 @@ export class QueueService {
 		});
 	}
 
-	@bindThis
 	public createExportBlockingJob(user: ThinUser) {
 		return this.dbQueue.add('exportBlocking', {
 			user: { id: user.id },
@@ -417,7 +404,6 @@ export class QueueService {
 		});
 	}
 
-	@bindThis
 	public createExportUserListsJob(user: ThinUser) {
 		return this.dbQueue.add('exportUserLists', {
 			user: { id: user.id },
@@ -433,7 +419,6 @@ export class QueueService {
 		});
 	}
 
-	@bindThis
 	public createExportAntennasJob(user: ThinUser) {
 		return this.dbQueue.add('exportAntennas', {
 			user: { id: user.id },
@@ -449,7 +434,6 @@ export class QueueService {
 		});
 	}
 
-	@bindThis
 	public createImportFollowingJob(user: ThinUser, fileId: MiDriveFile['id'], withReplies?: boolean) {
 		return this.dbQueue.add('importFollowing', {
 			user: { id: user.id },
@@ -467,13 +451,11 @@ export class QueueService {
 		});
 	}
 
-	@bindThis
 	public createImportFollowingToDbJob(user: ThinUser, targets: string[], withReplies?: boolean) {
 		const jobs = targets.map(rel => this.generateToDbJobData('importFollowingToDb', { user, target: rel, withReplies }));
 		return this.dbQueue.addBulk(jobs);
 	}
 
-	@bindThis
 	public createImportMutingJob(user: ThinUser, fileId: MiDriveFile['id']) {
 		return this.dbQueue.add('importMuting', {
 			user: { id: user.id },
@@ -490,7 +472,6 @@ export class QueueService {
 		});
 	}
 
-	@bindThis
 	public createImportBlockingJob(user: ThinUser, fileId: MiDriveFile['id']) {
 		return this.dbQueue.add('importBlocking', {
 			user: { id: user.id },
@@ -507,13 +488,11 @@ export class QueueService {
 		});
 	}
 
-	@bindThis
 	public createImportBlockingToDbJob(user: ThinUser, targets: string[]) {
 		const jobs = targets.map(rel => this.generateToDbJobData('importBlockingToDb', { user, target: rel }));
 		return this.dbQueue.addBulk(jobs);
 	}
 
-	@bindThis
 	private generateToDbJobData<T extends 'importFollowingToDb' | 'importBlockingToDb', D extends DbJobData<T>>(name: T, data: D): {
 		name: string,
 		data: D,
@@ -535,7 +514,6 @@ export class QueueService {
 		};
 	}
 
-	@bindThis
 	public createImportUserListsJob(user: ThinUser, fileId: MiDriveFile['id']) {
 		return this.dbQueue.add('importUserLists', {
 			user: { id: user.id },
@@ -552,7 +530,6 @@ export class QueueService {
 		});
 	}
 
-	@bindThis
 	public createImportCustomEmojisJob(user: ThinUser, fileId: MiDriveFile['id']) {
 		return this.dbQueue.add('importCustomEmojis', {
 			user: { id: user.id },
@@ -569,7 +546,6 @@ export class QueueService {
 		});
 	}
 
-	@bindThis
 	public createImportAntennasJob(user: ThinUser, antenna: Antenna) {
 		return this.dbQueue.add('importAntennas', {
 			user: { id: user.id },
@@ -586,7 +562,6 @@ export class QueueService {
 		});
 	}
 
-	@bindThis
 	public createDeleteAccountJob(user: ThinUser, opts: { soft?: boolean; } = {}) {
 		return this.dbQueue.add('deleteAccount', {
 			user: { id: user.id },
@@ -603,37 +578,31 @@ export class QueueService {
 		});
 	}
 
-	@bindThis
 	public createFollowJob(followings: { from: ThinUser, to: ThinUser, requestId?: string, silent?: boolean, withReplies?: boolean }[]) {
 		const jobs = followings.map(rel => this.generateRelationshipJobData('follow', rel));
 		return this.relationshipQueue.addBulk(jobs);
 	}
 
-	@bindThis
 	public createUnfollowJob(followings: { from: ThinUser, to: ThinUser, requestId?: string }[]) {
 		const jobs = followings.map(rel => this.generateRelationshipJobData('unfollow', rel));
 		return this.relationshipQueue.addBulk(jobs);
 	}
 
-	@bindThis
 	public createDelayedUnfollowJob(followings: { from: ThinUser, to: ThinUser, requestId?: string }[], delay: number) {
 		const jobs = followings.map(rel => this.generateRelationshipJobData('unfollow', rel, { delay }));
 		return this.relationshipQueue.addBulk(jobs);
 	}
 
-	@bindThis
 	public createBlockJob(blockings: { from: ThinUser, to: ThinUser, silent?: boolean }[]) {
 		const jobs = blockings.map(rel => this.generateRelationshipJobData('block', rel));
 		return this.relationshipQueue.addBulk(jobs);
 	}
 
-	@bindThis
 	public createUnblockJob(blockings: { from: ThinUser, to: ThinUser, silent?: boolean }[]) {
 		const jobs = blockings.map(rel => this.generateRelationshipJobData('unblock', rel));
 		return this.relationshipQueue.addBulk(jobs);
 	}
 
-	@bindThis
 	private generateRelationshipJobData(name: 'follow' | 'unfollow' | 'block' | 'unblock', data: RelationshipJobData, opts: Bull.JobsOptions = {}): {
 		name: string,
 		data: RelationshipJobData,
@@ -662,7 +631,6 @@ export class QueueService {
 		};
 	}
 
-	@bindThis
 	public createDeleteObjectStorageFileJob(key: string) {
 		return this.objectStorageQueue.add('deleteFile', {
 			key: key,
@@ -678,7 +646,6 @@ export class QueueService {
 		});
 	}
 
-	@bindThis
 	public createCleanRemoteFilesJob() {
 		return this.objectStorageQueue.add('cleanRemoteFiles', {}, {
 			removeOnComplete: {
@@ -696,9 +663,8 @@ export class QueueService {
 	 * @see UserWebhookDeliverJobData
 	 * @see UserWebhookDeliverProcessorService
 	 */
-	@bindThis
 	public userWebhookDeliver<T extends WebhookEventTypes>(
-		webhook: MiWebhook,
+		webhook: DeepReadonly<MiWebhook>,
 		type: T,
 		content: UserWebhookPayload<T>,
 		opts?: { attempts?: number },
@@ -734,9 +700,8 @@ export class QueueService {
 	 * @see SystemWebhookDeliverJobData
 	 * @see SystemWebhookDeliverProcessorService
 	 */
-	@bindThis
 	public systemWebhookDeliver<T extends SystemWebhookEventType>(
-		webhook: MiSystemWebhook,
+		webhook: DeepReadonly<MiSystemWebhook>,
 		type: T,
 		content: SystemWebhookPayload<T>,
 		opts?: { attempts?: number },
@@ -767,7 +732,6 @@ export class QueueService {
 		});
 	}
 
-	@bindThis
 	private getQueue(type: typeof QUEUE_TYPES[number]): Bull.Queue {
 		switch (type) {
 			case 'system': return this.systemQueue;
@@ -784,7 +748,6 @@ export class QueueService {
 		}
 	}
 
-	@bindThis
 	public async queueClear(queueType: typeof QUEUE_TYPES[number], state: '*' | 'completed' | 'wait' | 'active' | 'paused' | 'prioritized' | 'delayed' | 'failed') {
 		const queue = this.getQueue(queueType);
 
@@ -803,25 +766,21 @@ export class QueueService {
 		}
 	}
 
-	@bindThis
 	public async queuePromoteJobs(queueType: typeof QUEUE_TYPES[number]) {
 		const queue = this.getQueue(queueType);
 		await queue.promoteJobs();
 	}
 
-	@bindThis
 	public async queuePause(queueType: typeof QUEUE_TYPES[number]) {
 		const queue = this.getQueue(queueType);
 		await queue.pause();
 	}
 
-	@bindThis
 	public async queueResume(queueType: typeof QUEUE_TYPES[number]) {
 		const queue = this.getQueue(queueType);
 		await queue.resume();
 	}
 
-	@bindThis
 	public async queueRetryJob(queueType: typeof QUEUE_TYPES[number], jobId: string) {
 		const queue = this.getQueue(queueType);
 		const job = await queue.getJob(jobId);
@@ -834,7 +793,6 @@ export class QueueService {
 		}
 	}
 
-	@bindThis
 	public async queueRemoveJob(queueType: typeof QUEUE_TYPES[number], jobId: string) {
 		const queue = this.getQueue(queueType);
 		const job = await queue.getJob(jobId);
@@ -843,7 +801,6 @@ export class QueueService {
 		}
 	}
 
-	@bindThis
 	private redactJobData<T>(queueType: typeof QUEUE_TYPES[number], data: T): T {
 		// Webhookのsecret
 		if (queueType === 'userWebhookDeliver' || queueType === 'systemWebhookDeliver') {
@@ -854,7 +811,6 @@ export class QueueService {
 		return data;
 	}
 
-	@bindThis
 	private packJobData(queueType: typeof QUEUE_TYPES[number], job: Bull.Job): Packed<'QueueJob'> {
 		// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
 		const stacktrace = job.stacktrace ? job.stacktrace.filter(Boolean) : [];
@@ -879,7 +835,6 @@ export class QueueService {
 		};
 	}
 
-	@bindThis
 	public async queueGetJob(queueType: typeof QUEUE_TYPES[number], jobId: string) {
 		const queue = this.getQueue(queueType);
 		const job = await queue.getJob(jobId);
@@ -890,14 +845,12 @@ export class QueueService {
 		}
 	}
 
-	@bindThis
 	public async queueGetJobLogs(queueType: typeof QUEUE_TYPES[number], jobId: string) {
 		const queue = this.getQueue(queueType);
 		const result = await queue.getJobLogs(jobId);
 		return result.logs;
 	}
 
-	@bindThis
 	public async queueGetJobs(queueType: typeof QUEUE_TYPES[number], jobTypes: JobType[], search?: string) {
 		const RETURN_LIMIT = 100;
 		const queue = this.getQueue(queueType);
@@ -918,7 +871,6 @@ export class QueueService {
 		}
 	}
 
-	@bindThis
 	public async queueGetQueues() {
 		const fetchings = QUEUE_TYPES.map(async type => {
 			const queue = this.getQueue(type);
@@ -942,7 +894,6 @@ export class QueueService {
 		return await Promise.all(fetchings);
 	}
 
-	@bindThis
 	public async queueGetQueue(queueType: typeof QUEUE_TYPES[number]) {
 		const queue = this.getQueue(queueType);
 		const counts = await queue.getJobCounts();

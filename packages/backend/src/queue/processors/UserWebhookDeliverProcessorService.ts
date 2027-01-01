@@ -9,9 +9,8 @@ import { DI } from '@/di-symbols.js';
 import type { WebhooksRepository } from '@/models/_.js';
 import type { Config } from '@/config.js';
 import type Logger from '@/logger.js';
-import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { discardResponseBody, HttpRequestService } from '@/core/HttpRequestService.js';
 import { StatusError } from '@/misc/status-error.js';
-import { bindThis } from '@/decorators.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import { UserWebhookDeliverJobData } from '../types.js';
 
@@ -32,7 +31,6 @@ export class UserWebhookDeliverProcessorService {
 		this.logger = this.queueLoggerService.logger.createSubLogger('webhook');
 	}
 
-	@bindThis
 	public async process(job: Bull.Job<UserWebhookDeliverJobData>): Promise<string> {
 		try {
 			this.logger.debug(`delivering ${job.data.webhookId}`);
@@ -56,6 +54,8 @@ export class UserWebhookDeliverProcessorService {
 					body: job.data.content,
 				}),
 			});
+
+			discardResponseBody(res);
 
 			this.webhooksRepository.update({ id: job.data.webhookId }, {
 				latestSentAt: new Date(),

@@ -4,10 +4,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { setTimeout } from 'node:timers/promises';
+import type { Redis } from 'ioredis';
 import { afterEach, beforeEach, afterAll, beforeAll, describe, test, expect, vi } from 'vitest';
 import type { Mocked } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
+import { createTestDatabase } from '../prelude/test-database.js';
 import { randomString } from '../utils.js';
 import { MiUser } from '@/models/User.js';
 import { MiSystemWebhook, SystemWebhookEventType } from '@/models/SystemWebhook.js';
@@ -15,13 +16,14 @@ import { SystemWebhooksRepository, UsersRepository } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
 import { GlobalModule } from '@/GlobalModule.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { DI } from '@/di-symbols.js';
 import { QueueService } from '@/core/QueueService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { SystemWebhookService } from '@/core/SystemWebhookService.js';
 
 describe('SystemWebhookService', () => {
+	const database = createTestDatabase();
 	let app: TestingModule;
 	let service: SystemWebhookService;
 
@@ -72,7 +74,7 @@ describe('SystemWebhookService', () => {
 					SystemWebhookService,
 					IdService,
 					LoggerService,
-					GlobalEventService,
+					GlobalEventPublishService,
 					{
 						provide: QueueService, useFactory: () => ({ systemWebhookDeliver: vi.fn() }),
 					},
@@ -81,6 +83,7 @@ describe('SystemWebhookService', () => {
 					},
 				],
 			})
+			.overrideProvider(DI.db).useFactory(database.provider)
 			.compile();
 
 		usersRepository = app.get(DI.usersRepository);
@@ -112,9 +115,11 @@ describe('SystemWebhookService', () => {
 		beforeAll(beforeAllImpl);
 		afterAll(afterAllImpl);
 		beforeEach(beforeEachImpl);
-		afterEach(afterEachImpl);
+		afterEach(() => database.reset(afterEachImpl));
 
 		describe('fetchSystemWebhooks', () => {
+			const byId = (a: MiSystemWebhook, b: MiSystemWebhook) => a.id.localeCompare(b.id);
+
 			test('フィルタなし', async () => {
 				const webhook1 = await createWebhook({
 					isActive: true,
@@ -134,7 +139,7 @@ describe('SystemWebhookService', () => {
 				});
 
 				const fetchedWebhooks = await service.fetchSystemWebhooks();
-				expect(fetchedWebhooks).toEqual([webhook1, webhook2, webhook3, webhook4]);
+				expect(fetchedWebhooks.toSorted(byId)).toEqual([webhook1, webhook2, webhook3, webhook4].toSorted(byId));
 			});
 
 			test('activeのみ', async () => {
@@ -156,7 +161,7 @@ describe('SystemWebhookService', () => {
 				});
 
 				const fetchedWebhooks = await service.fetchSystemWebhooks({ isActive: true });
-				expect(fetchedWebhooks).toEqual([webhook1, webhook3]);
+				expect(fetchedWebhooks.toSorted(byId)).toEqual([webhook1, webhook3].toSorted(byId));
 			});
 
 			test('特定のイベントのみ', async () => {
@@ -178,7 +183,7 @@ describe('SystemWebhookService', () => {
 				});
 
 				const fetchedWebhooks = await service.fetchSystemWebhooks({ on: ['abuseReport'] });
-				expect(fetchedWebhooks).toEqual([webhook1, webhook2]);
+				expect(fetchedWebhooks.toSorted(byId)).toEqual([webhook1, webhook2].toSorted(byId));
 			});
 
 			test('activeな特定のイベントのみ', async () => {
@@ -222,7 +227,7 @@ describe('SystemWebhookService', () => {
 				});
 
 				const fetchedWebhooks = await service.fetchSystemWebhooks({ ids: [webhook1.id, webhook4.id] });
-				expect(fetchedWebhooks).toEqual([webhook1, webhook4]);
+				expect(fetchedWebhooks.toSorted(byId)).toEqual([webhook1, webhook4].toSorted(byId));
 			});
 
 			test('ID指定(他条件とANDになるか見たい)', async () => {
@@ -305,8 +310,7 @@ describe('SystemWebhookService', () => {
 		});
 
 		afterEach(async () => {
-			await afterEachImpl();
-			await afterAllImpl();
+			await database.reset(afterEachImpl).finally(afterAllImpl);
 		});
 
 		describe('enqueueSystemWebhook', () => {
@@ -386,7 +390,32 @@ describe('SystemWebhookService', () => {
 		});
 
 		describe('fetchActiveSystemWebhooks', () => {
+			const received = new Set<string>();
+
+			beforeEach(() => {
+				received.clear();
+				const redis = app.get<Redis>(DI.redisForSub);
+
+				function record(_: string, data: string) {
+					const { channel, message } = JSON.parse(data);
+					if (channel === 'internal' && message.type.startsWith('systemWebhook')) {
+						received.add(message.type + ':' + message.body.id);
+					}
+				}
+
+				redis.on('message', record);
+				return () => { redis.off('message', record); };
+			});
+
+			async function waitForEvent(type: 'systemWebhookCreated' | 'systemWebhookUpdated' | 'systemWebhookDeleted', id: string) {
+				await expect.poll(() => received, { timeout: 2000, interval: 10 }).toContain(type + ':' + id);
+			}
+
 			describe('systemWebhookCreated', () => {
+				beforeEach(async () => {
+					expect(await service.fetchActiveSystemWebhooks()).toEqual([]);
+				});
+
 				test('ActiveなWebhookが追加された時、キャッシュに追加されている', async () => {
 					const webhook = await service.createSystemWebhook(
 						{
@@ -399,8 +428,7 @@ describe('SystemWebhookService', () => {
 						root,
 					);
 
-					// redisでの配信経由で更新されるのでちょっと待つ
-					await setTimeout(500);
+					await waitForEvent('systemWebhookCreated', webhook.id);
 
 					const fetchedWebhooks = await service.fetchActiveSystemWebhooks();
 					expect(fetchedWebhooks).toEqual([webhook]);
@@ -418,8 +446,7 @@ describe('SystemWebhookService', () => {
 						root,
 					);
 
-					// redisでの配信経由で更新されるのでちょっと待つ
-					await setTimeout(500);
+					await waitForEvent('systemWebhookCreated', webhook.id);
 
 					const fetchedWebhooks = await service.fetchActiveSystemWebhooks();
 					expect(fetchedWebhooks).toEqual([]);
@@ -448,8 +475,7 @@ describe('SystemWebhookService', () => {
 						root,
 					);
 
-					// redisでの配信経由で更新されるのでちょっと待つ
-					await setTimeout(500);
+					await waitForEvent('systemWebhookUpdated', id);
 
 					const fetchedWebhooks = await service.fetchActiveSystemWebhooks();
 					expect(fetchedWebhooks).toEqual([webhook2]);
@@ -475,8 +501,7 @@ describe('SystemWebhookService', () => {
 						root,
 					);
 
-					// redisでの配信経由で更新されるのでちょっと待つ
-					await setTimeout(500);
+					await waitForEvent('systemWebhookUpdated', id);
 
 					const fetchedWebhooks = await service.fetchActiveSystemWebhooks();
 					expect(fetchedWebhooks.length).toEqual(0);
@@ -498,8 +523,7 @@ describe('SystemWebhookService', () => {
 						root,
 					);
 
-					// redisでの配信経由で更新されるのでちょっと待つ
-					await setTimeout(500);
+					await waitForEvent('systemWebhookUpdated', id);
 
 					const fetchedWebhooks = await service.fetchActiveSystemWebhooks();
 					expect(fetchedWebhooks).toEqual([webhook2]);
@@ -522,8 +546,7 @@ describe('SystemWebhookService', () => {
 						root,
 					);
 
-					// redisでの配信経由で更新されるのでちょっと待つ
-					await setTimeout(500);
+					await waitForEvent('systemWebhookUpdated', id);
 
 					const fetchedWebhooks = await service.fetchActiveSystemWebhooks();
 					expect(fetchedWebhooks.length).toEqual(0);
@@ -545,8 +568,7 @@ describe('SystemWebhookService', () => {
 						root,
 					);
 
-					// redisでの配信経由で更新されるのでちょっと待つ
-					await setTimeout(500);
+					await waitForEvent('systemWebhookDeleted', id);
 
 					const fetchedWebhooks = await service.fetchActiveSystemWebhooks();
 					expect(fetchedWebhooks.length).toEqual(0);

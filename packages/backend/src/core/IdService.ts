@@ -12,7 +12,6 @@ import { genAidx, isSafeAidxT, parseAidx, parseAidxFull } from '@/misc/id/aidx.j
 import { genMeid, isSafeMeidT, parseMeid, parseMeidFull } from '@/misc/id/meid.js';
 import { genMeidg, isSafeMeidgT, parseMeidg, parseMeidgFull } from '@/misc/id/meidg.js';
 import { genObjectId, isSafeObjectIdT, parseObjectId, parseObjectIdFull } from '@/misc/id/object-id.js';
-import { bindThis } from '@/decorators.js';
 import { parseUlid, parseUlidFull } from '@/misc/id/ulid.js';
 
 @Injectable()
@@ -26,7 +25,6 @@ export class IdService {
 		this.method = config.id.toLowerCase();
 	}
 
-	@bindThis
 	public isSafeT(t: number): boolean {
 		switch (this.method) {
 			case 'aid': return isSafeAidT(t);
@@ -43,7 +41,6 @@ export class IdService {
 	 * 時間を元にIDを生成します(省略時は現在日時)
 	 * @param time 日時
 	 */
-	@bindThis
 	public gen(time?: number): string {
 		const t = (!time || (time > Date.now())) ? Date.now() : time;
 
@@ -58,7 +55,6 @@ export class IdService {
 		}
 	}
 
-	@bindThis
 	public parse(id: string): { date: Date; } {
 		switch (this.method) {
 			case 'aid': return parseAid(id);
@@ -72,7 +68,6 @@ export class IdService {
 	}
 
 	// Note: additional is at most 64 bits
-	@bindThis
 	public parseFull(id: string): { date: number; additional: bigint; } {
 		switch (this.method) {
 			case 'aid': return parseAidFull(id);

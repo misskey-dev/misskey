@@ -104,6 +104,9 @@ export function getConfig(): UserConfig & { vue?: VueOptions; } {
 				'/client-assets/': __dirname + '/assets/',
 				'/static-assets/': __dirname + '/../backend/assets/',
 				'/fluent-emoji/': '@misskey-dev/emoji-assets/fluent-emoji/',
+				'tabler-icons.css': process.env.NODE_ENV === 'production'
+					? 'icons-subsetter/built/tabler-icons-frontendEmbed.css'
+					: '@tabler/icons-webfont/dist/tabler-icons.scss',
 			},
 		},
 

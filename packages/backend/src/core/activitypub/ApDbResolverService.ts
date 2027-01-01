@@ -12,7 +12,6 @@ import type { MiUserPublickey } from '@/models/UserPublickey.js';
 import { CacheService } from '@/core/CacheService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import type { MiNote } from '@/models/Note.js';
-import { bindThis } from '@/decorators.js';
 import { MiLocalUser, MiRemoteUser } from '@/models/User.js';
 import { getApId } from './type.js';
 import { ApPersonService } from './models/ApPersonService.js';
@@ -36,8 +35,8 @@ export type UriParseResult = {
 
 @Injectable()
 export class ApDbResolverService implements OnApplicationShutdown {
-	private publicKeyCache: MemoryKVCache<MiUserPublickey | null>;
-	private publicKeyByUserIdCache: MemoryKVCache<MiUserPublickey | null>;
+	private publicKeyCache: MemoryKVCache<MiUserPublickey>;
+	private publicKeyByUserIdCache: MemoryKVCache<MiUserPublickey>;
 
 	constructor(
 		@Inject(DI.config)
@@ -56,11 +55,11 @@ export class ApDbResolverService implements OnApplicationShutdown {
 		private apPersonService: ApPersonService,
 		private utilityService: UtilityService,
 	) {
-		this.publicKeyCache = new MemoryKVCache<MiUserPublickey | null>(1000 * 60 * 60 * 12); // 12h
-		this.publicKeyByUserIdCache = new MemoryKVCache<MiUserPublickey | null>(1000 * 60 * 60 * 12); // 12h
+		// 存在しない鍵 (null) はリモートから任意に送られてくるkeyIdで溜まり得るので、キャッシュしない
+		this.publicKeyCache = new MemoryKVCache<MiUserPublickey>(1000 * 60 * 60 * 12); // 12h
+		this.publicKeyByUserIdCache = new MemoryKVCache<MiUserPublickey>(1000 * 60 * 60 * 12); // 12h
 	}
 
-	@bindThis
 	public parseUri(value: string | IObject): UriParseResult {
 		const separator = '/';
 
@@ -81,7 +80,6 @@ export class ApDbResolverService implements OnApplicationShutdown {
 	/**
 	 * AP Note => Misskey Note in DB
 	 */
-	@bindThis
 	public async getNoteFromApId(value: string | IObject): Promise<MiNote | null> {
 		const parsed = this.parseUri(value);
 
@@ -101,7 +99,6 @@ export class ApDbResolverService implements OnApplicationShutdown {
 	/**
 	 * AP Person => Misskey User in DB
 	 */
-	@bindThis
 	public async getUserFromApId(value: string | IObject): Promise<MiLocalUser | MiRemoteUser | null> {
 		const parsed = this.parseUri(value);
 
@@ -123,20 +120,14 @@ export class ApDbResolverService implements OnApplicationShutdown {
 	/**
 	 * AP KeyId => Misskey User and Key
 	 */
-	@bindThis
 	public async getAuthUserFromKeyId(keyId: string): Promise<{
 		user: MiRemoteUser;
 		key: MiUserPublickey;
 	} | null> {
-		const key = await this.publicKeyCache.fetch(keyId, async () => {
-			const key = await this.userPublickeysRepository.findOneBy({
-				keyId,
-			});
-
-			if (key == null) return null;
-
-			return key;
-		}, key => key != null);
+		const key = await this.publicKeyCache.fetchMaybe(
+			keyId,
+			async () => (await this.userPublickeysRepository.findOneBy({ keyId })) ?? undefined,
+		);
 
 		if (key == null) return null;
 
@@ -153,7 +144,6 @@ export class ApDbResolverService implements OnApplicationShutdown {
 	/**
 	 * AP Actor id => Misskey User and Key
 	 */
-	@bindThis
 	public async getAuthUserFromApId(uri: string): Promise<{
 		user: MiRemoteUser;
 		key: MiUserPublickey | null;
@@ -161,25 +151,22 @@ export class ApDbResolverService implements OnApplicationShutdown {
 		const user = await this.apPersonService.resolvePerson(uri) as MiRemoteUser;
 		if (user.isDeleted) return null;
 
-		const key = await this.publicKeyByUserIdCache.fetch(
+		const key = await this.publicKeyByUserIdCache.fetchMaybe(
 			user.id,
-			() => this.userPublickeysRepository.findOneBy({ userId: user.id }),
-			v => v != null,
+			async () => (await this.userPublickeysRepository.findOneBy({ userId: user.id })) ?? undefined,
 		);
 
 		return {
 			user,
-			key,
+			key: key ?? null,
 		};
 	}
 
-	@bindThis
 	public dispose(): void {
 		this.publicKeyCache.dispose();
 		this.publicKeyByUserIdCache.dispose();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

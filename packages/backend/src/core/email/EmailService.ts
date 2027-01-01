@@ -4,7 +4,6 @@
  */
 
 import { createTransport } from 'nodemailer';
-import juice from 'juice';
 import sanitizeHtml from 'sanitize-html';
 import { Inject, Injectable } from '@nestjs/common';
 import { UtilityService } from '@/core/UtilityService.js';
@@ -13,9 +12,9 @@ import type { Config } from '@/config.js';
 import type Logger from '@/logger.js';
 import type { MiMeta, UserProfilesRepository } from '@/models/_.js';
 import { LoggerService } from '@/core/LoggerService.js';
-import { bindThis } from '@/decorators.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
-import { escapeHtml } from '@/misc/escape-html.js';
+import { getEmailSender } from './email-sender.js';
+import { EmailTemplate, emailLinkStyle } from './email-template.js';
 
 @Injectable()
 export class EmailService {
@@ -38,7 +37,6 @@ export class EmailService {
 		this.logger = this.loggerService.getLogger('email');
 	}
 
-	@bindThis
 	public async sendEmail(to: string, subject: string, html: string, text: string) {
 		if (!this.meta.enableEmail) return;
 
@@ -47,7 +45,16 @@ export class EmailService {
 
 		const enableAuth = this.meta.smtpUser != null && this.meta.smtpUser !== '';
 
-		const sanitizedHtml = sanitizeHtml(html);
+		const sanitizedHtml = sanitizeHtml(html, {
+			allowedAttributes: {
+				...sanitizeHtml.defaults.allowedAttributes,
+				a: [...sanitizeHtml.defaults.allowedAttributes.a, 'style'],
+			},
+			transformTags: {
+				// 本文中のリンクにもテンプレートと同じスタイルを当てる (元の style 属性は上書きされる)
+				a: sanitizeHtml.simpleTransform('a', { style: emailLinkStyle }),
+			},
+		});
 
 		const transporter = createTransport({
 			host: this.meta.smtpHost ?? undefined,
@@ -61,99 +68,22 @@ export class EmailService {
 			} : undefined,
 		});
 
-		const htmlContent = `<!doctype html>
-<html>
-	<head>
-		<meta charset="utf-8">
-		<title>${ escapeHtml(subject) }</title>
-		<style>
-			html {
-				background: #eee;
-			}
-
-			body {
-				padding: 16px;
-				margin: 0;
-				font-family: sans-serif;
-				font-size: 14px;
-			}
-
-			a {
-				text-decoration: none;
-				color: #86b300;
-			}
-			a:hover {
-				text-decoration: underline;
-			}
-
-			main {
-				max-width: 500px;
-				margin: 0 auto;
-				background: #fff;
-				color: #555;
-			}
-				main > header {
-					padding: 32px;
-					background: #86b300;
-				}
-					main > header > img {
-						max-width: 128px;
-						max-height: 28px;
-						vertical-align: bottom;
-					}
-				main > article {
-					padding: 32px;
-				}
-					main > article > h1 {
-						margin: 0 0 1em 0;
-					}
-				main > footer {
-					padding: 32px;
-					border-top: solid 1px #eee;
-				}
-
-			nav {
-				box-sizing: border-box;
-				max-width: 500px;
-				margin: 16px auto 0 auto;
-				padding: 0 32px;
-			}
-				nav > a {
-					color: #888;
-				}
-		</style>
-	</head>
-	<body>
-		<main>
-			<header>
-				<img src="${ escapeHtml(this.meta.logoImageUrl ?? this.meta.iconUrl ?? iconUrl) }"/>
-			</header>
-			<article>
-				<h1>${ escapeHtml(subject) }</h1>
-				<div>${ sanitizedHtml }</div>
-			</article>
-			<footer>
-				<a href="${ escapeHtml(emailSettingUrl) }">${ 'Email setting' }</a>
-			</footer>
-		</main>
-		<nav>
-			<a href="${ escapeHtml(this.config.url) }">${ escapeHtml(this.config.host) }</a>
-		</nav>
-	</body>
-</html>`;
-
-		const inlinedHtml = juice(htmlContent);
+		const htmlContent = EmailTemplate({
+			subject,
+			logoUrl: this.meta.logoImageUrl ?? this.meta.iconUrl ?? iconUrl,
+			sanitizedBodyHtml: sanitizedHtml,
+			emailSettingUrl,
+			instanceUrl: this.config.url,
+			instanceHost: this.config.host,
+		});
 
 		try {
 			const info = await transporter.sendMail({
-				from: this.meta.name ? {
-					name: this.meta.name,
-					address: this.meta.email!,
-				} : this.meta.email!,
+				from: getEmailSender(this.meta),
 				to: to,
 				subject: subject,
 				text: text,
-				html: inlinedHtml,
+				html: htmlContent,
 			});
 
 			this.logger.info(`Message sent: ${info.messageId}`);
@@ -163,7 +93,6 @@ export class EmailService {
 		}
 	}
 
-	@bindThis
 	public async validateEmailForAccount(emailAddress: string): Promise<{
 		available: boolean;
 		reason: null | 'used' | 'format' | 'disposable' | 'mx' | 'smtp' | 'banned' | 'network' | 'blacklist';
@@ -246,8 +175,12 @@ export class EmailService {
 		valid: boolean;
 		reason: 'used' | 'format' | 'disposable' | 'mx' | 'smtp' | null;
 	}> {
-		const endpoint = 'https://verifymail.io/api/' + emailAddress + '?key=' + verifymailAuthKey;
-		const res = await this.httpRequestService.send(endpoint, {
+		const atIndex = emailAddress.lastIndexOf('@');
+		const localPart = emailAddress.slice(0, atIndex);
+		const domain = emailAddress.slice(atIndex + 1);
+		const endpoint = new URL(`https://verifymail.io/api/${encodeURIComponent(localPart)}@${encodeURIComponent(domain)}`);
+		endpoint.searchParams.set('key', verifymailAuthKey);
+		const res = await this.httpRequestService.send(endpoint.toString(), {
 			method: 'GET',
 			headers: {
 				'Content-Type': 'application/x-www-form-urlencoded',
@@ -315,9 +248,10 @@ export class EmailService {
 		valid: boolean;
 		reason: 'used' | 'format' | 'blacklist' | 'mx' | 'smtp' | 'network' | T | null;
 	}> {
-		const endpoint = truemailInstance + '?email=' + emailAddress;
 		try {
-			const res = await this.httpRequestService.send(endpoint, {
+			const endpoint = new URL(truemailInstance);
+			endpoint.searchParams.set('email', emailAddress);
+			const res = await this.httpRequestService.send(endpoint.toString(), {
 				method: 'POST',
 				headers: {
 					'Content-Type': 'application/json',

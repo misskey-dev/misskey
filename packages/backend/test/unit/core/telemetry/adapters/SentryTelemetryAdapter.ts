@@ -178,6 +178,28 @@ describe('SentryTelemetryAdapter trace context', () => {
 	});
 });
 
+describe('SentryTelemetryAdapter.create', () => {
+	test('does not load the profiler when node profiling is disabled', async () => {
+		const init = vi.fn();
+		vi.doMock('@sentry/node', () => ({
+			init,
+			close: vi.fn(),
+		}));
+		vi.doMock('@sentry/profiling-node', () => {
+			throw new Error('@sentry/profiling-node should not be loaded');
+		});
+
+		await expect(SentryTelemetryAdapter.create({
+			enableNodeProfiling: false,
+			options: {},
+		})).resolves.toBeInstanceOf(SentryTelemetryAdapter);
+		expect(init).toHaveBeenCalledTimes(1);
+
+		vi.doUnmock('@sentry/node');
+		vi.doUnmock('@sentry/profiling-node');
+	});
+});
+
 describe('SentryTelemetryAdapter.shutdown', () => {
 	test('bounds Sentry.close() with a timeout so a stuck transport cannot hang process shutdown', async () => {
 		const close = vi.fn().mockResolvedValue(true);

@@ -57,9 +57,10 @@ minimumReleaseAgeExclude:
   - vize
   - '@vizejs/native'
   - '@vizejs/native-*'
-  - '@nestjs/common@12.4.2'
-  - '@nestjs/core@12.4.2'
-  - '@nestjs/testing@12.4.2'
+  # そのうち消す
+  - tar@8.2.3
+  - '@isaacs/nonrecursive-glob-match@1.1.13'
+  - minimatch@11.0.25
 overrides:
   '@aiscript-dev/aiscript-languageserver': '-'
   chokidar: 5.0.0

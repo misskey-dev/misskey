@@ -20,7 +20,6 @@ import type {
 	UsersRepository,
 } from '@/models/_.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
-import { bindThis } from '@/decorators.js';
 import { Resolver } from '@/core/activitypub/ApResolverService.js';
 
 type MockResponse = {
@@ -67,7 +66,6 @@ export class MockResolver extends Resolver {
 		return this.#remoteGetTrials;
 	}
 
-	@bindThis
 	public async resolve(value: string | IObject): Promise<IObject> {
 		if (typeof value !== 'string') return value;
 
