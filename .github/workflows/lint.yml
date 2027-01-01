@@ -84,6 +84,8 @@ jobs:
         node-version-file: '.node-version'
         cache: 'pnpm'
     - run: pnpm i --frozen-lockfile
+    # vize は vite.config.ts を実行して設定を読むため、そこで import される i18n などのビルドが必要
+    - run: pnpm --filter "${{ matrix.workspace }}^..." run build
     - run: pnpm --filter ${{ matrix.workspace }} run oxlint
 
   typecheck:
