@@ -19,7 +19,6 @@ import { MemoryKVCache, MemorySingleCache } from '@/misc/cache.js';
 import type { MiUser } from '@/models/User.js';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import { CacheService } from '@/core/CacheService.js';
 import type { RoleCondFormulaValue } from '@/models/Role.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
@@ -166,14 +165,13 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		this.rolesCache = new MemorySingleCache<DeepReadonly<MiRole>[]>(1000 * 60 * 60); // 1h
 		this.roleAssignmentByUserIdCache = new MemoryKVCache<MiRoleAssignment[]>(1000 * 60 * 5); // 5m
 
-		this.unsubscribe = globalEventSubscribeService.subscribeInternal(this.onInternalEvent);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(event => this.onInternalEvent(event));
 	}
 
 	async onModuleInit() {
 		this.notificationService = this.moduleRef.get(NotificationService.name);
 	}
 
-	@bindThis
 	private onInternalEvent({ type, body }: InternalEvent): void {
 		switch (type) {
 			case 'roleCreated': {
@@ -232,7 +230,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		}
 	}
 
-	@bindThis
 	private evalCond(user: MiUser, roles: DeepReadonly<MiRole>[], value: DeepReadonly<RoleCondFormulaValue>): boolean {
 		try {
 			switch (value.type) {
@@ -321,13 +318,11 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public async getRoles() {
 		const roles = await this.rolesCache.fetch(() => this.rolesRepository.findBy({}));
 		return roles;
 	}
 
-	@bindThis
 	public async getUserAssigns(userId: MiUser['id']) {
 		const now = Date.now();
 		let assigns = await this.roleAssignmentByUserIdCache.fetch(userId, () => this.roleAssignmentsRepository.findBy({ userId }));
@@ -336,7 +331,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		return assigns;
 	}
 
-	@bindThis
 	public async getUserRoles(userId: MiUser['id']) {
 		const roles = await this.rolesCache.fetch(() => this.rolesRepository.findBy({}));
 		const assigns = await this.getUserAssigns(userId);
@@ -349,7 +343,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	/**
 	 * 指定ユーザーのバッジロール一覧取得
 	 */
-	@bindThis
 	public async getUserBadgeRoles(userId: MiUser['id']) {
 		const now = Date.now();
 		let assigns = await this.roleAssignmentByUserIdCache.fetch(userId, () => this.roleAssignmentsRepository.findBy({ userId }));
@@ -368,7 +361,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public async getUserPolicies(userId: MiUser['id'] | null): Promise<RolePolicies> {
 		const basePolicies = { ...DEFAULT_POLICIES, ...this.meta.policies };
 
@@ -450,19 +442,16 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		};
 	}
 
-	@bindThis
 	public async isModerator(user: { id: MiUser['id'] } | null): Promise<boolean> {
 		if (user == null) return false;
 		return (this.meta.rootUserId === user.id) || (await this.getUserRoles(user.id)).some(r => r.isModerator || r.isAdministrator);
 	}
 
-	@bindThis
 	public async isAdministrator(user: { id: MiUser['id'] } | null): Promise<boolean> {
 		if (user == null) return false;
 		return (this.meta.rootUserId === user.id) || (await this.getUserRoles(user.id)).some(r => r.isAdministrator);
 	}
 
-	@bindThis
 	public async isExplorable(role: { id: MiRole['id'] } | null): Promise<boolean> {
 		if (role == null) return false;
 		const check = await this.rolesRepository.findOneBy({ id: role.id });
@@ -477,7 +466,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	 * @param opts.includeRoot rootユーザも含めるか(デフォルト: false)
 	 * @param opts.excludeExpire 期限切れのロールを除外するか(デフォルト: false)
 	 */
-	@bindThis
 	public async getModeratorIds(opts?: {
 		includeAdmins?: boolean,
 		includeRoot?: boolean,
@@ -515,7 +503,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		return [...resultSet].sort((x, y) => x.localeCompare(y));
 	}
 
-	@bindThis
 	public async getModerators(opts?: {
 		includeAdmins?: boolean,
 		includeRoot?: boolean,
@@ -529,7 +516,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 			: [];
 	}
 
-	@bindThis
 	public async getAdministratorIds(): Promise<MiUser['id'][]> {
 		const roles = await this.rolesCache.fetch(() => this.rolesRepository.findBy({}));
 		const administratorRoles = roles.filter(r => r.isAdministrator);
@@ -541,7 +527,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		return [...new Set(assigns.map(a => a.userId))].sort((x, y) => x.localeCompare(y));
 	}
 
-	@bindThis
 	public async getAdministrators(): Promise<MiUser[]> {
 		const ids = await this.getAdministratorIds();
 		const users = ids.length > 0 ? await this.usersRepository.findBy({
@@ -550,7 +535,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		return users;
 	}
 
-	@bindThis
 	public async assign(userId: MiUser['id'], roleId: MiRole['id'], expiresAt: Date | null = null, moderator?: MiUser): Promise<void> {
 		const now = Date.now();
 
@@ -605,7 +589,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public async unassign(userId: MiUser['id'], roleId: MiRole['id'], moderator?: MiUser): Promise<void> {
 		const now = new Date();
 
@@ -643,7 +626,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public async addNoteToRoleTimeline(note: Packed<'Note'>): Promise<void> {
 		if (note.visibility !== 'public') return;
 
@@ -661,7 +643,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		redisPipeline?.exec();
 	}
 
-	@bindThis
 	public async create(values: Partial<MiRole>, moderator?: MiUser): Promise<MiRole> {
 		const date = new Date();
 		const created = await this.rolesRepository.insertOne({
@@ -697,7 +678,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		return created;
 	}
 
-	@bindThis
 	public async update(role: MiRole, params: Partial<MiRole>, moderator?: MiUser): Promise<void> {
 		const date = new Date();
 		await this.rolesRepository.update(role.id, {
@@ -717,7 +697,6 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public async delete(role: MiRole, moderator?: MiUser): Promise<void> {
 		await this.rolesRepository.delete({ id: role.id });
 		this.globalEventPublishService.publishInternalEvent('roleDeleted', role);
@@ -730,13 +709,11 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public dispose(): void {
 		this.unsubscribe();
 		this.roleAssignmentByUserIdCache.dispose();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

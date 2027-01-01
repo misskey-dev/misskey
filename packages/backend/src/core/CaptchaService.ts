@@ -5,7 +5,6 @@
 
 import { Injectable } from '@nestjs/common';
 import { discardResponseBody, HttpRequestService } from '@/core/HttpRequestService.js';
-import { bindThis } from '@/decorators.js';
 import { MetaService } from '@/core/MetaService.js';
 import { MiMeta } from '@/models/Meta.js';
 import Logger from '@/logger.js';
@@ -83,7 +82,6 @@ export class CaptchaService {
 		this.logger = loggerService.getLogger('captcha');
 	}
 
-	@bindThis
 	private async getCaptchaResponse(url: string, secret: string, response: string): Promise<CaptchaResponse> {
 		const params = new URLSearchParams({
 			secret,
@@ -106,7 +104,6 @@ export class CaptchaService {
 		return await res.json() as CaptchaResponse;
 	}
 
-	@bindThis
 	public async verifyRecaptcha(secret: string, response: string | null | undefined): Promise<void> {
 		if (response == null) {
 			throw new CaptchaError(captchaErrorCodes.noResponseProvided, 'recaptcha-failed: no response provided');
@@ -122,7 +119,6 @@ export class CaptchaService {
 		}
 	}
 
-	@bindThis
 	public async verifyHcaptcha(secret: string, response: string | null | undefined): Promise<void> {
 		if (response == null) {
 			throw new CaptchaError(captchaErrorCodes.noResponseProvided, 'hcaptcha-failed: no response provided');
@@ -139,7 +135,6 @@ export class CaptchaService {
 	}
 
 	// https://codeberg.org/Gusted/mCaptcha/src/branch/main/mcaptcha.go
-	@bindThis
 	public async verifyMcaptcha(secret: string, siteKey: string, instanceHost: string, response: string | null | undefined): Promise<void> {
 		if (response == null) {
 			throw new CaptchaError(captchaErrorCodes.noResponseProvided, 'mcaptcha-failed: no response provided');
@@ -170,7 +165,6 @@ export class CaptchaService {
 		}
 	}
 
-	@bindThis
 	public async verifyTurnstile(secret: string, response: string | null | undefined): Promise<void> {
 		if (response == null) {
 			throw new CaptchaError(captchaErrorCodes.noResponseProvided, 'turnstile-failed: no response provided');
@@ -186,7 +180,6 @@ export class CaptchaService {
 		}
 	}
 
-	@bindThis
 	public async verifyTestcaptcha(response: string | null | undefined): Promise<void> {
 		if (response == null) {
 			throw new CaptchaError(captchaErrorCodes.noResponseProvided, 'testcaptcha-failed: no response provided');
@@ -199,7 +192,6 @@ export class CaptchaService {
 		}
 	}
 
-	@bindThis
 	public async get(): Promise<CaptchaSetting> {
 		const meta = await this.metaService.fetch(true);
 
@@ -269,7 +261,6 @@ export class CaptchaService {
 	 * @see verifyTurnstile
 	 * @see verifyTestcaptcha
 	 */
-	@bindThis
 	public async save(
 		provider: CaptchaProvider,
 		params?: {
@@ -346,7 +337,6 @@ export class CaptchaService {
 			});
 	}
 
-	@bindThis
 	private async updateMeta(
 		provider: CaptchaProvider,
 		params?: {

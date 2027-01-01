@@ -6,7 +6,6 @@
 import dns from 'node:dns/promises';
 import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import httpLinkHeader from 'http-link-header';
-import ipaddr from 'ipaddr.js';
 import fastifyCors from '@fastify/cors';
 import { verifyChallenge } from 'pkce-challenge';
 import { findAll, findOne, textContent } from 'domutils';
@@ -24,7 +23,6 @@ import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import type { AccessTokensRepository, MiAccessToken, UsersRepository } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
 import { CacheService } from '@/core/CacheService.js';
@@ -37,6 +35,7 @@ import { StatusError } from '@/misc/status-error.js';
 import { hasClass, parseUntrustedHtml, UNTRUSTED_HTML_MAX_LENGTH } from '@/misc/parse-untrusted-html.js';
 import { truncate } from '@/misc/truncate.js';
 import { getIpHash } from '@/misc/get-ip-hash.js';
+import { isPrivateIp } from '@/misc/is-private-ip.js';
 import { RateLimiterService } from '@/server/api/RateLimiterService.js';
 import { HtmlTemplateService } from '@/server/web/HtmlTemplateService.js';
 import { OAuthPage } from '@/server/web/views/oauth.js';
@@ -470,7 +469,7 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 		// or any other implementation-specific internal IP address."
 		if (process.env.NODE_ENV !== 'test' || process.env.MISSKEY_TEST_CHECK_IP_RANGE === '1') {
 			const lookup = await dns.lookup(clientUrl.hostname);
-			if (ipaddr.parse(lookup.address).range() !== 'unicast') {
+			if (isPrivateIp(lookup.address)) {
 				throw new InvalidRequestError('client_id resolves to disallowed IP range.');
 			}
 		}
@@ -573,8 +572,7 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 		};
 	}
 
-	@bindThis
-	public async createServer(fastify: FastifyInstance): Promise<void> {
+	public readonly createServer = async (fastify: FastifyInstance): Promise<void> => {
 		registerFormBodyParser(fastify);
 
 		fastify.addHook('onRequest', (request, reply, done) => {
@@ -699,10 +697,9 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 				},
 			});
 		});
-	}
+	};
 
-	@bindThis
-	public async createTokenServer(fastify: FastifyInstance): Promise<void> {
+	public readonly createTokenServer = async (fastify: FastifyInstance): Promise<void> => {
 		registerFormBodyParser(fastify);
 		fastify.register(fastifyCors);
 
@@ -795,15 +792,13 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 				sendOAuthProviderError(reply, normalizeOAuthProviderError(error));
 			}
 		});
-	}
+	};
 
-	@bindThis
 	public dispose(): void {
 		this.#authorizationTransactionCache.dispose();
 		this.#grantCodeCache.dispose();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

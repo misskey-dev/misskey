@@ -9,7 +9,6 @@ import { DI } from '@/di-symbols.js';
 import type { EmojisRepository, MiRole, RolesRepository } from '@/models/_.js';
 import type { Packed } from '@/misc/json-schema.js';
 import type { MiEmoji } from '@/models/Emoji.js';
-import { bindThis } from '@/decorators.js';
 
 @Injectable()
 export class EmojiEntityService {
@@ -21,7 +20,6 @@ export class EmojiEntityService {
 	) {
 	}
 
-	@bindThis
 	public async packSimple(
 		src: MiEmoji['id'] | MiEmoji,
 	): Promise<Packed<'EmojiSimple'>> {
@@ -39,14 +37,12 @@ export class EmojiEntityService {
 		};
 	}
 
-	@bindThis
 	public packSimpleMany(
 		emojis: (MiEmoji['id'] | MiEmoji)[],
 	) {
 		return Promise.all(emojis.map(x => this.packSimple(x)));
 	}
 
-	@bindThis
 	public async packDetailed(
 		src: MiEmoji['id'] | MiEmoji,
 	): Promise<Packed<'EmojiDetailed'>> {
@@ -67,14 +63,12 @@ export class EmojiEntityService {
 		};
 	}
 
-	@bindThis
 	public packDetailedMany(
 		emojis: (MiEmoji['id'] | MiEmoji)[],
 	): Promise<Packed<'EmojiDetailed'>[]> {
 		return Promise.all(emojis.map(x => this.packDetailed(x)));
 	}
 
-	@bindThis
 	public async packDetailedAdmin(
 		src: MiEmoji['id'] | MiEmoji,
 		hint?: {
@@ -125,7 +119,6 @@ export class EmojiEntityService {
 		};
 	}
 
-	@bindThis
 	public async packDetailedAdminMany(
 		emojis: MiEmoji['id'][] | MiEmoji[],
 		hint?: {

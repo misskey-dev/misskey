@@ -11,9 +11,9 @@
 		"@types/node": "26.6.12",
 		"@types/punycode.js": "npm:@types/punycode@2.1.4",
 		"@types/tinycolor2": "1.4.6",
-		"@typescript-eslint/eslint-plugin": "8.76.0",
-		"@typescript-eslint/parser": "8.76.0",
-		"eslint-plugin-vue": "10.13.0",
+		"@typescript-eslint/eslint-plugin": "8.77.0",
+		"@typescript-eslint/parser": "8.77.0",
+		"eslint-plugin-vue": "10.14.0",
 		"vue-eslint-parser": "10.5.1"
 	},
 	"files": [
@@ -26,8 +26,8 @@
 		"mfm-js": "0.28.0",
 		"misskey-js": "workspace:*",
 		"punycode.js": "2.3.1",
-		"shiki": "4.6.1",
+		"shiki": "4.8.2",
 		"tinycolor2": "1.6.0",
-		"vue": "3.5.47"
+		"vue": "3.5.48"
 	}
 }

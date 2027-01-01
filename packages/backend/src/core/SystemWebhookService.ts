@@ -6,7 +6,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { MiUser, SystemWebhooksRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
 import { MiSystemWebhook, type SystemWebhookEventType } from '@/models/SystemWebhook.js';
@@ -64,10 +63,9 @@ export class SystemWebhookService implements OnApplicationShutdown {
 		private globalEventPublishService: GlobalEventPublishService,
 		globalEventSubscribeService: GlobalEventSubscribeService,
 	) {
-		this.unsubscribe = globalEventSubscribeService.subscribeInternal(this.onInternalEvent);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(event => this.onInternalEvent(event));
 	}
 
-	@bindThis
 	public async fetchActiveSystemWebhooks() {
 		if (!this.activeSystemWebhooksFetched) {
 			this.activeSystemWebhooks = await this.systemWebhooksRepository.findBy({
@@ -82,7 +80,6 @@ export class SystemWebhookService implements OnApplicationShutdown {
 	/**
 	 * SystemWebhook の一覧を取得する.
 	 */
-	@bindThis
 	public fetchSystemWebhooks(params?: {
 		ids?: MiSystemWebhook['id'][];
 		isActive?: MiSystemWebhook['isActive'];
@@ -107,7 +104,6 @@ export class SystemWebhookService implements OnApplicationShutdown {
 	/**
 	 * SystemWebhook を作成する.
 	 */
-	@bindThis
 	public async createSystemWebhook(
 		params: {
 			isActive: MiSystemWebhook['isActive'];
@@ -138,7 +134,6 @@ export class SystemWebhookService implements OnApplicationShutdown {
 	/**
 	 * SystemWebhook を更新する.
 	 */
-	@bindThis
 	public async updateSystemWebhook(
 		params: {
 			id: MiSystemWebhook['id'];
@@ -175,7 +170,6 @@ export class SystemWebhookService implements OnApplicationShutdown {
 	/**
 	 * SystemWebhook を削除する.
 	 */
-	@bindThis
 	public async deleteSystemWebhook(id: MiSystemWebhook['id'], updater: MiUser) {
 		const webhook = await this.systemWebhooksRepository.findOneByOrFail({ id });
 		await this.systemWebhooksRepository.delete(id);
@@ -192,7 +186,6 @@ export class SystemWebhookService implements OnApplicationShutdown {
 	 * SystemWebhook をWebhook配送キューに追加する
 	 * @see QueueService.systemWebhookDeliver
 	 */
-	@bindThis
 	public async enqueueSystemWebhook<T extends SystemWebhookEventType>(
 		type: T,
 		content: SystemWebhookPayload<T>,
@@ -211,7 +204,6 @@ export class SystemWebhookService implements OnApplicationShutdown {
 		);
 	}
 
-	@bindThis
 	private onInternalEvent({ type, body }: InternalEvent): void {
 		switch (type) {
 			case 'systemWebhookCreated': {
@@ -242,12 +234,10 @@ export class SystemWebhookService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	public dispose(): void {
 		this.unsubscribe();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

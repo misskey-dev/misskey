@@ -5,7 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <component :is="link ? MkA : 'span'" v-user-preview="preview ? user.id : undefined" v-bind="bound" class="_noSelect" :class="[$style.root, { [$style.animation]: animation, [$style.cat]: user.isCat, [$style.square]: squareAvatars }]" :style="{ color }" :title="acct(user)" @click="onClick">
-	<MkImgWithBlurhash v-if="prefer.s.enableHighQualityImagePlaceholders" :class="$style.inner" :src="url" :hash="user.avatarBlurhash" :cover="true" :onlyAvgColor="true"/>
+	<template v-if="prefer.s.enableHighQualityImagePlaceholders">
+		<span v-if="!loaded" class="chromatic-ignore" :class="$style.inner" :style="{ backgroundColor: color ?? BLURHASH_FALLBACK_COLOR }"></span>
+		<img v-show="loaded" :key="url" ref="avatar" class="chromatic-ignore" :class="$style.inner" :src="url" alt="" decoding="async" draggable="false" style="-webkit-user-drag: none;"/>
+	</template>
 	<img v-else :class="$style.inner" :src="url" alt="" decoding="async" style="pointer-events: none;"/>
 	<MkUserOnlineIndicator v-if="indicator" :class="$style.indicator" :user="user"/>
 	<div v-if="user.isCat" :class="[$style.ears]">
@@ -43,10 +46,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { watch, ref, computed } from 'vue';
+import { watch, ref, computed, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
-import { extractAvgColorFromBlurhash } from '@@/js/extract-avg-color-from-blurhash.js';
-import MkImgWithBlurhash from '../MkImgWithBlurhash.vue';
+import { BLURHASH_FALLBACK_COLOR, extractAvgColorFromBlurhash } from '@@/js/extract-avg-color-from-blurhash.js';
 import MkA from './MkA.vue';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
 import { acct, userPage } from '@@/js/user.js';
@@ -121,13 +123,20 @@ function getDecorationIsBrink(decoration: Decoration | DecorationEditorDecoratio
 	return 'blink' in decoration && decoration.blink === true;
 }
 
-const color = ref<string | undefined>();
+const color = computed(() => props.user.avatarBlurhash != null ? extractAvgColorFromBlurhash(props.user.avatarBlurhash) : undefined);
+const avatar = useTemplateRef('avatar');
+const loaded = ref(false);
 
-watch(() => props.user.avatarBlurhash, () => {
-	if (props.user.avatarBlurhash == null) return;
-	color.value = extractAvgColorFromBlurhash(props.user.avatarBlurhash);
-}, {
-	immediate: true,
+watch(avatar, async (image) => {
+	loaded.value = false;
+	if (image == null) return;
+
+	try {
+		await image.decode();
+		if (avatar.value === image) loaded.value = true;
+	} catch {
+		// 読み込めなかった場合はプレースホルダーを残す
+	}
 });
 </script>
 

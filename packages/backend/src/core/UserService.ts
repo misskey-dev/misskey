@@ -7,7 +7,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { FollowingsRepository, UsersRepository } from '@/models/_.js';
 import type { MiUser } from '@/models/User.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { SystemWebhookService } from '@/core/SystemWebhookService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
@@ -25,7 +24,6 @@ export class UserService {
 	) {
 	}
 
-	@bindThis
 	public async updateLastActiveDate(user: MiUser): Promise<void> {
 		if (user.isHibernated) {
 			const result = await this.usersRepository.createQueryBuilder().update()
@@ -63,7 +61,6 @@ export class UserService {
 	 *
 	 * @see SystemWebhookService.enqueueSystemWebhook
 	 */
-	@bindThis
 	public async notifySystemWebhook(user: MiUser, type: 'userCreated') {
 		const packedUser = await this.userEntityService.pack(user, null, { schema: 'UserLite' });
 		return this.systemWebhookService.enqueueSystemWebhook(type, packedUser);

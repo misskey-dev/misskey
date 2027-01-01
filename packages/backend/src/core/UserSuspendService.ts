@@ -12,7 +12,6 @@ import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { DI } from '@/di-symbols.js';
 import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
-import { bindThis } from '@/decorators.js';
 import { RelationshipJobData } from '@/queue/types.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 
@@ -36,7 +35,6 @@ export class UserSuspendService {
 	) {
 	}
 
-	@bindThis
 	public async suspend(user: MiUser, moderator: MiUser): Promise<void> {
 		await this.usersRepository.update(user.id, {
 			isSuspended: true,
@@ -54,7 +52,6 @@ export class UserSuspendService {
 		})();
 	}
 
-	@bindThis
 	public async unsuspend(user: MiUser, moderator: MiUser): Promise<void> {
 		await this.usersRepository.update(user.id, {
 			isSuspended: false,
@@ -71,7 +68,6 @@ export class UserSuspendService {
 		})();
 	}
 
-	@bindThis
 	private async postSuspend(user: { id: MiUser['id']; host: MiUser['host'] }): Promise<void> {
 		this.globalEventPublishService.publishInternalEvent('userChangeSuspendedState', { id: user.id, isSuspended: true });
 
@@ -111,7 +107,6 @@ export class UserSuspendService {
 		}
 	}
 
-	@bindThis
 	private async postUnsuspend(user: MiUser): Promise<void> {
 		this.globalEventPublishService.publishInternalEvent('userChangeSuspendedState', { id: user.id, isSuspended: false });
 
@@ -144,7 +139,6 @@ export class UserSuspendService {
 		}
 	}
 
-	@bindThis
 	private async unFollowAll(follower: MiUser) {
 		const followings = await this.followingsRepository.find({
 			where: {
