@@ -64,7 +64,7 @@ describe('HTML descriptions as plain text', () => {
 			frontendEmbedViteFiles: null, frontendEmbedBootloaderJs: null, frontendEmbedBootloaderCss: null,
 		});
 		const service = new ClientServerService(
-			{ url: 'https://example.test', rootDir: process.cwd() } as Config,
+			{ url: 'https://example.test', rootDir: process.cwd(), backendAssetsDir: `${process.cwd()}/assets` } as Config,
 			meta,
 			mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
 			mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),

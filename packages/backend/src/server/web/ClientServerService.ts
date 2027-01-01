@@ -14,7 +14,6 @@ import fastifyStatic from '@fastify/static';
 import { vary } from 'vary';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
-import { backendAssetsDir } from '@/paths.js';
 import * as Acct from '@/misc/acct.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
@@ -129,7 +128,7 @@ export class ClientServerService {
 		private htmlTemplateService: HtmlTemplateService,
 		private clientLoggerService: ClientLoggerService,
 	) {
-		this.staticAssets = backendAssetsDir;
+		this.staticAssets = this.config.backendAssetsDir;
 		this.clientAssets = this.config.frontendManifestExists
 			? resolve(this.config.rootDir, 'built/_frontend_assets_')
 			: resolve(this.config.rootDir, 'packages/frontend/assets');

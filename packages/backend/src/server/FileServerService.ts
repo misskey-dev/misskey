@@ -8,7 +8,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Config } from '@/config.js';
 import type { DriveFilesRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
-import { backendAssetsDir } from '@/paths.js';
 import { StatusError } from '@/misc/status-error.js';
 import type Logger from '@/logger.js';
 import { DownloadService } from '@/core/DownloadService.js';
@@ -47,7 +46,7 @@ export class FileServerService {
 		private loggerService: LoggerService,
 	) {
 		this.logger = this.loggerService.getLogger('server', 'gray');
-		this.assets = backendAssetsDir;
+		this.assets = this.config.backendAssetsDir;
 		this.fileResolver = new FileServerFileResolver(
 			this.driveFilesRepository,
 			this.fileInfoService,

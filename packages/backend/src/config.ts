@@ -4,7 +4,7 @@
  */
 
 import * as fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { findPackageJSON } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { load as loadYaml } from 'js-yaml';
 import { type FastifyServerOptions } from 'fastify';
@@ -212,6 +212,7 @@ export type Config = {
 	frontendManifestExists: boolean;
 	frontendEmbedManifestExists: boolean;
 	rootDir: string;
+	backendAssetsDir: string;
 	mediaProxy: string;
 	externalMediaProxyEnabled: boolean;
 	videoThumbnailGenerator: string | null;
@@ -236,20 +237,11 @@ export type Config = {
 
 export type FulltextSearchProvider = 'sqlLike' | 'sqlPgroonga' | 'meilisearch';
 
-const _filename = fileURLToPath(import.meta.url);
-const _dirname = dirname(_filename);
-
-/** Path of repository root directory */
-let rootDir = _dirname;
-// 見つかるまで上に遡る。Dockerイメージには packages が無いため、ビルド成果物の有無でも判定する
-while (!fs.existsSync(resolve(rootDir, 'packages')) && !fs.existsSync(resolve(rootDir, 'built/meta.json'))) {
-	const parentDir = dirname(rootDir);
-	if (parentDir === rootDir) {
-		throw new Error('Cannot find root directory');
-	}
-	rootDir = parentDir;
-}
-
+/** Path of backend package directory */
+// eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+const backendDir = dirname(findPackageJSON('.', import.meta.url)!);
+/** Path of repository root directory (`packages/backend` と `built/_backend_dist_` のどちらから見ても2階層上にある) */
+const rootDir = resolve(backendDir, '../..');
 /** Path of configuration directory */
 const configDir = resolve(rootDir, '.config');
 /** Path of built directory */
@@ -358,6 +350,7 @@ export function loadConfig(): Config {
 		frontendManifestExists: frontendManifestExists,
 		frontendEmbedManifestExists: frontendEmbedManifestExists,
 		rootDir,
+		backendAssetsDir: resolve(backendDir, 'assets'),
 		perChannelMaxNoteCacheCount: config.perChannelMaxNoteCacheCount ?? 1000,
 		perUserNotificationsMaxCount: config.perUserNotificationsMaxCount ?? 500,
 		deactivateAntennaThreshold: config.deactivateAntennaThreshold ?? (1000 * 60 * 60 * 24 * 7),
