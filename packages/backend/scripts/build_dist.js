@@ -51,7 +51,8 @@ async function listFiles(pattern) {
  * @param {import('nf3').TracedLayout} layout
  */
 async function relinkDirectDependencies(layout) {
-	for (const { name, versions } of Object.values(layout.packages)) {
+	for (const pkg of Object.values(layout.packages)) {
+		const { name, versions } = pkg;
 		if (Object.keys(versions).length < 2) continue;
 
 		const expected = await realpath(join(backendDir, 'node_modules', name)).catch(() => null);
@@ -64,6 +65,7 @@ async function relinkDirectDependencies(layout) {
 		const link = join(distDir, 'node_modules', name);
 		await rm(link, { recursive: true, force: true });
 		await symlink(relative(dirname(link), join(distDir, target.outPath)), link, 'junction');
+		pkg.hoisted = version;
 	}
 }
 
@@ -119,6 +121,12 @@ await writeFile(join(distDir, 'package.json'), JSON.stringify({
 	private: true,
 	type,
 	engines,
+	// 起動には不要だが、Sentryがイベントに付けるパッケージ一覧の取得などに使われる
+	dependencies: Object.fromEntries(
+		Object.values(layout.packages)
+			.map(({ name, hoisted }) => [name, hoisted])
+			.sort(([a], [b]) => a.localeCompare(b)),
+	),
 }, null, '\t') + '\n');
 
 console.log(`Backend package has been written to ${distDir} (${Object.keys(layout.packages).length} packages traced)`);
