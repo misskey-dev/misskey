@@ -43,7 +43,7 @@
 		"tsx": "4.23.16",
 		"typescript": "6.0.3",
 		"vite": "8.4.6",
-		"vize": "0.751.0",
+		"vize": "1.0.0-alpha.4",
 		"vue-component-type-helpers": "3.4.4",
 		"vue-tsc": "3.4.4"
 	}

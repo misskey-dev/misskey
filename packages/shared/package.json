@@ -3,6 +3,6 @@
 	"private": true,
 	"type": "module",
 	"devDependencies": {
-		"vize": "0.751.0"
+		"vize": "1.0.0-alpha.4"
 	}
 }
