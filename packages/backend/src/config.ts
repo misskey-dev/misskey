@@ -241,8 +241,8 @@ const _dirname = dirname(_filename);
 
 /** Path of repository root directory */
 let rootDir = _dirname;
-// 見つかるまで上に遡る
-while (!fs.existsSync(resolve(rootDir, 'packages'))) {
+// 見つかるまで上に遡る。Dockerイメージには packages が無いため、ビルド成果物の有無でも判定する
+while (!fs.existsSync(resolve(rootDir, 'packages')) && !fs.existsSync(resolve(rootDir, 'built/meta.json'))) {
 	const parentDir = dirname(rootDir);
 	if (parentDir === rootDir) {
 		throw new Error('Cannot find root directory');

@@ -9,6 +9,7 @@ import { createLogger } from '../frontend-builder/logger';
 // requires node 21 or later
 const __dirname = path.dirname(url.fileURLToPath(import.meta.url));
 const outputDir = __dirname + '/../../built/_frontend_vite_';
+const assetsOutputDir = __dirname + '/../../built/_frontend_assets_';
 
 /**
  * @return {Promise<void>}
@@ -46,6 +47,10 @@ async function build() {
 	await fs.rm(outputDir, { recursive: true, force: true });
 	await viteBuild();
 	await buildAllLocale();
+
+	// バックエンドが /client-assets/ として配信する
+	await fs.rm(assetsOutputDir, { recursive: true, force: true });
+	await fs.cp(__dirname + '/assets', assetsOutputDir, { recursive: true });
 }
 
 await build();

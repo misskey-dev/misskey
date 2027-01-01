@@ -68,12 +68,20 @@ RUN node -e "console.log(JSON.parse(require('node:fs').readFileSync('./package.j
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store,sharing=locked \
 	pnpm i --frozen-lockfile --aggregate-output
 
+COPY --link --from=native-builder /misskey/built ./built
+COPY --link --from=native-builder --exclude=node_modules /misskey/packages/backend ./packages/backend
+
+# native-builder で出力されたものにはビルド環境用のネイティブモジュールが入っているため、実行環境用に出力し直す
+RUN pnpm --filter backend build:dist
+
 FROM --platform=$TARGETPLATFORM node:${NODE_VERSION}-slim AS runner
 
 ARG UID="991"
 ARG GID="991"
 
 ENV PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN=false
+# pnpm-lock.yaml が無いため、無効にしないとコマンドのたびに pnpm 自身のバージョンをレジストリへ問い合わせる
+ENV PNPM_CONFIG_PM_ON_FAIL=ignore
 
 RUN apt-get update \
 	&& apt-get install -y --no-install-recommends \
@@ -93,18 +101,9 @@ RUN node -e "console.log(JSON.parse(require('node:fs').readFileSync('./package.j
 USER misskey
 WORKDIR /misskey
 
-COPY --chown=misskey:misskey --from=target-builder /misskey/node_modules ./node_modules
-COPY --chown=misskey:misskey --from=target-builder /misskey/packages/backend/node_modules ./packages/backend/node_modules
-COPY --chown=misskey:misskey --from=target-builder /misskey/packages/misskey-js/node_modules ./packages/misskey-js/node_modules
-COPY --chown=misskey:misskey --from=target-builder /misskey/packages/misskey-reversi/node_modules ./packages/misskey-reversi/node_modules
-COPY --chown=misskey:misskey --from=target-builder /misskey/packages/misskey-bubble-game/node_modules ./packages/misskey-bubble-game/node_modules
-COPY --chown=misskey:misskey --from=native-builder /misskey/built ./built
-COPY --chown=misskey:misskey --from=native-builder /misskey/packages/misskey-js/built ./packages/misskey-js/built
-COPY --chown=misskey:misskey --from=native-builder /misskey/packages/misskey-reversi/built ./packages/misskey-reversi/built
-COPY --chown=misskey:misskey --from=native-builder /misskey/packages/misskey-bubble-game/built ./packages/misskey-bubble-game/built
-COPY --chown=misskey:misskey --from=native-builder /misskey/packages/backend/built ./packages/backend/built
-COPY --chown=misskey:misskey --from=native-builder /misskey/packages/i18n/built ./packages/i18n/built
-COPY --chown=misskey:misskey . ./
+COPY --chown=misskey:misskey ["package.json", "healthcheck.sh", "LICENSE", "./"]
+COPY --chown=misskey:misskey ["scripts/start.mjs", "scripts/backend.mjs", "./scripts/"]
+COPY --chown=misskey:misskey --from=target-builder /misskey/built ./built
 
 ENV LD_PRELOAD=/usr/local/lib/libjemalloc.so
 ENV NODE_ENV=production

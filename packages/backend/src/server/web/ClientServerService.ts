@@ -4,7 +4,8 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { resolve } from 'node:path';
+import { findPackageJSON } from 'node:module';
+import { dirname, resolve } from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import ms from 'ms';
 import sharp from 'sharp';
@@ -13,6 +14,7 @@ import fastifyStatic from '@fastify/static';
 import { vary } from 'vary';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
+import { backendAssetsDir } from '@/paths.js';
 import * as Acct from '@/misc/acct.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
@@ -129,14 +131,17 @@ export class ClientServerService {
 		private clientLoggerService: ClientLoggerService,
 	) {
 		//this.createServer = this.createServer.bind(this);
-		const backendRootdir = resolve(this.config.rootDir, 'packages/backend');
-		const frontendRootdir = resolve(this.config.rootDir, 'packages/frontend');
-		this.staticAssets = resolve(backendRootdir, 'assets');
-		this.clientAssets = resolve(frontendRootdir, 'assets');
+		this.staticAssets = backendAssetsDir;
+		this.clientAssets = this.config.frontendManifestExists
+			? resolve(this.config.rootDir, 'built/_frontend_assets_')
+			: resolve(this.config.rootDir, 'packages/frontend/assets');
 		this.assets = resolve(this.config.rootDir, 'built/_frontend_dist_');
 		this.swAssets = resolve(this.config.rootDir, 'built/_sw_dist_');
-		this.fluentEmojiDir = resolve(backendRootdir, 'node_modules/@misskey-dev/emoji-assets/built/fluent-emoji');
-		this.twemojiDir = resolve(backendRootdir, 'node_modules/@misskey-dev/emoji-assets/built/twemoji');
+		// importせずファイル置き場として使うパッケージは、scripts/build_dist.js の untraceablePackages にも書く必要がある
+		// eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+		const emojiAssetsDir = dirname(findPackageJSON('@misskey-dev/emoji-assets', import.meta.url)!);
+		this.fluentEmojiDir = resolve(emojiAssetsDir, 'built/fluent-emoji');
+		this.twemojiDir = resolve(emojiAssetsDir, 'built/twemoji');
 		this.frontendViteOut = resolve(this.config.rootDir, 'built/_frontend_vite_');
 		this.frontendEmbedViteOut = resolve(this.config.rootDir, 'built/_frontend_embed_vite_');
 		this.tarball = resolve(this.config.rootDir, 'built/tarball');

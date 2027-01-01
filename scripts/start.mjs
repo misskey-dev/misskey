@@ -10,12 +10,15 @@
  */
 
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { isAbsolute, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const originalCwd = process.cwd();
-const backendDir = resolve(import.meta.dirname, '../packages/backend');
+const distDir = resolve(import.meta.dirname, '../built/_backend_dist_');
+// `pnpm dev` の後など、production 用の出力が無いときは packages/backend から直接起動する
+const backendDir = existsSync(distDir) ? distDir : resolve(import.meta.dirname, '../packages/backend');
 const require = createRequire(resolve(backendDir, 'package.json'));
 
 const forwardedSignals = ['SIGTERM', 'SIGHUP'];

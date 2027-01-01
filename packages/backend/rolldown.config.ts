@@ -35,6 +35,7 @@ export default defineConfig((args) => {
 	const allExternalModulesRegex = /^(?!@\/|\0)[^.\/](?!:[\/\\])/;
 
 	// 通常のビルド時にexternalとするモジュール
+	// ここに追加したものは scripts/build_dist.js が built/_backend_dist_ に集める。静的解析で見つからない依存がある場合はそちらにも追記する
 	const externalModules: ExternalOption = [
 		/^slacc-.*/,
 		// CJSのreflect-metadataをバンドルすると、ESMの@nestjs/commonが行う`import 'reflect-metadata'`の評価が
