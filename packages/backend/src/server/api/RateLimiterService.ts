@@ -9,7 +9,6 @@ import * as Redis from 'ioredis';
 import { DI } from '@/di-symbols.js';
 import type Logger from '@/logger.js';
 import { LoggerService } from '@/core/LoggerService.js';
-import { bindThis } from '@/decorators.js';
 import type { IEndpointMeta } from './endpoints.js';
 
 type RateLimitInfo = {
@@ -38,7 +37,6 @@ export class RateLimiterService {
 		}
 	}
 
-	@bindThis
 	private checkLimiter(options: Limiter.LimiterOption): Promise<Limiter.LimiterInfo> {
 		return new Promise<Limiter.LimiterInfo>((resolve, reject) => {
 			new Limiter(options).get((err, info) => {
@@ -50,7 +48,6 @@ export class RateLimiterService {
 		});
 	}
 
-	@bindThis
 	public async limit(limitation: IEndpointMeta['limit'] & { key: NonNullable<string> }, actor: string, factor = 1): Promise<RateLimitInfo | null> {
 		if (this.disabled) {
 			return null;

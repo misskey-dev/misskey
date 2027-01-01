@@ -12,7 +12,6 @@ import type { Config } from '@/config.js';
 import type Logger from '@/logger.js';
 import type { MiMeta, UserProfilesRepository } from '@/models/_.js';
 import { LoggerService } from '@/core/LoggerService.js';
-import { bindThis } from '@/decorators.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { getEmailSender } from './email-sender.js';
 import { EmailTemplate, emailLinkStyle } from './email-template.js';
@@ -38,7 +37,6 @@ export class EmailService {
 		this.logger = this.loggerService.getLogger('email');
 	}
 
-	@bindThis
 	public async sendEmail(to: string, subject: string, html: string, text: string) {
 		if (!this.meta.enableEmail) return;
 
@@ -95,7 +93,6 @@ export class EmailService {
 		}
 	}
 
-	@bindThis
 	public async validateEmailForAccount(emailAddress: string): Promise<{
 		available: boolean;
 		reason: null | 'used' | 'format' | 'disposable' | 'mx' | 'smtp' | 'banned' | 'network' | 'blacklist';

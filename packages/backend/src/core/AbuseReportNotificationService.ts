@@ -7,7 +7,6 @@ import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { Brackets, In, IsNull, Not } from 'typeorm';
 import sanitizeHtml from 'sanitize-html';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
 import type {
@@ -45,7 +44,7 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 		private userEntityService: UserEntityService,
 		globalEventSubscribeService: GlobalEventSubscribeService,
 	) {
-		this.unsubscribe = globalEventSubscribeService.subscribeInternal(this.onInternalEvent);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(event => this.onInternalEvent(event));
 	}
 
 	/**
@@ -55,7 +54,6 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 	 * @see RoleService.getModeratorIds
 	 * @see GlobalEventPublishService.publishAdminStream
 	 */
-	@bindThis
 	public async notifyAdminStream(abuseReports: MiAbuseUserReport[]) {
 		if (abuseReports.length <= 0) {
 			return;
@@ -90,7 +88,6 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 	 *
 	 * @see EmailService.sendEmail
 	 */
-	@bindThis
 	public async notifyMail(abuseReports: MiAbuseUserReport[]) {
 		if (abuseReports.length <= 0) {
 			return;
@@ -131,7 +128,6 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 	 *
 	 * @see SystemWebhookService.enqueueSystemWebhook
 	 */
-	@bindThis
 	public async notifySystemWebhook(
 		abuseReports: MiAbuseUserReport[],
 		type: 'abuseReport' | 'abuseReportResolved',
@@ -189,7 +185,6 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 	 * @param {boolean} [opts.joinSystemWebhook] 通知先のSystemWebhook情報をJOINするかどうか(default: false)
 	 * @see removeUnauthorizedRecipientUsers
 	 */
-	@bindThis
 	public async fetchRecipients(
 		params?: {
 			ids?: MiAbuseReportNotificationRecipient['id'][],
@@ -246,7 +241,6 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 	 * @param {boolean} [opts.removeUnauthorized] 副作用としてモデレータ権限を持たない送信先ユーザをDBから削除するかどうか(default: true)
 	 * @see removeUnauthorizedRecipientUsers
 	 */
-	@bindThis
 	public async fetchEMailRecipients(opts?: {
 		removeUnauthorized?: boolean
 	}): Promise<MiAbuseReportNotificationRecipient[]> {
@@ -257,7 +251,6 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 	 * Webhookの通知先一覧を取得する.
 	 * リレーション先の{@link MiSystemWebhook}も同時に取得する.
 	 */
-	@bindThis
 	public fetchWebhookRecipients(): Promise<MiAbuseReportNotificationRecipient[]> {
 		return this.fetchRecipients({ method: ['webhook'] }, { joinSystemWebhook: true });
 	}
@@ -265,7 +258,6 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 	/**
 	 * 通知先を作成する.
 	 */
-	@bindThis
 	public async createRecipient(
 		params: {
 			isActive: MiAbuseReportNotificationRecipient['isActive'];
@@ -296,7 +288,6 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 	/**
 	 * 通知先を更新する.
 	 */
-	@bindThis
 	public async updateRecipient(
 		params: {
 			id: MiAbuseReportNotificationRecipient['id'];
@@ -334,7 +325,6 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 	/**
 	 * 通知先を削除する.
 	 */
-	@bindThis
 	public async deleteRecipient(
 		id: MiAbuseReportNotificationRecipient['id'],
 		updater: MiUser,
@@ -360,7 +350,6 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 	 * @param recipients 通知先一覧の配列
 	 * @returns {@lisk recipients}からモデレータ権限を持たない通知先を削除した配列
 	 */
-	@bindThis
 	private async removeUnauthorizedRecipientUsers(recipients: MiAbuseReportNotificationRecipient[]): Promise<MiAbuseReportNotificationRecipient[]> {
 		const userRecipients = recipients.filter(it => it.userId !== null);
 		const recipientUserIds = new Set(userRecipients.map(it => it.userId).filter(x => x != null));
@@ -393,7 +382,6 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 		return [...nonUserRecipients, ...authorizedUserRecipients].sort((a, b) => a.id.localeCompare(b.id));
 	}
 
-	@bindThis
 	private async onInternalEvent({ type }: InternalEvent): Promise<void> {
 		switch (type) {
 			case 'roleUpdated':
@@ -413,12 +401,10 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	public dispose(): void {
 		this.unsubscribe();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

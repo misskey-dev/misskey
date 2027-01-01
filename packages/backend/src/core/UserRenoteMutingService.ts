@@ -11,7 +11,6 @@ import type { MiRenoteMuting } from '@/models/RenoteMuting.js';
 import { IdService } from '@/core/IdService.js';
 import type { MiUser } from '@/models/User.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import { CacheService } from '@/core/CacheService.js';
 
 @Injectable()
@@ -25,7 +24,6 @@ export class UserRenoteMutingService {
 	) {
 	}
 
-	@bindThis
 	public async mute(user: MiUser, target: MiUser, expiresAt: Date | null = null): Promise<void> {
 		await this.renoteMutingsRepository.insert({
 			id: this.idService.gen(),
@@ -36,7 +34,6 @@ export class UserRenoteMutingService {
 		await this.cacheService.renoteMutingsCache.refresh(user.id);
 	}
 
-	@bindThis
 	public async unmute(mutings: MiRenoteMuting[]): Promise<void> {
 		if (mutings.length === 0) return;
 

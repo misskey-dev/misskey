@@ -7,7 +7,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import { In } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { AbuseReportNotificationRecipientRepository, MiAbuseReportNotificationRecipient } from '@/models/_.js';
-import { bindThis } from '@/decorators.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { Packed } from '@/misc/json-schema.js';
 import { SystemWebhookEntityService } from '@/core/entities/SystemWebhookEntityService.js';
@@ -22,7 +21,6 @@ export class AbuseReportNotificationRecipientEntityService {
 	) {
 	}
 
-	@bindThis
 	public async pack(
 		src: MiAbuseReportNotificationRecipient['id'] | MiAbuseReportNotificationRecipient,
 		opts?: {
@@ -53,7 +51,6 @@ export class AbuseReportNotificationRecipientEntityService {
 		};
 	}
 
-	@bindThis
 	public async packMany(
 		src: MiAbuseReportNotificationRecipient['id'][] | MiAbuseReportNotificationRecipient[],
 	): Promise<Packed<'AbuseReportNotificationRecipient'>[]> {

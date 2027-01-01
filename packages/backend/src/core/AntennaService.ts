@@ -10,7 +10,6 @@ import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
 import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
 import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { UtilityService } from '@/core/UtilityService.js';
-import { bindThis } from '@/decorators.js';
 import { DI } from '@/di-symbols.js';
 import * as Acct from '@/misc/acct.js';
 import type { Packed } from '@/misc/json-schema.js';
@@ -77,10 +76,9 @@ export class AntennaService implements OnApplicationShutdown {
 		this.antennasFetched = false;
 		this.antennas = [];
 
-		this.unsubscribe = globalEventSubscribeService.subscribeInternal(this.onInternalEvent);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(event => this.onInternalEvent(event));
 	}
 
-	@bindThis
 	private onInternalEvent({ type, body }: InternalEvent): void {
 		switch (type) {
 			case 'antennaCreated':
@@ -119,7 +117,6 @@ export class AntennaService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	public async addNoteToAntennas(note: MiNote, noteUser: NoteUser): Promise<CachedAntenna[]> {
 		const antennas = await this.getAntennas();
 		// 本文と投稿者の acct は必要になった時点で正規化し、このノートの判定中だけ共有する
@@ -140,7 +137,6 @@ export class AntennaService implements OnApplicationShutdown {
 
 	// NOTE: フォローしているユーザーのノート、リストのユーザーのノート、グループのユーザーのノート指定はパフォーマンス上の理由で無効になっている
 
-	@bindThis
 	public async checkHitAntenna(antenna: CachedAntenna, note: MiNote | Packed<'Note'>, noteUser: NoteUser, noteCache: NoteMatchCache = {}): Promise<boolean> {
 		if (antenna.excludeNotesInSensitiveChannel && note.channel?.isSensitive) return false;
 
@@ -207,7 +203,6 @@ export class AntennaService implements OnApplicationShutdown {
 		return true;
 	}
 
-	@bindThis
 	private getAntennaKeywords(antenna: CachedAntenna): { keywords: string[][]; excludeKeywords: string[][] } {
 		let cached = this.antennaKeywordsCache.get(antenna);
 		if (cached == null) {
@@ -221,7 +216,6 @@ export class AntennaService implements OnApplicationShutdown {
 	}
 
 	// 上限の導入前に保存されたものなど、上限を超える指定があっても評価する数・長さは上限までに抑える
-	@bindThis
 	private normalizeKeywords(keywords: CachedAntenna['keywords'], caseSensitive: boolean): string[][] {
 		const result: string[][] = [];
 
@@ -246,7 +240,6 @@ export class AntennaService implements OnApplicationShutdown {
 		return result;
 	}
 
-	@bindThis
 	private getAntennaUserAccts(antenna: CachedAntenna): Set<string> {
 		let accts = this.antennaUserAcctsCache.get(antenna);
 		if (accts == null) {
@@ -259,7 +252,6 @@ export class AntennaService implements OnApplicationShutdown {
 		return accts;
 	}
 
-	@bindThis
 	public async getAntennas() {
 		if (!this.antennasFetched) {
 			this.antennas = await this.antennasRepository.findBy({
@@ -271,7 +263,6 @@ export class AntennaService implements OnApplicationShutdown {
 		return this.antennas;
 	}
 
-	@bindThis
 	public async onMoveAccount(src: MiUser, dst: MiUser): Promise<void> {
 		// There is a possibility for users to add the srcUser to their antennas, but it's low, so we don't check it.
 
@@ -316,12 +307,10 @@ export class AntennaService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	public dispose(): void {
 		this.unsubscribe();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

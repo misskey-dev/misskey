@@ -5,7 +5,6 @@
 
 import { Inject, Injectable, Scope } from '@nestjs/common';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
-import { bindThis } from '@/decorators.js';
 import { NoteStreamingHidingService } from '../NoteStreamingHidingService.js';
 import { DI } from '@/di-symbols.js';
 import type { RolesRepository } from '@/models/_.js';
@@ -32,10 +31,8 @@ export class RoleTimelineChannel extends Channel {
 		private noteStreamingHidingService: NoteStreamingHidingService,
 	) {
 		super(request);
-		//this.onNote = this.onNote.bind(this);
 	}
 
-	@bindThis
 	public async init(params: JsonObject) {
 		if (typeof params.roleId !== 'string') return false;
 		this.roleId = params.roleId;
@@ -46,15 +43,13 @@ export class RoleTimelineChannel extends Channel {
 		return true;
 	}
 
-	@bindThis
 	private async isAvailable() {
 		return await this.rolesRepository.exists({
 			where: { id: this.roleId, isPublic: true, isExplorable: true },
 		});
 	}
 
-	@bindThis
-	private async onEvent(data: GlobalEvents['roleTimeline']['payload']) {
+	private readonly onEvent = async (data: GlobalEvents['roleTimeline']['payload']) => {
 		if (!await this.isAvailable()) return;
 
 		if (data.type === 'note') {
@@ -75,9 +70,8 @@ export class RoleTimelineChannel extends Channel {
 		} else {
 			this.send(data.type, data.body);
 		}
-	}
+	};
 
-	@bindThis
 	public dispose() {
 		// Unsubscribe events
 		this.subscriber.off(`roleTimelineStream:${this.roleId}`, this.onEvent);

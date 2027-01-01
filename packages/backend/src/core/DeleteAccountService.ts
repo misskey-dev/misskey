@@ -8,7 +8,6 @@ import { Not, IsNull } from 'typeorm';
 import type { FollowingsRepository, MiMeta, MiUser, UsersRepository } from '@/models/_.js';
 import { QueueService } from '@/core/QueueService.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
@@ -36,7 +35,6 @@ export class DeleteAccountService {
 	) {
 	}
 
-	@bindThis
 	public async deleteAccount(user: {
 		id: string;
 		host: string | null;

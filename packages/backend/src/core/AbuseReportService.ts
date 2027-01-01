@@ -6,7 +6,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { In } from 'typeorm';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import type { AbuseUserReportsRepository, MiAbuseUserReport, MiUser, UsersRepository } from '@/models/_.js';
 import { AbuseReportNotificationService } from '@/core/AbuseReportNotificationService.js';
 import { QueueService } from '@/core/QueueService.js';
@@ -42,7 +41,6 @@ export class AbuseReportService {
 	 * @param params 通報内容. もし複数件の通報に対応した時のために、あらかじめ複数件を処理できる前提で考える
 	 * @see AbuseReportNotificationService.notify
 	 */
-	@bindThis
 	public async report(params: {
 		targetUserId: MiAbuseUserReport['targetUserId'],
 		targetUserHost: MiAbuseUserReport['targetUserHost'],
@@ -82,7 +80,6 @@ export class AbuseReportService {
 	 * @param moderator 通報を処理したユーザ
 	 * @see AbuseReportNotificationService.notify
 	 */
-	@bindThis
 	public async resolve(
 		params: {
 			reportId: string;
@@ -117,7 +114,6 @@ export class AbuseReportService {
 			.then(reports => this.abuseReportNotificationService.notifySystemWebhook(reports, 'abuseReportResolved'));
 	}
 
-	@bindThis
 	public async forward(
 		reportId: MiAbuseUserReport['id'],
 		moderator: MiUser,
@@ -150,7 +146,6 @@ export class AbuseReportService {
 			});
 	}
 
-	@bindThis
 	public async update(
 		reportId: MiAbuseUserReport['id'],
 		params: {

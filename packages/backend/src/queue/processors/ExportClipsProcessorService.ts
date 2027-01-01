@@ -14,7 +14,6 @@ import { createTemp } from '@/misc/create-temp.js';
 import { formatDateTimeForFilename } from '@/misc/format-date.js';
 import type { MiPoll } from '@/models/Poll.js';
 import type { MiNote } from '@/models/Note.js';
-import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { QueryService } from '@/core/QueryService.js';
@@ -49,7 +48,6 @@ export class ExportClipsProcessorService {
 		this.logger = this.queueLoggerService.logger.createSubLogger('export-clips');
 	}
 
-	@bindThis
 	public async process(job: Bull.Job<DbJobDataWithUser>): Promise<void> {
 		this.logger.info(`Exporting clips of ${job.data.user.id} ...`);
 

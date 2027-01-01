@@ -7,7 +7,6 @@ import { EventEmitter } from 'events';
 import { Injectable } from '@nestjs/common';
 import * as WebSocket from 'ws';
 import type { MiAccessToken } from '@/models/_.js';
-import { bindThis } from '@/decorators.js';
 import type { MiLocalUser } from '@/models/User.js';
 import { UserService } from '@/core/UserService.js';
 import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
@@ -34,7 +33,6 @@ export class StreamingApiServerService {
 	) {
 	}
 
-	@bindThis
 	public async attach(server: http.Server): Promise<void> {
 		this.#wss = new WebSocket.WebSocketServer({
 			noServer: true,
@@ -157,7 +155,6 @@ export class StreamingApiServerService {
 		}, 1000 * 60);
 	}
 
-	@bindThis
 	private onInternalEvent(message: InternalEvent): void {
 		switch (message.type) {
 			case 'userChangeSuspendedState': {
@@ -187,7 +184,6 @@ export class StreamingApiServerService {
 		}
 	}
 
-	@bindThis
 	private closeUserConnections(
 		userId: MiLocalUser['id'],
 		predicate: (ctx: { user: MiLocalUser; app: MiAccessToken | null; }) => boolean,
@@ -202,7 +198,6 @@ export class StreamingApiServerService {
 		}
 	}
 
-	@bindThis
 	private onUserConnected(user: MiLocalUser, connection: WebSocket.WebSocket, app: MiAccessToken | null): void {
 		let connections = this.#userConnections.get(user.id);
 		if (!connections) {
@@ -226,7 +221,6 @@ export class StreamingApiServerService {
 		});
 	}
 
-	@bindThis
 	private onUserDisconnected(user: MiLocalUser, connection: WebSocket.WebSocket): void {
 		const connections = this.#userConnections.get(user.id);
 		if (connections) {
@@ -244,7 +238,6 @@ export class StreamingApiServerService {
 		}
 	}
 
-	@bindThis
 	public detach(): Promise<void> {
 		this.#unsubscribe?.();
 		this.#unsubscribe = null;

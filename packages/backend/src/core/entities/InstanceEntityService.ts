@@ -6,7 +6,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Packed } from '@/misc/json-schema.js';
 import type { MiInstance } from '@/models/Instance.js';
-import { bindThis } from '@/decorators.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { RoleService } from '@/core/RoleService.js';
 import { MiUser } from '@/models/User.js';
@@ -25,7 +24,6 @@ export class InstanceEntityService {
 	) {
 	}
 
-	@bindThis
 	public async pack(
 		instance: MiInstance,
 		me?: { id: MiUser['id']; } | null | undefined,
@@ -63,7 +61,6 @@ export class InstanceEntityService {
 		};
 	}
 
-	@bindThis
 	public packMany(
 		instances: MiInstance[],
 		me?: { id: MiUser['id']; } | null | undefined,

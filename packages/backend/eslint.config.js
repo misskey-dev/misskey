@@ -51,4 +51,11 @@ export default [
 			}],
 		},
 	},
+	{
+		// Vitest の expect(mock.method) も検出されるため、通常の lint 対象に適用する
+		files: ['src/**/*.{ts,tsx}', 'test-federation/**/*.ts'],
+		rules: {
+			'@typescript-eslint/unbound-method': 'error',
+		},
+	},
 ];

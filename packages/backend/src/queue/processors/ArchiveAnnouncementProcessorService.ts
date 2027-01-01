@@ -6,7 +6,6 @@
 import { Injectable } from '@nestjs/common';
 import type * as Bull from 'bullmq';
 import type Logger from '@/logger.js';
-import { bindThis } from '@/decorators.js';
 import { AnnouncementService } from '@/core/AnnouncementService.js';
 import type { ArchiveAnnouncementJobData } from '../types.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
@@ -22,7 +21,6 @@ export class ArchiveAnnouncementProcessorService {
 		this.logger = this.queueLoggerService.logger.createSubLogger('archive-announcement');
 	}
 
-	@bindThis
 	public async process(job: Bull.Job<ArchiveAnnouncementJobData>): Promise<void> {
 		const archived = await this.announcementService.archiveAnnouncement(
 			job.data.announcementId,
