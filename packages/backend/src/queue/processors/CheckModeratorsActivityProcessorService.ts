@@ -6,7 +6,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { In } from 'typeorm';
 import type Logger from '@/logger.js';
-import { bindThis } from '@/decorators.js';
 import { MetaService } from '@/core/MetaService.js';
 import { RoleService } from '@/core/RoleService.js';
 import { EmailService } from '@/core/email/EmailService.js';
@@ -112,7 +111,6 @@ export class CheckModeratorsActivityProcessorService {
 		this.logger = this.queueLoggerService.logger.createSubLogger('check-moderators-activity');
 	}
 
-	@bindThis
 	public async process(): Promise<void> {
 		this.logger.info('start.');
 
@@ -126,7 +124,6 @@ export class CheckModeratorsActivityProcessorService {
 		this.logger.succ('finish.');
 	}
 
-	@bindThis
 	private async processImpl() {
 		const evaluateResult = await this.evaluateModeratorsInactiveDays();
 		if (evaluateResult.isModeratorsInactive) {
@@ -177,7 +174,6 @@ export class CheckModeratorsActivityProcessorService {
 	 *
 	 * この場合、モデレータA, B, Cのアクティビティは判定基準日よりも古いため、モデレーターが不在と判断される。
 	 */
-	@bindThis
 	public async evaluateModeratorsInactiveDays(): Promise<ModeratorInactivityEvaluationResult> {
 		const today = new Date();
 		const inactivePeriod = new Date(today);
@@ -207,12 +203,10 @@ export class CheckModeratorsActivityProcessorService {
 		};
 	}
 
-	@bindThis
 	private async changeToInvitationOnly() {
 		await this.metaService.update({ disableRegistration: true });
 	}
 
-	@bindThis
 	public async notifyInactiveModeratorsWarning(remainingTime: ModeratorInactivityRemainingTime) {
 		// -- モデレータへのメール送信
 
@@ -237,7 +231,6 @@ export class CheckModeratorsActivityProcessorService {
 		);
 	}
 
-	@bindThis
 	public async notifyChangeToInvitationOnly() {
 		// -- モデレータへのメールとお知らせ（個人向け）送信
 
@@ -270,7 +263,6 @@ export class CheckModeratorsActivityProcessorService {
 		);
 	}
 
-	@bindThis
 	private async fetchModerators() {
 		// TODO: モデレーター以外にも特別な権限を持つユーザーがいる場合は考慮する
 		return this.roleService.getModerators({

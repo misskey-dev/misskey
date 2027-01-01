@@ -9,7 +9,7 @@ import * as assert from 'assert';
 import { describe, beforeAll, afterAll, test, expect, vi } from 'vitest';
 // node-fetch only supports it's own Blob yet
 // https://github.com/node-fetch/node-fetch/pull/1664
-import { Blob } from 'node-fetch';
+import { Blob, FormData } from 'node-fetch';
 import { api, castAsError, initTestDb, post, relativeFetch, role, signup, simpleGet, uploadFile } from '../utils.js';
 import type * as misskey from 'misskey-js';
 import { MiUser } from '@/models/_.js';
@@ -138,6 +138,18 @@ describe('Endpoints', () => {
 			});
 
 			assert.strictEqual(res.status, 200);
+		});
+
+		test('削除処理中のユーザーはサインインできない', async () => {
+			const user = await signup({ username: 'deletedsignin', password: 'deletedsignin' });
+			await api('i/delete-account', { password: 'deletedsignin' }, user);
+
+			const res = await api('signin-flow', {
+				username: 'deletedsignin',
+				password: 'deletedsignin',
+			});
+
+			assert.strictEqual(res.status, 404);
 		});
 	});
 
@@ -398,7 +410,7 @@ describe('Endpoints', () => {
 	});
 
 	describe('following/create', () => {
-		test('フォローできる', async () => {
+		test('フォローできる', async ({ onTestFinished }) => {
 			const res = await api('following/create', {
 				userId: alice.id,
 			}, bob);
@@ -406,6 +418,8 @@ describe('Endpoints', () => {
 			assert.strictEqual(res.status, 200);
 
 			const connection = await initTestDb(true);
+			onTestFinished(() => connection.destroy());
+
 			const Users = connection.getRepository(MiUser);
 			const newBob = await Users.findOneByOrFail({ id: bob.id });
 			assert.strictEqual(newBob.followersCount, 0);
@@ -413,7 +427,6 @@ describe('Endpoints', () => {
 			const newAlice = await Users.findOneByOrFail({ id: alice.id });
 			assert.strictEqual(newAlice.followersCount, 1);
 			assert.strictEqual(newAlice.followingCount, 0);
-			connection.destroy();
 		});
 
 		test('既にフォローしている場合は怒る', async () => {
@@ -457,7 +470,7 @@ describe('Endpoints', () => {
 	});
 
 	describe('following/delete', () => {
-		test('フォロー解除できる', async () => {
+		test('フォロー解除できる', async ({ onTestFinished }) => {
 			await api('following/create', {
 				userId: alice.id,
 			}, bob);
@@ -469,6 +482,8 @@ describe('Endpoints', () => {
 			assert.strictEqual(res.status, 200);
 
 			const connection = await initTestDb(true);
+			onTestFinished(() => connection.destroy());
+
 			const Users = connection.getRepository(MiUser);
 			const newBob = await Users.findOneByOrFail({ id: bob.id });
 			assert.strictEqual(newBob.followersCount, 0);
@@ -476,7 +491,6 @@ describe('Endpoints', () => {
 			const newAlice = await Users.findOneByOrFail({ id: alice.id });
 			assert.strictEqual(newAlice.followersCount, 0);
 			assert.strictEqual(newAlice.followingCount, 0);
-			connection.destroy();
 		});
 
 		test('フォローしていない場合は怒る', async () => {
@@ -653,6 +667,17 @@ describe('Endpoints', () => {
 			assert.strictEqual(res.status, 200);
 			assert.strictEqual(typeof res.body === 'object' && !Array.isArray(res.body), true);
 			assert.strictEqual(res.body!.name, '192.jpg');
+		});
+
+		test('ファイルの後にだけ認証トークンがある場合は拒否する', async () => {
+			const body = new FormData();
+			body.append('file', new Blob(['test']), 'test.txt');
+			body.append('i', alice.token);
+
+			const res = await relativeFetch('api/drive/files/create', { method: 'POST', body });
+
+			assert.strictEqual(res.status, 401);
+			assert.strictEqual(castAsError(await res.json() as Record<string, unknown>).error.code, 'CREDENTIAL_REQUIRED');
 		});
 
 		test('ファイルに名前を付けられる', async () => {

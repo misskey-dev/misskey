@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+/* global CLIENT_ENTRY, CLIENT_MODULE_PRELOADS, LANGS, window, document, navigator, localStorage, URL, URLSearchParams, console */
+
 'use strict';
 
 // ブロックの中に入れないと、定義した変数がブラウザのグローバルスコープに登録されてしまい邪魔なので
@@ -47,8 +49,30 @@
 	//#endregion
 
 	//#region Script
+	const scriptUrl = file => `/vite/${file.replace(/^scripts\//, lang + '/')}`;
+
+	// 言語が確定次第、DOMContentLoaded を待つ間に起動に必要なモジュールを取得しておく
+	const files = [];
+
+	if (CLIENT_ENTRY) {
+		files.push(CLIENT_ENTRY);
+	}
+
+	// Misskeyのバージョン更新直後などこの変数が定義されていない可能性もあるので
+	// 存在チェックを入れる（CLIENT_MODULE_PRELOADS が無くても起動自体はできる）
+	if (typeof CLIENT_MODULE_PRELOADS !== 'undefined' && Array.isArray(CLIENT_MODULE_PRELOADS)) {
+		files.push(...CLIENT_MODULE_PRELOADS);
+	}
+
+	for (const file of files) {
+		const link = document.createElement('link');
+		link.rel = 'modulepreload';
+		link.href = scriptUrl(file);
+		document.head.appendChild(link);
+	}
+
 	async function importAppScript() {
-		await import(CLIENT_ENTRY ? `/vite/${CLIENT_ENTRY.replace('scripts', lang)}` : '/vite/src/_boot_.ts')
+		await import(CLIENT_ENTRY ? scriptUrl(CLIENT_ENTRY) : '/vite/src/_boot_.ts')
 			.catch(async e => {
 				console.error(e);
 				renderError('APP_IMPORT', e);

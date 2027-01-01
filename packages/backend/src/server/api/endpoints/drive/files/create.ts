@@ -30,7 +30,7 @@ export const meta = {
 
 	kind: 'write:drive',
 
-	description: 'Upload a new drive file.',
+	description: 'Upload a new drive file. Send a Bearer token in the Authorization header or place the `i` field before the `file` part.',
 
 	res: {
 		type: 'object',

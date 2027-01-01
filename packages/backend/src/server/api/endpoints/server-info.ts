@@ -92,10 +92,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				},
 			};
 
-			const si = await import('systeminformation');
+			const { mem } = await import('systeminformation/mem');
+			const { fsSize } = await import('systeminformation/fs-size');
 
-			const memStats = await si.mem();
-			const fsStats = await si.fsSize();
+			const memStats = await mem();
+			const fsStats = await fsSize();
 
 			return {
 				machine: os.hostname(),

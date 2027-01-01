@@ -7,15 +7,13 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { OnApplicationShutdown } from '@nestjs/common';
 import { DataSource, IsNull } from 'typeorm';
-import * as Redis from 'ioredis';
 import bcrypt from 'bcryptjs';
 import { MiLocalUser, MiUser } from '@/models/User.js';
 import { MiSystemAccount, MiUsedUsername, MiUserKeypair, MiUserProfile, type UsersRepository, type SystemAccountsRepository } from '@/models/_.js';
 import type { MiMeta, UserProfilesRepository } from '@/models/_.js';
-import type { GlobalEvents } from '@/core/GlobalEventService.js';
+import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
 import { MemoryKVCache } from '@/misc/cache.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import { generateNativeUserToken } from '@/misc/token.js';
 import { IdService } from '@/core/IdService.js';
 import { genRsaKeyPair } from '@/misc/gen-key-pair.js';
@@ -24,12 +22,10 @@ export const SYSTEM_ACCOUNT_TYPES = ['actor', 'relay', 'proxy'] as const;
 
 @Injectable()
 export class SystemAccountService implements OnApplicationShutdown {
+	private readonly unsubscribe: () => void;
 	private cache: MemoryKVCache<MiLocalUser>;
 
 	constructor(
-		@Inject(DI.redisForSub)
-		private redisForSub: Redis.Redis,
-
 		@Inject(DI.db)
 		private db: DataSource,
 
@@ -46,43 +42,36 @@ export class SystemAccountService implements OnApplicationShutdown {
 		private userProfilesRepository: UserProfilesRepository,
 
 		private idService: IdService,
+		globalEventSubscribeService: GlobalEventSubscribeService,
 	) {
 		this.cache = new MemoryKVCache<MiLocalUser>(1000 * 60 * 10); // 10m
 
-		this.redisForSub.on('message', this.onMessage);
+		this.unsubscribe = globalEventSubscribeService.subscribeInternal(event => this.onInternalEvent(event));
 	}
 
-	@bindThis
-	private async onMessage(_: string, data: string): Promise<void> {
-		const obj = JSON.parse(data);
-
-		if (obj.channel === 'internal') {
-			const { type, body } = obj.message as GlobalEvents['internal']['payload'];
-			switch (type) {
-				case 'metaUpdated': {
-					if (body.before != null && body.before.name !== body.after.name) {
-						for (const account of SYSTEM_ACCOUNT_TYPES) {
-							await this.updateCorrespondingUserProfile(account, {
-								name: body.after.name,
-							});
-						}
+	private async onInternalEvent({ type, body }: InternalEvent): Promise<void> {
+		switch (type) {
+			case 'metaUpdated': {
+				if (body.before != null && body.before.name !== body.after.name) {
+					for (const account of SYSTEM_ACCOUNT_TYPES) {
+						await this.updateCorrespondingUserProfile(account, {
+							name: body.after.name,
+						});
 					}
-					break;
 				}
-				default:
-					break;
+				break;
 			}
+			default:
+				break;
 		}
 	}
 
-	@bindThis
 	public async list(): Promise<MiSystemAccount[]> {
 		const accounts = await this.systemAccountsRepository.findBy({});
 
 		return accounts;
 	}
 
-	@bindThis
 	public async fetch(type: typeof SYSTEM_ACCOUNT_TYPES[number]): Promise<MiLocalUser> {
 		const cached = this.cache.get(type);
 		if (cached) return cached;
@@ -105,7 +94,6 @@ export class SystemAccountService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
 	private async createCorrespondingUser(type: typeof SYSTEM_ACCOUNT_TYPES[number], extra: {
 		username: MiUser['username'];
 		name?: MiUser['name'];
@@ -174,7 +162,6 @@ export class SystemAccountService implements OnApplicationShutdown {
 		return account as MiLocalUser;
 	}
 
-	@bindThis
 	public async updateCorrespondingUserProfile(type: typeof SYSTEM_ACCOUNT_TYPES[number], extra: {
 		name?: string | null;
 		description?: MiUserProfile['description'];
@@ -201,13 +188,11 @@ export class SystemAccountService implements OnApplicationShutdown {
 		return updated;
 	}
 
-	@bindThis
 	public dispose(): void {
-		this.redisForSub.off('message', this.onMessage);
+		this.unsubscribe();
 		this.cache.dispose();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string): void {
 		this.dispose();
 	}

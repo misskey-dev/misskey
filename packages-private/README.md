@@ -10,10 +10,12 @@
 | [`diagnostics-backend`](./diagnostics-backend) | バックエンドのメモリ使用量をbase/headで比較し、PRコメント用のMarkdownを生成する |
 | [`diagnostics-frontend`](./diagnostics-frontend) | フロントエンドをブラウザで起動した際のメトリクスと生成されたchunk情報等をbase/headで比較する |
 | [`changelog-checker`](./changelog-checker) | `CHANGELOG.md` の追記内容を検証する |
+| [`docker-release`](./docker-release) | 安定版の公式 Docker イメージの公開と Node.js 更新時の再配布を管理する |
 
 ## GitHub Actionsからの呼び出し方
 
-ワークフロー側にロジックを持たせず、各パッケージのnpm scriptを呼ぶだけにしている。
+原則としてワークフロー側にロジックを持たせず、各パッケージの npm script を呼ぶ。
+`docker-release` は公開ジョブで依存パッケージのインストールを省くため、Node.js から TypeScript を直接実行する。
 CLIに渡すパスはすべて呼び出し側のカレントディレクトリ基準で解決されるため、
 ワークフローからは `$GITHUB_WORKSPACE` / `$RUNNER_TEMP` を使った絶対パスを渡すこと。
 

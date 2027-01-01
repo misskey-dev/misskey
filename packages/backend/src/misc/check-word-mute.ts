@@ -24,14 +24,19 @@ export async function checkWordMute(note: NoteLike, me: UserLike | null | undefi
 	// 自分自身
 	if (me && (note.userId === me.id)) return false;
 
-	if (mutedWords.length > 0) {
+	const effectiveMutedWords = mutedWords
+		.map(filter => Array.isArray(filter) ? filter.filter(keyword => keyword !== '') : filter)
+		.filter(filter => !Array.isArray(filter) || filter.length > 0);
+
+	if (effectiveMutedWords.length > 0) {
 		const text = ((note.cw ?? '') + '\n' + (note.text ?? '')).trim();
 
 		if (text === '') return false;
 
-		const acable = mutedWords.filter(filter => Array.isArray(filter) && filter.length === 1).map(filter => filter[0]).sort();
-		const unacable = mutedWords.filter(filter => !Array.isArray(filter) || filter.length !== 1);
-		const acCacheKey = acable.join('\n');
+		const acable = effectiveMutedWords.filter(filter => Array.isArray(filter) && filter.length === 1).map(filter => filter[0]).sort();
+		const unacable = effectiveMutedWords.filter(filter => !Array.isArray(filter) || filter.length !== 1);
+		// 改行を含むキーワードとの衝突を避けるため、区切りが曖昧にならない形式でキーを作る
+		const acCacheKey = JSON.stringify(acable);
 		const ac = acCache.get(acCacheKey) ?? AhoCorasick.withPatterns(acable);
 		acCache.delete(acCacheKey);
 		for (const obsoleteKeys of acCache.keys()) {

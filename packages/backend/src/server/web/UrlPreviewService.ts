@@ -4,7 +4,7 @@
  */
 
 import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
-import type { SummalyResult } from '@misskey-dev/summaly';
+import type { SummalyInstance, SummalyResult } from '@misskey-dev/summaly';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
@@ -14,7 +14,6 @@ import { query } from '@/misc/prelude/url.js';
 import { MemoryKVCache } from '@/misc/cache.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { UtilityService } from '@/core/UtilityService.js';
-import { bindThis } from '@/decorators.js';
 import { ApiError } from '@/server/api/error.js';
 import { MiMeta } from '@/models/Meta.js';
 import type { FastifyRequest, FastifyReply } from 'fastify';
@@ -24,6 +23,7 @@ export class UrlPreviewService implements OnApplicationShutdown {
 	private logger: Logger;
 	private summaryCache: MemoryKVCache<SummalyResult>;
 	private readonly summalyDefaultUserAgent: string;
+	private summalyInstance: Promise<SummalyInstance> | null = null;
 
 	constructor(
 		@Inject(DI.config)
@@ -41,7 +41,6 @@ export class UrlPreviewService implements OnApplicationShutdown {
 		this.summalyDefaultUserAgent = `SummalyBot/${_SUMMALY_VERSION_} (${this.config.url}; +https://github.com/misskey-dev/summaly/blob/master/README.md)`;
 	}
 
-	@bindThis
 	private wrap(url?: string | null): string | null {
 		return url != null
 			? `${this.config.mediaProxy}/preview.webp?${query({
@@ -51,7 +50,6 @@ export class UrlPreviewService implements OnApplicationShutdown {
 			: null;
 	}
 
-	@bindThis
 	public async handle(
 		request: FastifyRequest<{ Querystring: { url: string; lang?: string; } }>,
 		reply: FastifyReply,
@@ -136,17 +134,36 @@ export class UrlPreviewService implements OnApplicationShutdown {
 		}
 	}
 
-	@bindThis
+	private getSummaly(): Promise<SummalyInstance> {
+		this.summalyInstance ??= (async () => {
+			const [{ createSummaly }, { InProcessCoordinator }] = await Promise.all([
+				import('@misskey-dev/summaly'),
+				import('@misskey-dev/summaly/cache'),
+			]);
+
+			// ここでは不変の条件のみ指定
+			return createSummaly({
+				agent: {
+					http: this.httpRequestService.httpAgent,
+					https: this.httpRequestService.httpsAgent,
+				},
+				coordinator: new InProcessCoordinator(),
+			});
+		})().catch(err => {
+			// 読み込みに失敗した場合は次回の呼び出しで再試行する
+			this.summalyInstance = null;
+			throw err;
+		});
+
+		return this.summalyInstance;
+	}
+
 	private async fetchSummary(url: string, lang?: string): Promise<SummalyResult> {
-		const { summaly } = await import('@misskey-dev/summaly');
+		const summaly = await this.getSummaly();
 
 		return summaly(url, {
 			followRedirects: this.meta.urlPreviewAllowRedirect,
 			lang: lang ?? 'ja-JP',
-			agent: {
-				http: this.httpRequestService.httpAgent,
-				https: this.httpRequestService.httpsAgent,
-			},
 			userAgent: this.meta.urlPreviewUserAgent ?? this.summalyDefaultUserAgent,
 			operationTimeout: this.meta.urlPreviewTimeout,
 			contentLengthLimit: this.meta.urlPreviewMaximumContentLength,
@@ -154,7 +171,6 @@ export class UrlPreviewService implements OnApplicationShutdown {
 		});
 	}
 
-	@bindThis
 	private fetchSummaryFromProxy(url: string, lang?: string): Promise<SummalyResult> {
 		const proxy = this.meta.urlPreviewSummaryProxyUrl!;
 		const queryStr = query({
@@ -170,13 +186,15 @@ export class UrlPreviewService implements OnApplicationShutdown {
 		return this.httpRequestService.getJson<SummalyResult>(`${proxy}?${queryStr}`, 'application/json, */*', undefined, true);
 	}
 
-	@bindThis
 	public dispose(): void {
 		this.summaryCache.dispose();
 	}
 
-	@bindThis
-	public onApplicationShutdown(): void {
+	public async onApplicationShutdown(): Promise<void> {
 		this.dispose();
+
+		// 実行中の要約を待ってから接続を閉じる
+		// 閉じたインスタンスは保持したままにし、以降の呼び出しはsummaly側で拒否させる (新しいインスタンスを作らない)
+		await this.summalyInstance?.then(summaly => summaly.close(), () => {});
 	}
 }

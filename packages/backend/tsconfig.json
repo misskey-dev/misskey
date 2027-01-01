@@ -30,9 +30,6 @@
 			"@/*": ["./src/*"]
 		},
 		"outDir": "./built",
-		"plugins": [
-			{"name": "@kitajs/ts-html-plugin"}
-		],
 		"types": [
 			"node"
 		],

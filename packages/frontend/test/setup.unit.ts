@@ -4,12 +4,8 @@
  */
 
 import { vi } from 'vitest';
-import createFetchMock from 'vitest-fetch-mock';
 import type { Ref } from 'vue';
 import { ref } from 'vue';
-
-const fetchMocker = createFetchMock(vi);
-fetchMocker.enableMocks();
 
 // XXX: misskey-js panics if WebSocket is not defined
 vi.stubGlobal('WebSocket', class WebSocket extends EventTarget { static CLOSING = 2; });
@@ -37,11 +33,13 @@ vi.stubGlobal('localStorage', localStorageMock);
 // 中でlocalStorageを使うので上と順番を変えてはいけない
 const { default: locales } = await import('i18n');
 
-fetchMocker.mockIf(/^\/assets\/locales\/.*\.json$/, async () => {
-	return {
-		status: 200,
-		body: JSON.stringify(locales['en-US']),
-	};
+// テスト中に実際の通信が発生しないようにする。個別のレスポンスが必要な場合は各テストで vi.spyOn(window, 'fetch') を使う
+vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+	const { href, pathname } = new URL(input instanceof Request ? input.url : input, window.location.href);
+	if (/^\/assets\/locales\/.*\.json$/.test(pathname)) {
+		return Response.json(locales['en-US']);
+	}
+	throw new TypeError(`Unexpected request: ${href}`);
 });
 
 const { updateI18n } = await import('@/i18n.js');

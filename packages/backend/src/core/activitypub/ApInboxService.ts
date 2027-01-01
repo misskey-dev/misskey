@@ -25,11 +25,11 @@ import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { QueueService } from '@/core/QueueService.js';
 import type { UsersRepository, NotesRepository, FollowingsRepository, AbuseUserReportsRepository, FollowRequestsRepository, MiMeta } from '@/models/_.js';
-import { bindThis } from '@/decorators.js';
 import type { MiRemoteUser } from '@/models/User.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { AbuseReportService } from '@/core/AbuseReportService.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
+import { isQuote, isRenote } from '@/misc/is-renote.js';
 import { getApHrefNullable, getApId, getApIds, getApType, isAccept, isActor, isAdd, isAnnounce, isBlock, isCollection, isCollectionOrOrderedCollection, isCreate, isDelete, isFlag, isFollow, isLike, isMove, isPost, isReject, isRemove, isTombstone, isUndo, isUpdate, validActor, validPost } from './type.js';
 import { ApNoteService } from './models/ApNoteService.js';
 import { ApLoggerService } from './ApLoggerService.js';
@@ -86,12 +86,11 @@ export class ApInboxService {
 		private apPersonService: ApPersonService,
 		private apQuestionService: ApQuestionService,
 		private queueService: QueueService,
-		private globalEventService: GlobalEventService,
+		private globalEventPublishService: GlobalEventPublishService,
 	) {
 		this.logger = this.apLoggerService.logger;
 	}
 
-	@bindThis
 	public async performActivity(actor: MiRemoteUser, activity: IObject, resolver?: Resolver): Promise<string | void> {
 		let result = undefined as string | void;
 		if (isCollectionOrOrderedCollection(activity)) {
@@ -148,7 +147,6 @@ export class ApInboxService {
 		return result;
 	}
 
-	@bindThis
 	public async performOneActivity(actor: MiRemoteUser, activity: IObject, resolver?: Resolver): Promise<string | void> {
 		if (actor.isSuspended) return;
 
@@ -185,7 +183,6 @@ export class ApInboxService {
 		}
 	}
 
-	@bindThis
 	private async follow(actor: MiRemoteUser, activity: IFollow): Promise<string> {
 		const followee = await this.apDbResolverService.getUserFromApId(activity.object);
 
@@ -202,7 +199,6 @@ export class ApInboxService {
 		return 'ok';
 	}
 
-	@bindThis
 	private async like(actor: MiRemoteUser, activity: ILike): Promise<string> {
 		const targetUri = getApId(activity.object);
 
@@ -223,7 +219,6 @@ export class ApInboxService {
 		}
 	}
 
-	@bindThis
 	private async accept(actor: MiRemoteUser, activity: IAccept, resolver?: Resolver): Promise<string> {
 		const uri = activity.id ?? activity;
 
@@ -242,7 +237,6 @@ export class ApInboxService {
 		return `skip: Unknown Accept type: ${getApType(object)}`;
 	}
 
-	@bindThis
 	private async acceptFollow(actor: MiRemoteUser, activity: IFollow): Promise<string> {
 		// ※ activityはこっちから投げたフォローリクエストなので、activity.actorは存在するローカルユーザーである必要がある
 
@@ -266,7 +260,6 @@ export class ApInboxService {
 		return 'ok';
 	}
 
-	@bindThis
 	private async add(actor: MiRemoteUser, activity: IAdd, resolver?: Resolver): Promise<string | void> {
 		if (actor.uri !== getApId(activity.actor)) {
 			return 'invalid actor';
@@ -286,7 +279,6 @@ export class ApInboxService {
 		return `unknown target: ${activity.target}`;
 	}
 
-	@bindThis
 	private async announce(actor: MiRemoteUser, activity: IAnnounce, resolver?: Resolver): Promise<string | void> {
 		const uri = getApId(activity);
 
@@ -309,7 +301,6 @@ export class ApInboxService {
 		return `skip: unknown object type ${getApType(target)}`;
 	}
 
-	@bindThis
 	private async announceNote(actor: MiRemoteUser, activity: IAnnounce, target: IPost, resolver?: Resolver): Promise<string | void> {
 		if (actor.isSuspended) {
 			return;
@@ -352,12 +343,16 @@ export class ApInboxService {
 			if (fromRelay) {
 				this.logger.info(`Publishing relay-delivered note: ${uri}`);
 				const noteObj = await this.noteEntityService.pack(renote, null, { skipHide: true, withReactionAndUserPairCache: true });
-				this.globalEventService.publishNotesStream(noteObj);
+				this.globalEventPublishService.publishNotesStream(noteObj);
 				return;
 			}
 
 			if (renote.userHost === null && renote.localOnly) {
 				return 'skip: invalid actor for this activity';
+			}
+
+			if (isRenote(renote) && !isQuote(renote)) {
+				return 'skip: cannot renote pure renote';
 			}
 
 			if (!await this.noteEntityService.isVisibleForMe(renote, actor.id)) {
@@ -385,7 +380,6 @@ export class ApInboxService {
 		}
 	}
 
-	@bindThis
 	private async block(actor: MiRemoteUser, activity: IBlock): Promise<string> {
 		// ※ activity.objectにブロック対象があり、それは存在するローカルユーザーのはず
 
@@ -403,7 +397,6 @@ export class ApInboxService {
 		return 'ok';
 	}
 
-	@bindThis
 	private async create(actor: MiRemoteUser, activity: ICreate, resolver?: Resolver): Promise<string | void> {
 		const uri = getApId(activity);
 
@@ -444,7 +437,6 @@ export class ApInboxService {
 		}
 	}
 
-	@bindThis
 	private async createNote(resolver: Resolver, actor: MiRemoteUser, note: IObject, silent = false, activity?: ICreate): Promise<string> {
 		const uri = getApId(note);
 
@@ -481,7 +473,6 @@ export class ApInboxService {
 		}
 	}
 
-	@bindThis
 	private async delete(actor: MiRemoteUser, activity: IDelete): Promise<string> {
 		if (actor.uri !== getApId(activity.actor)) {
 			return 'invalid actor';
@@ -523,7 +514,6 @@ export class ApInboxService {
 		}
 	}
 
-	@bindThis
 	private async deleteActor(actor: MiRemoteUser, uri: string): Promise<string> {
 		this.logger.info(`Deleting the Actor: ${uri}`);
 
@@ -537,12 +527,11 @@ export class ApInboxService {
 
 		const job = await this.queueService.createDeleteAccountJob(actor);
 
-		this.globalEventService.publishInternalEvent('remoteUserUpdated', { id: actor.id });
+		this.globalEventPublishService.publishInternalEvent('remoteUserUpdated', { id: actor.id });
 
 		return `ok: queued ${job.name} ${job.id}`;
 	}
 
-	@bindThis
 	private async deleteNote(actor: MiRemoteUser, uri: string): Promise<string> {
 		this.logger.info(`Deleting the Note: ${uri}`);
 
@@ -566,7 +555,6 @@ export class ApInboxService {
 		}
 	}
 
-	@bindThis
 	private async flag(actor: MiRemoteUser, activity: IFlag): Promise<string> {
 		// objectは `(User|Note) | (User|Note)[]` だけど、全パターンDBスキーマと対応させられないので
 		// 対象ユーザーは一番最初のユーザー として あとはコメントとして格納する
@@ -592,7 +580,6 @@ export class ApInboxService {
 		return 'ok';
 	}
 
-	@bindThis
 	private async reject(actor: MiRemoteUser, activity: IReject, resolver?: Resolver): Promise<string> {
 		const uri = activity.id ?? activity;
 
@@ -611,7 +598,6 @@ export class ApInboxService {
 		return `skip: Unknown Reject type: ${getApType(object)}`;
 	}
 
-	@bindThis
 	private async rejectFollow(actor: MiRemoteUser, activity: IFollow): Promise<string> {
 		// ※ activityはこっちから投げたフォローリクエストなので、activity.actorは存在するローカルユーザーである必要がある
 
@@ -635,7 +621,6 @@ export class ApInboxService {
 		return 'ok';
 	}
 
-	@bindThis
 	private async remove(actor: MiRemoteUser, activity: IRemove, resolver?: Resolver): Promise<string | void> {
 		if (actor.uri !== getApId(activity.actor)) {
 			return 'invalid actor';
@@ -655,7 +640,6 @@ export class ApInboxService {
 		return `unknown target: ${activity.target}`;
 	}
 
-	@bindThis
 	private async undo(actor: MiRemoteUser, activity: IUndo, resolver?: Resolver): Promise<string> {
 		if (actor.uri !== getApId(activity.actor)) {
 			return 'invalid actor';
@@ -683,7 +667,6 @@ export class ApInboxService {
 		return `skip: unknown object type ${getApType(object)}`;
 	}
 
-	@bindThis
 	private async undoAccept(actor: MiRemoteUser, activity: IAccept): Promise<string> {
 		const follower = await this.apDbResolverService.getUserFromApId(activity.object);
 		if (follower == null) {
@@ -705,7 +688,6 @@ export class ApInboxService {
 		return 'skip: フォローされていない';
 	}
 
-	@bindThis
 	private async undoAnnounce(actor: MiRemoteUser, activity: IAnnounce): Promise<string> {
 		const uri = getApId(activity);
 
@@ -720,7 +702,6 @@ export class ApInboxService {
 		return 'ok: deleted';
 	}
 
-	@bindThis
 	private async undoBlock(actor: MiRemoteUser, activity: IBlock): Promise<string> {
 		const blockee = await this.apDbResolverService.getUserFromApId(activity.object);
 
@@ -736,7 +717,6 @@ export class ApInboxService {
 		return 'ok';
 	}
 
-	@bindThis
 	private async undoFollow(actor: MiRemoteUser, activity: IFollow): Promise<string> {
 		const followee = await this.apDbResolverService.getUserFromApId(activity.object);
 		if (followee == null) {
@@ -774,7 +754,6 @@ export class ApInboxService {
 		return 'skip: リクエストもフォローもされていない';
 	}
 
-	@bindThis
 	private async undoLike(actor: MiRemoteUser, activity: ILike): Promise<string> {
 		const targetUri = getApId(activity.object);
 
@@ -789,7 +768,6 @@ export class ApInboxService {
 		return 'ok';
 	}
 
-	@bindThis
 	private async update(actor: MiRemoteUser, activity: IUpdate, resolver?: Resolver): Promise<string> {
 		if (actor.uri !== getApId(activity.actor)) {
 			return 'skip: invalid actor';
@@ -816,7 +794,6 @@ export class ApInboxService {
 		}
 	}
 
-	@bindThis
 	private async move(actor: MiRemoteUser, activity: IMove, resolver?: Resolver): Promise<string> {
 		// fetch the new and old accounts
 		const targetUri = getApHrefNullable(activity.target);

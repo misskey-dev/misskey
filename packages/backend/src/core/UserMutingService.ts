@@ -9,7 +9,6 @@ import type { MutingsRepository, MiMuting } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
 import type { MiUser } from '@/models/User.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import { CacheService } from '@/core/CacheService.js';
 
 @Injectable()
@@ -23,7 +22,6 @@ export class UserMutingService {
 	) {
 	}
 
-	@bindThis
 	public async mute(user: MiUser, target: MiUser, expiresAt: Date | null = null): Promise<void> {
 		await this.mutingsRepository.insert({
 			id: this.idService.gen(),
@@ -35,7 +33,6 @@ export class UserMutingService {
 		this.cacheService.userMutingsCache.refresh(user.id);
 	}
 
-	@bindThis
 	public async unmute(mutings: MiMuting[]): Promise<void> {
 		if (mutings.length === 0) return;
 

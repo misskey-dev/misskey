@@ -13,7 +13,6 @@ import { QueueService } from '@/core/QueueService.js';
 import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
 import { DI } from '@/di-symbols.js';
 import { deepClone } from '@/misc/clone.js';
-import { bindThis } from '@/decorators.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
 
 /**
@@ -51,7 +50,6 @@ export class RelayService {
 		this.relaysCache = new MemorySingleCache<MiRelay[]>(1000 * 60 * 10); // 10m
 	}
 
-	@bindThis
 	public async addRelay(inbox: string): Promise<MiRelay> {
 		const relay = await this.relaysRepository.insertOne({
 			id: this.idService.gen(),
@@ -67,7 +65,6 @@ export class RelayService {
 		return relay;
 	}
 
-	@bindThis
 	public async removeRelay(inbox: string): Promise<void> {
 		const relay = await this.relaysRepository.findOneBy({
 			inbox,
@@ -86,23 +83,19 @@ export class RelayService {
 		await this.relaysRepository.delete(relay.id);
 	}
 
-	@bindThis
 	public async listRelay(): Promise<MiRelay[]> {
 		const relays = await this.relaysRepository.find();
 		return relays;
 	}
 
-	@bindThis
 	public async relayAccepted(id: string, actor: { inbox: string | null; sharedInbox: string | null; }): Promise<string> {
 		return JSON.stringify(await this.updateRequestingRelayStatus(id, actor, 'accepted'));
 	}
 
-	@bindThis
 	public async relayRejected(id: string, actor: { inbox: string | null; sharedInbox: string | null; }): Promise<string> {
 		return JSON.stringify(await this.updateRequestingRelayStatus(id, actor, 'rejected'));
 	}
 
-	@bindThis
 	private async updateRequestingRelayStatus(id: string, actor: { inbox: string | null; sharedInbox: string | null; }, status: 'accepted' | 'rejected') {
 		const relay = await this.relaysRepository.findOneBy({ id });
 		if (relay == null) return { affected: 0 };
@@ -113,14 +106,12 @@ export class RelayService {
 		return { affected: result.affected ?? 0 };
 	}
 
-	@bindThis
 	private getAcceptedRelays(): Promise<MiRelay[]> {
 		return this.relaysCache.fetch(() => this.relaysRepository.findBy({
 			status: 'accepted',
 		}));
 	}
 
-	@bindThis
 	public async isRelayActor(actor: { inbox: string | null; sharedInbox: string | null }): Promise<boolean> {
 		const relays = await this.getAcceptedRelays();
 		return relays.some(relay =>
@@ -129,7 +120,6 @@ export class RelayService {
 		);
 	}
 
-	@bindThis
 	public async deliverToRelays(user: { id: MiUser['id']; host: null; }, activity: any): Promise<void> {
 		if (activity == null) return;
 

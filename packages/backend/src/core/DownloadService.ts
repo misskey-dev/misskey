@@ -17,8 +17,6 @@ import { StatusError } from '@/misc/status-error.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import type Logger from '@/logger.js';
 
-import { bindThis } from '@/decorators.js';
-
 @Injectable()
 export class DownloadService {
 	private logger: Logger;
@@ -33,7 +31,6 @@ export class DownloadService {
 		this.logger = this.loggerService.getLogger('download');
 	}
 
-	@bindThis
 	public async downloadUrl(url: string, path: string): Promise<{
 		filename: string;
 	}> {
@@ -127,7 +124,6 @@ export class DownloadService {
 		};
 	}
 
-	@bindThis
 	public async downloadTextFile(url: string): Promise<string> {
 		// Create temp file
 		const [path, cleanup] = await createTemp();

@@ -7,6 +7,7 @@ import RE2 from 're2';
 import * as mfm from 'mfm-js';
 import { Inject, Injectable } from '@nestjs/common';
 import ms from 'ms';
+import { findOne } from 'domutils';
 import { extractCustomEmojisFromMfm, extractCustomEmojisFromProfileFields } from '@/misc/extract-custom-emojis-from-mfm.js';
 import { extractHashtags } from '@/misc/extract-hashtags.js';
 import * as Acct from '@/misc/acct.js';
@@ -19,7 +20,7 @@ import { normalizeTag } from '@/misc/normalize-tag.js';
 import { langmap } from '@/misc/langmap.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { UserFollowingService } from '@/core/UserFollowingService.js';
 import { AccountUpdateService } from '@/core/AccountUpdateService.js';
 import { UtilityService } from '@/core/UtilityService.js';
@@ -33,7 +34,7 @@ import { HttpRequestService } from '@/core/HttpRequestService.js';
 import type { Config } from '@/config.js';
 import { AvatarDecorationService } from '@/core/AvatarDecorationService.js';
 import { notificationRecieveConfig } from '@/models/json-schema/user.js';
-import { parseUntrustedHtml } from '@/misc/parse-untrusted-html.js';
+import { parseUntrustedHtmlStream } from '@/misc/parse-untrusted-html.js';
 import { ApiLoggerService } from '../../ApiLoggerService.js';
 import { ApiError } from '../../error.js';
 
@@ -272,7 +273,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		private userEntityService: UserEntityService,
 		private driveFileEntityService: DriveFileEntityService,
-		private globalEventService: GlobalEventService,
+		private globalEventPublishService: GlobalEventPublishService,
 		private userFollowingService: UserFollowingService,
 		private accountUpdateService: AccountUpdateService,
 		private remoteUserResolveService: RemoteUserResolveService,
@@ -540,7 +541,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (Object.keys(updates).length > 0) {
 				await this.usersRepository.update(user.id, updates);
-				this.globalEventService.publishInternalEvent('localUserUpdated', { id: user.id });
+				this.globalEventPublishService.publishInternalEvent('localUserUpdated', { id: user.id });
 			}
 
 			await this.userProfilesRepository.update(user.id, {
@@ -558,7 +559,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			this.cacheService.userProfileCache.set(user.id, updatedProfile);
 
 			// Publish meUpdated event
-			this.globalEventService.publishMainStream(user.id, 'meUpdated', iObj);
+			this.globalEventPublishService.publishMainStream(user.id, 'meUpdated', iObj);
 
 			// 鍵垢を解除したとき、期間による承認条件も考慮してフォローリクエストを承認
 			if (user.isLocked && ps.isLocked === false) {
@@ -581,19 +582,27 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		if (!URL.canParse(url)) return;
 
 		try {
-			const html = await this.httpRequestService.getHtml(url);
-
-			const doc = parseUntrustedHtml(html);
+			const res = await this.httpRequestService.send(url, {
+				method: 'GET',
+				headers: {
+					Accept: 'text/html, */*',
+				},
+				timeout: 5000,
+			});
 
 			const myLink = `${this.config.url}/@${user.username}`;
 
-			const aEls = Array.from(doc.getElementsByTagName('a'));
-			const linkEls = Array.from(doc.getElementsByTagName('link'));
+			// 所有確認の根拠にするので、途中で打ち切らずに最後まで読めたページだけを対象にする
+			// (途中切断・サイズ超過・深すぎるネストは throw される)
+			const doc = await parseUntrustedHtmlStream(res.body ?? []);
 
-			const includesMyLink = aEls.some(a => a.attributes.href === myLink);
-			const includesRelMeLinks = [...aEls, ...linkEls].some(link => link.attributes.rel?.split(/\s+/).includes('me') && link.attributes.href === myLink);
+			// a は rel="me" が無くてもよく、link は rel="me" が必要
+			const verified = findOne(el =>
+				el.attribs.href === myLink &&
+				(el.name === 'a' || (el.name === 'link' && el.attribs.rel?.split(/\s+/).includes('me') === true)),
+			doc) != null;
 
-			if (includesMyLink || includesRelMeLinks) {
+			if (verified) {
 				await this.userProfilesRepository.createQueryBuilder('profile').update()
 					.where('userId = :userId', { userId: user.id })
 					.set({

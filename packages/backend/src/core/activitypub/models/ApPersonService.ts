@@ -23,7 +23,7 @@ import type { MiNote } from '@/models/Note.js';
 import type { IdService } from '@/core/IdService.js';
 import type { MfmService } from '@/core/MfmService.js';
 import { toArray, toSingle } from '@/misc/prelude/array.js';
-import type { GlobalEventService } from '@/core/GlobalEventService.js';
+import type { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import type { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
 import type { FetchInstanceMetadataService } from '@/core/FetchInstanceMetadataService.js';
 import { MiUserProfile } from '@/models/UserProfile.js';
@@ -35,7 +35,6 @@ import { MiUserNotePining } from '@/models/UserNotePining.js';
 import { StatusError } from '@/misc/status-error.js';
 import type { UtilityService } from '@/core/UtilityService.js';
 import type { UserEntityService } from '@/core/entities/UserEntityService.js';
-import { bindThis } from '@/decorators.js';
 import { RoleService } from '@/core/RoleService.js';
 import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
 import type { AccountMoveService } from '@/core/AccountMoveService.js';
@@ -55,6 +54,10 @@ const nameLength = 128;
 const summaryLength = 2048;
 const MAX_REMOTE_PROFILE_FIELDS = 16;
 const MAX_REMOTE_PROFILE_FIELD_VALUE_HTML_LENGTH = 8192;
+/** ピン留めとして取り込むノートの最大数 */
+const MAX_FEATURED_NOTES = 5;
+/** featured コレクションのうち、解決を試みるアイテムの最大数 */
+const MAX_FEATURED_ITEMS_TO_RESOLVE = 10;
 
 type Field = Record<'name' | 'value', string>;
 
@@ -64,7 +67,7 @@ export class ApPersonService implements OnModuleInit {
 	private userEntityService: UserEntityService;
 	private driveFileEntityService: DriveFileEntityService;
 	private idService: IdService;
-	private globalEventService: GlobalEventService;
+	private globalEventPublishService: GlobalEventPublishService;
 	private federatedInstanceService: FederatedInstanceService;
 	private fetchInstanceMetadataService: FetchInstanceMetadataService;
 	private cacheService: CacheService;
@@ -116,7 +119,7 @@ export class ApPersonService implements OnModuleInit {
 		this.userEntityService = this.moduleRef.get('UserEntityService');
 		this.driveFileEntityService = this.moduleRef.get('DriveFileEntityService');
 		this.idService = this.moduleRef.get('IdService');
-		this.globalEventService = this.moduleRef.get('GlobalEventService');
+		this.globalEventPublishService = this.moduleRef.get('GlobalEventPublishService');
 		this.federatedInstanceService = this.moduleRef.get('FederatedInstanceService');
 		this.fetchInstanceMetadataService = this.moduleRef.get('FetchInstanceMetadataService');
 		this.cacheService = this.moduleRef.get('CacheService');
@@ -138,7 +141,6 @@ export class ApPersonService implements OnModuleInit {
 	 * @param x Fetched object
 	 * @param uri Fetch target URI
 	 */
-	@bindThis
 	private validateActor(x: IObject, uri: string): IActor {
 		const expectHost = this.utilityService.punyHost(uri);
 
@@ -184,6 +186,14 @@ export class ApPersonService implements OnModuleInit {
 			}
 		}
 
+		if (x.featured != null) {
+			const featuredUri = typeof x.featured === 'string' ? x.featured : x.featured.id;
+			if (!(typeof featuredUri === 'string' && featuredUri.length > 0 && this.isSameHost(featuredUri, expectHost))) {
+				this.logger.warn(`invalid Actor: ignoring featured with different host, expected host: ${expectHost}, actual URL: ${featuredUri}`);
+				x.featured = undefined;
+			}
+		}
+
 		if (!(typeof x.preferredUsername === 'string' && x.preferredUsername.length > 0 && x.preferredUsername.length <= 128 && /^\w([\w-.]*\w)?$/.test(x.preferredUsername))) {
 			throw new Error('invalid Actor: wrong username');
 		}
@@ -226,12 +236,19 @@ export class ApPersonService implements OnModuleInit {
 		return x;
 	}
 
+	private isSameHost(url: string, expectHost: string): boolean {
+		try {
+			return this.utilityService.punyHost(url) === expectHost;
+		} catch {
+			return false;
+		}
+	}
+
 	/**
 	 * uriからUser(Person)をフェッチします。
 	 *
 	 * Misskeyに対象のPersonが登録されていればそれを返し、登録がなければnullを返します。
 	 */
-	@bindThis
 	public async fetchPerson(uri: string): Promise<MiLocalUser | MiRemoteUser | null> {
 		const cached = this.cacheService.uriPersonCache.get(uri) as MiLocalUser | MiRemoteUser | null | undefined;
 		if (cached) return cached;
@@ -304,7 +321,6 @@ export class ApPersonService implements OnModuleInit {
 	/**
 	 * Personを作成します。
 	 */
-	@bindThis
 	public async createPerson(uri: string, resolver?: Resolver): Promise<MiRemoteUser> {
 		if (typeof uri !== 'string') throw new Error('uri is not string');
 
@@ -491,7 +507,6 @@ export class ApPersonService implements OnModuleInit {
 	 * @param hint Hint of Person object (この値が正当なPersonの場合、Remote resolveをせずに更新に利用します)
 	 * @param movePreventUris ここに指定されたURIがPersonのmovedToに指定されていたり10回より多く回っている場合これ以上アカウント移行を行わない（無限ループ防止）
 	 */
-	@bindThis
 	public async updatePerson(uri: string, resolver?: Resolver | null, hint?: IObject, movePreventUris: string[] = []): Promise<string | void> {
 		if (typeof uri !== 'string') throw new Error('uri is not string');
 
@@ -631,7 +646,7 @@ export class ApPersonService implements OnModuleInit {
 			location: person['vcard:Address'] ?? null,
 		});
 
-		this.globalEventService.publishInternalEvent('remoteUserUpdated', { id: exist.id });
+		this.globalEventPublishService.publishInternalEvent('remoteUserUpdated', { id: exist.id });
 
 		// ハッシュタグ更新
 		this.hashtagService.updateUsertags(exist, tags);
@@ -676,7 +691,6 @@ export class ApPersonService implements OnModuleInit {
 	 * Misskeyに対象のPersonが登録されていればそれを返し、そうでなければ
 	 * リモートサーバーからフェッチしてMisskeyに登録しそれを返します。
 	 */
-	@bindThis
 	public async resolvePerson(uri: string, resolver?: Resolver): Promise<MiLocalUser | MiRemoteUser> {
 		//#region このサーバーに既に登録されていたらそれを返す
 		const exist = await this.fetchPerson(uri);
@@ -689,7 +703,6 @@ export class ApPersonService implements OnModuleInit {
 		return await this.createPerson(uri, resolver);
 	}
 
-	@bindThis
 	// TODO: `attachments`が`IObject`だった場合、返り値が`[]`になるようだが構わないのか？
 	public analyzeAttachments(attachments: IObject | IObject[] | undefined): Field[] {
 		const fields: Field[] = [];
@@ -708,7 +721,6 @@ export class ApPersonService implements OnModuleInit {
 		return fields;
 	}
 
-	@bindThis
 	private limitEmojiTags(tags: IObject | IObject[] | undefined): IObject[] {
 		const names = new Set<string>();
 		const result: IObject[] = [];
@@ -726,13 +738,20 @@ export class ApPersonService implements OnModuleInit {
 		return result;
 	}
 
-	@bindThis
 	public async updateFeatured(userId: MiUser['id'], resolver?: Resolver): Promise<void> {
 		const user = await this.usersRepository.findOneByOrFail({ id: userId, isDeleted: false });
 		if (!this.userEntityService.isRemoteUser(user)) return;
 		if (!user.featured) return;
 
 		this.logger.info(`Updating the featured: ${user.uri}`);
+
+		const actorHost = this.utilityService.punyHost(user.uri);
+
+		// featured コレクションはアクターと同じホストにあるものだけを受け付ける
+		if (!this.isSameHost(user.featured, actorHost)) {
+			this.logger.warn(`Skipping the featured with different host: ${user.featured} (actor: ${user.uri})`);
+			return;
+		}
 
 		const _resolver = resolver ?? await this.apResolverService.createResolver();
 
@@ -741,14 +760,27 @@ export class ApPersonService implements OnModuleInit {
 		if (!isCollectionOrOrderedCollection(collection)) throw new Error('Object is not Collection or OrderedCollection');
 
 		// Resolve to Object(may be Note) arrays
-		const unresolvedItems = isCollection(collection) ? collection.items : collection.orderedItems;
-		const items = await Promise.all(toArray(unresolvedItems).map(x => _resolver.resolve(x)));
+		// 解決前に件数を制限し、アクターと同じホストのアイテムだけを一件ずつ解決する
+		const unresolvedItems = toArray(isCollection(collection) ? collection.items : collection.orderedItems)
+			.slice(0, MAX_FEATURED_ITEMS_TO_RESOLVE);
+		const items: IObject[] = [];
+		for (const unresolvedItem of unresolvedItems) {
+			if (items.length >= MAX_FEATURED_NOTES) break;
+
+			const itemUri = typeof unresolvedItem === 'string' ? unresolvedItem : unresolvedItem.id;
+			if (typeof itemUri !== 'string' || !this.isSameHost(itemUri, actorHost)) {
+				this.logger.warn(`Skipping the featured item with different host: ${itemUri} (actor: ${user.uri})`);
+				continue;
+			}
+
+			const item = await _resolver.resolve(unresolvedItem);
+			if (getApType(item) !== 'Note') continue;	// TODO: Noteでなくてもいいかも
+			items.push(item);
+		}
 
 		// Resolve and regist Notes
 		const limit = promiseLimit<MiNote | null>(2);
 		const featuredNotes = await Promise.all(items
-			.filter(item => getApType(item) === 'Note')	// TODO: Noteでなくてもいいかも
-			.slice(0, 5)
 			.map(item => limit(() => this.apNoteService.resolveNote(item, {
 				resolver: _resolver,
 				sentFrom: new URL(user.uri),
@@ -775,7 +807,6 @@ export class ApPersonService implements OnModuleInit {
 	 * @param src 移行元アカウント（リモートかつupdatePerson後である必要がある、というかこれ自体がupdatePersonで呼ばれる前提）
 	 * @param movePreventUris ここに列挙されたURIにsrc.movedToUriが含まれる場合、移行処理はしない（無限ループ防止）
 	 */
-	@bindThis
 	private async processRemoteMove(src: MiRemoteUser, movePreventUris: string[] = []): Promise<string> {
 		if (!src.movedToUri) return 'skip: no movedToUri';
 		if (src.uri === src.movedToUri) return 'skip: movedTo itself (src)'; // ？？？
@@ -820,7 +851,6 @@ export class ApPersonService implements OnModuleInit {
 		return 'ok';
 	}
 
-	@bindThis
 	private async isPublicCollection(collection: string | ICollection | IOrderedCollection | undefined, resolver: Resolver): Promise<boolean> {
 		if (collection) {
 			const resolved = await resolver.resolveCollection(collection);

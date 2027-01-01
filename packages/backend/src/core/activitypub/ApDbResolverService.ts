@@ -12,7 +12,6 @@ import type { MiUserPublickey } from '@/models/UserPublickey.js';
 import { CacheService } from '@/core/CacheService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import type { MiNote } from '@/models/Note.js';
-import { bindThis } from '@/decorators.js';
 import { MiLocalUser, MiRemoteUser } from '@/models/User.js';
 import { getApId } from './type.js';
 import { ApPersonService } from './models/ApPersonService.js';
@@ -61,7 +60,6 @@ export class ApDbResolverService implements OnApplicationShutdown {
 		this.publicKeyByUserIdCache = new MemoryKVCache<MiUserPublickey>(1000 * 60 * 60 * 12); // 12h
 	}
 
-	@bindThis
 	public parseUri(value: string | IObject): UriParseResult {
 		const separator = '/';
 
@@ -82,7 +80,6 @@ export class ApDbResolverService implements OnApplicationShutdown {
 	/**
 	 * AP Note => Misskey Note in DB
 	 */
-	@bindThis
 	public async getNoteFromApId(value: string | IObject): Promise<MiNote | null> {
 		const parsed = this.parseUri(value);
 
@@ -102,7 +99,6 @@ export class ApDbResolverService implements OnApplicationShutdown {
 	/**
 	 * AP Person => Misskey User in DB
 	 */
-	@bindThis
 	public async getUserFromApId(value: string | IObject): Promise<MiLocalUser | MiRemoteUser | null> {
 		const parsed = this.parseUri(value);
 
@@ -124,7 +120,6 @@ export class ApDbResolverService implements OnApplicationShutdown {
 	/**
 	 * AP KeyId => Misskey User and Key
 	 */
-	@bindThis
 	public async getAuthUserFromKeyId(keyId: string): Promise<{
 		user: MiRemoteUser;
 		key: MiUserPublickey;
@@ -149,7 +144,6 @@ export class ApDbResolverService implements OnApplicationShutdown {
 	/**
 	 * AP Actor id => Misskey User and Key
 	 */
-	@bindThis
 	public async getAuthUserFromApId(uri: string): Promise<{
 		user: MiRemoteUser;
 		key: MiUserPublickey | null;
@@ -168,13 +162,11 @@ export class ApDbResolverService implements OnApplicationShutdown {
 		};
 	}
 
-	@bindThis
 	public dispose(): void {
 		this.publicKeyCache.dispose();
 		this.publicKeyByUserIdCache.dispose();
 	}
 
-	@bindThis
 	public onApplicationShutdown(signal?: string | undefined): void {
 		this.dispose();
 	}

@@ -16,7 +16,6 @@ import type { Config } from '@/config.js';
 import { getIpHash } from '@/misc/get-ip-hash.js';
 import type { MiLocalUser, MiUser } from '@/models/User.js';
 import { IdService } from '@/core/IdService.js';
-import { bindThis } from '@/decorators.js';
 import { WebAuthnService } from '@/core/WebAuthnService.js';
 import Logger from '@/logger.js';
 import { LoggerService } from '@/core/LoggerService.js';
@@ -51,7 +50,6 @@ export class SigninWithPasskeyApiService {
 		this.logger = this.loggerService.getLogger('PasskeyAuth');
 	}
 
-	@bindThis
 	public async signin(
 		request: FastifyRequest<{
 			Body: {
@@ -150,7 +148,7 @@ export class SigninWithPasskeyApiService {
 			host: IsNull(),
 		}) as MiLocalUser | null;
 
-		if (user == null) {
+		if (user == null || user.isDeleted) {
 			return error(403, {
 				id: '652f899f-66d4-490e-993e-6606c8ec04c3',
 			});

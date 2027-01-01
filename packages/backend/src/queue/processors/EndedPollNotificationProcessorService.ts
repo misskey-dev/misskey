@@ -9,7 +9,6 @@ import type { PollVotesRepository, NotesRepository } from '@/models/_.js';
 import type Logger from '@/logger.js';
 import { CacheService } from '@/core/CacheService.js';
 import { NotificationService } from '@/core/NotificationService.js';
-import { bindThis } from '@/decorators.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import type * as Bull from 'bullmq';
 import type { EndedPollNotificationJobData } from '../types.js';
@@ -32,9 +31,15 @@ export class EndedPollNotificationProcessorService {
 		this.logger = this.queueLoggerService.logger.createSubLogger('ended-poll-notification');
 	}
 
-	@bindThis
 	public async process(job: Bull.Job<EndedPollNotificationJobData>): Promise<void> {
-		const note = await this.notesRepository.findOneBy({ id: job.data.noteId });
+		// ワードミュート判定のためにリプライ先・リノート先も取得する
+		const note = await this.notesRepository.findOne({
+			where: { id: job.data.noteId },
+			relations: {
+				reply: true,
+				renote: true,
+			},
+		});
 		if (note == null || !note.hasPoll) {
 			return;
 		}
@@ -53,7 +58,7 @@ export class EndedPollNotificationProcessorService {
 			if (profile.userHost === null) {
 				this.notificationService.createNotification(userId, 'pollEnded', {
 					noteId: note.id,
-				});
+				}, null, note);
 			}
 		}
 	}

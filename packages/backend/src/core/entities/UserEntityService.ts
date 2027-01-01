@@ -39,7 +39,6 @@ import type {
 	UserSecurityKeysRepository,
 	UsersRepository,
 } from '@/models/_.js';
-import { bindThis } from '@/decorators.js';
 import { RoleService } from '@/core/RoleService.js';
 import { ApPersonService } from '@/core/activitypub/models/ApPersonService.js';
 import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
@@ -165,7 +164,6 @@ export class UserEntityService implements OnModuleInit {
 	public isLocalUser = isLocalUser;
 	public isRemoteUser = isRemoteUser;
 
-	@bindThis
 	public async getRelation(me: MiUser['id'], target: MiUser['id']): Promise<UserRelation> {
 		const [
 			following,
@@ -239,7 +237,6 @@ export class UserEntityService implements OnModuleInit {
 		};
 	}
 
-	@bindThis
 	public async getRelations(me: MiUser['id'], targets: MiUser['id'][]): Promise<Map<MiUser['id'], UserRelation>> {
 		const [
 			followers,
@@ -313,7 +310,6 @@ export class UserEntityService implements OnModuleInit {
 		);
 	}
 
-	@bindThis
 	public async getHasUnreadAntenna(userId: MiUser['id']): Promise<boolean> {
 		/*
 		const myAntennas = (await this.antennaService.getAntennas()).filter(a => a.userId === userId);
@@ -330,7 +326,6 @@ export class UserEntityService implements OnModuleInit {
 		return false; // TODO
 	}
 
-	@bindThis
 	public async getNotificationsInfo(userId: MiUser['id']): Promise<{
 		hasUnread: boolean;
 		unreadCount: number;
@@ -361,7 +356,6 @@ export class UserEntityService implements OnModuleInit {
 		return response;
 	}
 
-	@bindThis
 	public async getHasPendingReceivedFollowRequest(userId: MiUser['id']): Promise<boolean> {
 		const count = await this.followRequestsRepository.countBy({
 			followeeId: userId,
@@ -370,7 +364,6 @@ export class UserEntityService implements OnModuleInit {
 		return count > 0;
 	}
 
-	@bindThis
 	public getOnlineStatus(user: MiUser): 'unknown' | 'online' | 'active' | 'offline' {
 		if (user.hideOnlineStatus) return 'unknown';
 		if (user.lastActiveDate == null) return 'unknown';
@@ -382,7 +375,6 @@ export class UserEntityService implements OnModuleInit {
 		);
 	}
 
-	@bindThis
 	public getIdenticonUrl(user: MiUser): string {
 		if ((user.host == null || user.host === this.config.host) && user.username.includes('.') && this.meta.iconUrl) { // ローカルのシステムアカウントの場合
 			return this.meta.iconUrl;
@@ -391,13 +383,11 @@ export class UserEntityService implements OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public getUserUri(user: MiLocalUser | MiPartialLocalUser | MiRemoteUser | MiPartialRemoteUser): string {
 		return this.isRemoteUser(user)
 			? user.uri : this.genLocalUserUri(user.id);
 	}
 
-	@bindThis
 	public genLocalUserUri(userId: string): string {
 		return `${this.config.url}/users/${userId}`;
 	}
@@ -668,13 +658,25 @@ export class UserEntityService implements OnModuleInit {
 	): Promise<Packed<S>[]> {
 		// -- IDのみの要素を補完して完全なエンティティ一覧を作る
 
-		const _users = users.filter((user): user is MiUser => typeof user !== 'string');
-		if (_users.length !== users.length) {
-			_users.push(
-				...await this.usersRepository.findBy({
-					id: In(users.filter((user): user is string => typeof user === 'string')),
-				}),
-			);
+		// DBからの取得結果は順序が保証されないため、引数で渡された順序に並べ直す
+		const idsToFetch = new Set(users.filter((user): user is string => typeof user === 'string'));
+		const fetchedUsers = idsToFetch.size > 0
+			? new Map((await this.usersRepository.findBy({ id: In([...idsToFetch]) })).map(u => [u.id, u]))
+			: new Map<MiUser['id'], MiUser>();
+
+		const _users: MiUser[] = [];
+		for (const user of users) {
+			if (typeof user !== 'string') {
+				_users.push(user);
+				continue;
+			}
+
+			const fetchedUser = fetchedUsers.get(user);
+			if (fetchedUser != null) {
+				_users.push(fetchedUser);
+				// 同じIDが複数回指定されても結果に含めるのは1回だけ
+				fetchedUsers.delete(user);
+			}
 		}
 		const _userIds = _users.map(u => u.id);
 

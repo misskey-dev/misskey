@@ -6,8 +6,7 @@
 import { Inject, Injectable, Scope } from '@nestjs/common';
 import type { ClipsRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
-import type { GlobalEvents } from '@/core/GlobalEventService.js';
+import type { GlobalEvents } from '@/core/GlobalEventPublishService.js';
 import type { JsonObject } from '@/misc/json-value.js';
 import Channel, { type ChannelRequest } from '../channel.js';
 import { REQUEST } from '@nestjs/core';
@@ -29,7 +28,6 @@ export class ClipChannel extends Channel {
 		super(request);
 	}
 
-	@bindThis
 	public async init(params: JsonObject): Promise<boolean> {
 		if (typeof params.clipId !== 'string') return false;
 		this.clipId = params.clipId;
@@ -44,14 +42,12 @@ export class ClipChannel extends Channel {
 		return true;
 	}
 
-	@bindThis
-	private onEvent(data: GlobalEvents['clip']['payload']) {
+	private readonly onEvent = (data: GlobalEvents['clip']['payload']) => {
 		if (data.type === 'updated' || data.type === 'deleted') {
 			this.send(data.type, null);
 		}
-	}
+	};
 
-	@bindThis
 	public dispose() {
 		// Unsubscribe events
 		this.subscriber.off(`clipStream:${this.clipId}`, this.onEvent);

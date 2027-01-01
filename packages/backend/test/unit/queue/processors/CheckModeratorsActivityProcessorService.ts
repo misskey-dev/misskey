@@ -6,7 +6,6 @@
 import { describe, expect, test, beforeAll, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import type { Mocked } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
-import * as lolex from '@sinonjs/fake-timers';
 import { CheckModeratorsActivityProcessorService } from '@/queue/processors/CheckModeratorsActivityProcessorService.js';
 import { MiSystemWebhook, MiUser, MiUserProfile, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
@@ -31,7 +30,6 @@ function daysAgo(days: number, offsetMs = 0): Date {
 
 describe('CheckModeratorsActivityProcessorService', () => {
 	let app: TestingModule;
-	let clock: lolex.Clock;
 	let service: CheckModeratorsActivityProcessorService;
 
 	// --------------------------------------------------------------------------------------
@@ -147,12 +145,7 @@ describe('CheckModeratorsActivityProcessorService', () => {
 	});
 
 	beforeEach(async () => {
-		clock = lolex.install({
-			// https://github.com/sinonjs/sinon/issues/2620
-			toFake: Object.keys(lolex.timers).filter((key) => !['nextTick', 'queueMicrotask'].includes(key)) as lolex.FakeMethod[],
-			now: new Date(baseDate),
-			shouldClearNativeTimers: true,
-		});
+		vi.useFakeTimers({ now: new Date(baseDate) });
 
 		systemWebhook1 = crateSystemWebhook({ on: ['inactiveModeratorsWarning'] });
 		systemWebhook2 = crateSystemWebhook({ on: ['inactiveModeratorsWarning', 'inactiveModeratorsInvitationOnlyChanged'] });
@@ -165,7 +158,7 @@ describe('CheckModeratorsActivityProcessorService', () => {
 	});
 
 	afterEach(async () => {
-		clock.uninstall();
+		vi.useRealTimers();
 		await usersRepository.createQueryBuilder().delete().execute();
 		await userProfilesRepository.createQueryBuilder().delete().execute();
 		roleService.getModerators.mockReset();
