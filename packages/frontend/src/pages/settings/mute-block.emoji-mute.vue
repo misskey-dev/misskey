@@ -69,7 +69,7 @@ function add(ev: PointerEvent) {
 }
 
 function onEmojiClick(ev: PointerEvent, emoji: string) {
-	const menuItems : MenuItem[] = [{
+	const menuItems: MenuItem[] = [{
 		type: 'label',
 		text: emoji,
 	}, {

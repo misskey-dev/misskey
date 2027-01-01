@@ -20,7 +20,7 @@ export type ThemeValue = Color | Func | RefProp | RefConst | Css | Default;
 
 export type ThemeViewModel = [ string, ThemeValue ][];
 
-export const fromThemeString = (str?: string) : ThemeValue => {
+export const fromThemeString = (str?: string): ThemeValue => {
 	if (!str) return null;
 	if (str.startsWith(':')) {
 		const parts = str.slice(1).split('<');
