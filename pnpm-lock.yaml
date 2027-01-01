@@ -237,8 +237,8 @@ importers:
         version: 8.2.3
     devDependencies:
       '@misskey-dev/oxlint-fmt-config':
-        specifier: 0.2.0
-        version: 0.2.0(@stylistic/eslint-plugin@6.1.1(oxlint@1.91.0(oxlint-tsgolint@7.1.2000)))(oxlint-tsgolint@7.1.2000)(oxlint@1.91.0(oxlint-tsgolint@7.1.2000))
+        specifier: 0.2.1
+        version: 0.2.1(@stylistic/eslint-plugin@6.1.1(oxlint@1.91.0(oxlint-tsgolint@7.1.2000)))(oxlint-tsgolint@7.1.2000)(oxlint@1.91.0(oxlint-tsgolint@7.1.2000))
       '@stylistic/eslint-plugin':
         specifier: 6.1.1
         version: 6.1.1(oxlint@1.91.0(oxlint-tsgolint@7.1.2000))
@@ -2198,8 +2198,8 @@ packages:
   '@misskey-dev/emoji-data@17.0.3':
     resolution: {integrity: sha512-RmW0C2A1Zxn7DTYVCOhMDyCyyXYJLBc5GIEuhcufaqF0Gxw9+gIwaitCI3OUWnR928XnDwvvaizhJSjvIEF+2Q==}
 
-  '@misskey-dev/oxlint-fmt-config@0.2.0':
-    resolution: {integrity: sha512-4DOMAR7sDylGcgdw2D8Trq2MgBA9ikAggwlK9rp0pLGLIlUc03yLHoP97y4BSdUujfFg9Ff90KRMrkJEYfEwFA==}
+  '@misskey-dev/oxlint-fmt-config@0.2.1':
+    resolution: {integrity: sha512-sUwg4S5TGGjnKgyq5BTQjorn3e8Upq7L3NsnJDboa+mxdVIQ9IcY166ecz10SGqnD/rgAMYJ3U1SgG8exr61HQ==}
     peerDependencies:
       '@stylistic/eslint-plugin': ^6
       oxlint: ^1
@@ -8692,7 +8692,7 @@ snapshots:
 
   '@misskey-dev/emoji-data@17.0.3': {}
 
-  '@misskey-dev/oxlint-fmt-config@0.2.0(@stylistic/eslint-plugin@6.1.1(oxlint@1.91.0(oxlint-tsgolint@7.1.2000)))(oxlint-tsgolint@7.1.2000)(oxlint@1.91.0(oxlint-tsgolint@7.1.2000))':
+  '@misskey-dev/oxlint-fmt-config@0.2.1(@stylistic/eslint-plugin@6.1.1(oxlint@1.91.0(oxlint-tsgolint@7.1.2000)))(oxlint-tsgolint@7.1.2000)(oxlint@1.91.0(oxlint-tsgolint@7.1.2000))':
     dependencies:
       oxlint: 1.91.0(oxlint-tsgolint@7.1.2000)
     optionalDependencies:
