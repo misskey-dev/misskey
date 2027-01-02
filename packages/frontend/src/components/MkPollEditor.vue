@@ -26,12 +26,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #label>{{ i18n.ts._poll.expiration }}</template>
 			</MkSelect>
 			<section v-if="expiration === 'at'">
-				<MkInput v-model="atDate" small type="date" class="input">
+				<MkDateTimeInput v-model="atDate" small required type="date" class="input">
 					<template #label>{{ i18n.ts._poll.deadlineDate }}</template>
-				</MkInput>
-				<MkInput v-model="atTime" small type="time" class="input">
+				</MkDateTimeInput>
+				<MkDateTimeInput v-model="atTime" small required type="time" class="input">
 					<template #label>{{ i18n.ts._poll.deadlineTime }}</template>
-				</MkInput>
+				</MkDateTimeInput>
 			</section>
 			<section v-else-if="expiration === 'after'">
 				<MkInput v-model="after" small type="number" :min="1" class="input">
@@ -50,7 +50,9 @@ import MkInput from './MkInput.vue';
 import MkSelect from './MkSelect.vue';
 import MkSwitch from './MkSwitch.vue';
 import MkButton from './MkButton.vue';
-import { formatDateTimeString } from '@/utility/format-time-string.js';
+import MkDateTimeInput from './MkDateTimeInput.vue';
+import { dateTimeInputValueToDate, dateToDateTimeInputValue } from '@/utility/date-time-input.js';
+import type { MkDateTimeInputDateObject, MkDateTimeInputTimeObject } from '@/utility/date-time-input.js';
 import { addTime } from '@/utility/time.js';
 import { i18n } from '@/i18n.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
@@ -82,8 +84,8 @@ const {
 	],
 	initialValue: 'infinite',
 });
-const atDate = ref(formatDateTimeString(addTime(new Date(), 1, 'day'), 'yyyy-MM-dd'));
-const atTime = ref('00:00');
+const atDate = ref<MkDateTimeInputDateObject | null>(dateToDateTimeInputValue('date', addTime(new Date(), 1, 'day')));
+const atTime = ref<MkDateTimeInputTimeObject | null>({ hour: 0, minute: 0 });
 const after = ref(0);
 const {
 	model: unit,
@@ -101,8 +103,8 @@ const {
 if (props.modelValue.expiresAt) {
 	expiration.value = 'at';
 	const expiresAt = new Date(props.modelValue.expiresAt);
-	atDate.value = formatDateTimeString(expiresAt, 'yyyy-MM-dd');
-	atTime.value = formatDateTimeString(expiresAt, 'HH:mm');
+	atDate.value = dateToDateTimeInputValue('date', expiresAt);
+	atTime.value = dateToDateTimeInputValue('time', expiresAt);
 } else if (typeof props.modelValue.expiredAfter === 'number') {
 	expiration.value = 'after';
 	after.value = props.modelValue.expiredAfter / 1000;
@@ -128,7 +130,11 @@ function remove(i: number) {
 
 function get(): PollEditorModelValue {
 	const calcAt = () => {
-		return new Date(`${atDate.value} ${atTime.value}`).getTime();
+		if (atDate.value == null) return null;
+		return dateTimeInputValueToDate({
+			...atDate.value,
+			...(atTime.value ?? { hour: 0, minute: 0 }),
+		}).getTime();
 	};
 
 	const calcAfter = () => {

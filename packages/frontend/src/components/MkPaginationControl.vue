@@ -25,13 +25,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template #prefix><i class="ti ti-search"></i></template>
 	</MkInput>
 
-	<MkInput
+	<MkDateTimeInput
 		v-if="date != null"
 		type="date"
-		:modelValue="formatDateTimeString(new Date(date), 'yyyy-MM-dd')"
-		@update:modelValue="date = new Date($event).getTime()"
+		required
+		:modelValue="dateToDateTimeInputValue('date', new Date(date))"
+		@update:modelValue="date = $event != null ? dateTimeInputValueToDate($event).getTime() : date"
 	>
-	</MkInput>
+	</MkDateTimeInput>
 
 	<slot v-if="filterOpened"></slot>
 </div>
@@ -44,7 +45,8 @@ import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';
 import MkSelect from '@/components/MkSelect.vue';
 import MkInput from '@/components/MkInput.vue';
-import { formatDateTimeString } from '@/utility/format-time-string.js';
+import MkDateTimeInput from '@/components/MkDateTimeInput.vue';
+import { dateTimeInputValueToDate, dateToDateTimeInputValue } from '@/utility/date-time-input.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 
 const props = withDefaults(defineProps<{

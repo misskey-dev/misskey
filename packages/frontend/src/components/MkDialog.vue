@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i :class="icon"></i>
 		</div>
 		<div
-			v-else-if="!input && !select"
+			v-else-if="!input && !dateTimeInput && !select"
 			:class="[$style.icon]"
 		>
 			<MkSystemIcon v-if="type === 'success'" :class="$style.iconInner" style="width: 45px;" type="success"/>
@@ -29,10 +29,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span v-else-if="okButtonDisabledReason === 'charactersBelow'" v-text="i18n.tsx._dialog.charactersBelow({ current: (inputValue as string)?.length ?? 0, min: input.minLength ?? 'NaN' })"></span>
 			</template>
 		</MkInput>
+		<MkDateTimeInput
+			v-if="dateTimeInput"
+			v-model="dateTimeInputValue"
+			autofocus
+			:type="dateTimeInput.type"
+			:min="dateTimeInput.min"
+			:max="dateTimeInput.max"
+			:required="dateTimeInput.required"
+		/>
 		<MkSelect v-if="select" v-model="selectedValue" :items="selectDef" autofocus></MkSelect>
 		<div v-if="(showOkButton || showCancelButton) && !actions" :class="$style.buttons">
-			<MkButton v-if="showOkButton" data-testid="modal-dialog-ok" inline primary rounded :autofocus="!input && !select" :disabled="okButtonDisabledReason != null" @click="ok">{{ okText ?? ((showCancelButton || input || select) ? i18n.ts.ok : i18n.ts.gotIt) }}</MkButton>
-			<MkButton v-if="showCancelButton || input || select" data-testid="modal-dialog-cancel" inline rounded @click="cancel">{{ cancelText ?? i18n.ts.cancel }}</MkButton>
+			<MkButton v-if="showOkButton" data-testid="modal-dialog-ok" inline primary rounded :autofocus="!input && !dateTimeInput && !select" :disabled="isOkButtonDisabled" @click="ok">{{ okText ?? ((showCancelButton || input || dateTimeInput || select) ? i18n.ts.ok : i18n.ts.gotIt) }}</MkButton>
+			<MkButton v-if="showCancelButton || input || dateTimeInput || select" data-testid="modal-dialog-cancel" inline rounded @click="cancel">{{ cancelText ?? i18n.ts.cancel }}</MkButton>
 		</div>
 		<div v-if="actions" :class="$style.buttons">
 			<MkButton v-for="action in actions" :key="action.text" inline rounded :primary="action.primary" :danger="action.danger" @click="() => { action.callback(); modal?.close(); }">{{ action.text }}</MkButton>
@@ -42,7 +51,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts">
-export type Result = string | number | true | null;
+import type { MkDateTimeInputType, MkDateTimeInputValue } from '@/utility/date-time-input.js';
+
+export type Result = string | number | true | null | MkDateTimeInputValue<MkDateTimeInputType>;
 export type MkDialogReturnType<T = Result> = { canceled: true, result: undefined } | { canceled: false, result: T };
 </script>
 
@@ -51,6 +62,8 @@ import { ref, useTemplateRef, computed } from 'vue';
 import MkModal from '@/components/MkModal.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
+import MkDateTimeInput from '@/components/MkDateTimeInput.vue';
+import { isDateTimeInputValueInRange } from '@/utility/date-time-input.js';
 import MkSelect from '@/components/MkSelect.vue';
 import type { MkSelectItem } from '@/components/MkSelect.vue';
 import type { OptionValue } from '@/types/option-value.js';
@@ -58,12 +71,21 @@ import { useMkSelect } from '@/composables/use-mkselect.js';
 import { i18n } from '@/i18n.js';
 
 type Input = {
-	type?: 'text' | 'number' | 'password' | 'email' | 'url' | 'date' | 'time' | 'search' | 'datetime-local';
+	// 日付・時刻は dateTimeInput を使う
+	type?: 'text' | 'number' | 'password' | 'email' | 'url' | 'search';
 	placeholder?: string | null;
 	autocomplete?: string;
 	default: string | number | null;
 	minLength?: number;
 	maxLength?: number;
+};
+
+type DateTimeInput = {
+	type: MkDateTimeInputType;
+	default: MkDateTimeInputValue<MkDateTimeInputType> | null;
+	min?: MkDateTimeInputValue<MkDateTimeInputType>;
+	max?: MkDateTimeInputValue<MkDateTimeInputType>;
+	required?: boolean;
 };
 
 type Select = {
@@ -76,6 +98,7 @@ const props = withDefaults(defineProps<{
 	title?: string;
 	text?: string;
 	input?: Input;
+	dateTimeInput?: DateTimeInput;
 	select?: Select;
 	icon?: string;
 	actions?: {
@@ -104,6 +127,7 @@ const emit = defineEmits<{
 const modal = useTemplateRef('modal');
 
 const inputValue = ref<string | number | null>(props.input?.default ?? null);
+const dateTimeInputValue = ref<MkDateTimeInputValue<MkDateTimeInputType> | null>(props.dateTimeInput?.default ?? null);
 
 const okButtonDisabledReason = computed<null | 'charactersExceeded' | 'charactersBelow'>(() => {
 	if (props.input) {
@@ -120,6 +144,14 @@ const okButtonDisabledReason = computed<null | 'charactersExceeded' | 'character
 	}
 
 	return null;
+});
+
+const isOkButtonDisabled = computed(() => {
+	if (okButtonDisabledReason.value != null) return true;
+	if (props.dateTimeInput?.required && dateTimeInputValue.value == null) return true;
+	// 入力欄は範囲外の値を反映しないため、ここで範囲外になるのは初期値が範囲外の場合のみ
+	if (props.dateTimeInput && !isDateTimeInputValueInRange(props.dateTimeInput.type, dateTimeInputValue.value, props.dateTimeInput.min, props.dateTimeInput.max)) return true;
+	return false;
 });
 
 const {
@@ -144,6 +176,7 @@ async function ok() {
 
 	const result =
 		props.input ? inputValue.value :
+		props.dateTimeInput ? dateTimeInputValue.value :
 		props.select ? selectedValue.value :
 		true;
 	done(false, result);

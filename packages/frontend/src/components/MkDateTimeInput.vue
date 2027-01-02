@@ -1,0 +1,289 @@
+<!--
+SPDX-FileCopyrightText: syuilo and misskey-project
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
+<template>
+<div>
+	<div :class="$style.label" @click="focus"><slot name="label"></slot></div>
+	<div
+		ref="container"
+		tabindex="0"
+		:class="[$style.input, { [$style.inline]: inline, [$style.disabled]: disabled, [$style.focused]: focused || opening }]"
+		@focus="focused = true"
+		@blur="focused = false"
+		@mousedown.prevent="show"
+		@keydown.space.enter="show"
+	>
+		<div ref="prefixEl" :class="$style.prefix"><slot name="prefix"></slot></div>
+		<div
+			ref="inputEl"
+			v-adaptive-border
+			tabindex="-1"
+			:class="$style.inputCore"
+			:disabled="disabled"
+			:required="required"
+			:readonly="readonly"
+			:placeholder="placeholder"
+			@mousedown.prevent="() => {}"
+			@keydown.prevent="() => {}"
+		>
+			<div style="pointer-events: none;">{{ currentValueText ?? '' }}</div>
+			<div style="display: none;">
+				<slot></slot>
+			</div>
+		</div>
+		<div ref="suffixEl" :class="$style.suffix"><i class="ti ti-chevron-down" :class="[$style.chevron, { [$style.chevronOpening]: opening }]"></i></div>
+	</div>
+	<div :class="$style.caption"><slot name="caption"></slot></div>
+
+	<MkButton v-if="manualSave && changed" primary :class="$style.save" @click="update"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
+</div>
+</template>
+
+<script lang="ts" setup generic="T extends MkDateTimeInputType">
+import { onMounted, nextTick, ref, computed, toRefs, useTemplateRef, watch, defineAsyncComponent } from 'vue';
+import { i18n } from '@/i18n.js';
+import { useInterval } from '@@/js/use-interval.js';
+import { getHTMLElementOrNull } from '@/utility/get-dom-node-or-null.js';
+import MkButton from '@/components/MkButton.vue';
+import * as os from '@/os.js';
+import { formatDateTimeInputValue, isDateTimeInputValueInRange, isSameDateTimeInputValue } from '@/utility/date-time-input.js';
+import type { MkDateTimeInputType, MkDateTimeInputValue } from '@/utility/date-time-input.js';
+
+const props = defineProps<{
+	type: T;
+	min?: MkDateTimeInputValue<T>;
+	max?: MkDateTimeInputValue<T>;
+	required?: boolean;
+	readonly?: boolean;
+	disabled?: boolean;
+	placeholder?: string;
+	autofocus?: boolean;
+	inline?: boolean;
+	small?: boolean;
+	large?: boolean;
+	manualSave?: boolean;
+}>();
+
+const model = defineModel<MkDateTimeInputValue<T> | null>({ required: true });
+const value = ref(model.value);
+const changed = computed(() => !isSameDateTimeInputValue<T>(model.value, value.value as MkDateTimeInputValue<T> | null));
+
+watch(model, (to, from) => {
+	if (isSameDateTimeInputValue<T>(to, from)) return;
+	value.value = to;
+});
+
+watch(value, () => {
+	if (!props.manualSave) {
+		model.value = value.value;
+	}
+});
+
+function update() {
+	model.value = value.value;
+}
+
+const { autofocus } = toRefs(props);
+const focused = ref(false);
+const opening = ref(false);
+const currentValueText = computed<string | null>(() => formatDateTimeInputValue(props.type, value.value as MkDateTimeInputValue<T> | null));
+
+const inputEl = useTemplateRef('inputEl');
+const prefixEl = useTemplateRef('prefixEl');
+const suffixEl = useTemplateRef('suffixEl');
+const container = useTemplateRef('container');
+const height =
+	props.small ? 33 :
+	props.large ? 39 :
+	36;
+
+const focus = () => container.value?.focus();
+
+// このコンポーネントが作成された時、非表示状態である場合がある
+// 非表示状態だと要素の幅などは0になってしまうので、定期的に計算する
+useInterval(() => {
+	if (inputEl.value == null) return;
+
+	if (prefixEl.value) {
+		if (prefixEl.value.offsetWidth) {
+			inputEl.value.style.paddingLeft = prefixEl.value.offsetWidth + 'px';
+		}
+	}
+	if (suffixEl.value) {
+		if (suffixEl.value.offsetWidth) {
+			inputEl.value.style.paddingRight = suffixEl.value.offsetWidth + 'px';
+		}
+	}
+}, 100, {
+	immediate: true,
+	afterMounted: true,
+});
+
+function show() {
+	if (opening.value || props.disabled || props.readonly) return;
+	focus();
+
+	opening.value = true;
+
+	const { dispose } = os.popup(defineAsyncComponent(() => import('./MkDateTimeInput.dialog.vue')), {
+		initialValue: value.value,
+		type: props.type,
+		min: props.min,
+		max: props.max,
+		required: props.required,
+		width: container.value?.offsetWidth,
+		anchorElement: container.value || null,
+		returnFocusTo: getHTMLElementOrNull(container.value) ?? getHTMLElementOrNull(window.document.activeElement),
+	}, {
+		chosen: (newValue) => {
+			// 範囲外の値はダイアログ側で警告するのみとし、入力欄には反映しない (最後に範囲内だった値のままにする)
+			if (!isDateTimeInputValueInRange(props.type, newValue as MkDateTimeInputValue<T> | null, props.min, props.max)) return;
+			value.value = newValue;
+		},
+		closing: () => {
+			opening.value = false;
+		},
+		closed: () => {
+			dispose();
+		},
+	});
+}
+
+onMounted(() => {
+	nextTick(() => {
+		if (autofocus.value) {
+			focus();
+		}
+	});
+});
+</script>
+
+<style lang="scss" module>
+.label {
+	font-size: 0.85em;
+	padding: 0 0 8px 0;
+	user-select: none;
+
+	&:empty {
+		display: none;
+	}
+}
+
+.caption {
+	font-size: 0.85em;
+	padding: 8px 0 0 0;
+	color: color(from var(--MI_THEME-fg) srgb r g b / 0.75);
+
+	&:empty {
+		display: none;
+	}
+}
+
+.input {
+	position: relative;
+	cursor: pointer;
+
+	&.inline {
+		display: inline-block;
+		margin: 0;
+	}
+
+	&.focused {
+		> .inputCore {
+			border-color: var(--MI_THEME-accent) !important;
+			//box-shadow: 0 0 0 4px var(--MI_THEME-focus);
+		}
+	}
+
+	&.disabled {
+		opacity: 0.7;
+
+		&,
+		> .inputCore {
+			cursor: not-allowed !important;
+		}
+	}
+
+	&:focus {
+		outline: none;
+	}
+
+	&:hover {
+		> .inputCore {
+			border-color: var(--MI_THEME-inputBorderHover) !important;
+		}
+	}
+}
+
+.inputCore {
+	appearance: none;
+	-webkit-appearance: none;
+	display: flex;
+	align-items: center;
+	height: v-bind("height + 'px'");
+	width: 100%;
+	margin: 0;
+	padding: 0 12px;
+	font: inherit;
+	font-weight: normal;
+	font-size: 1em;
+	color: var(--MI_THEME-fg);
+	background: var(--MI_THEME-panel);
+	border: solid 1px var(--MI_THEME-panel);
+	border-radius: 6px;
+	outline: none;
+	box-shadow: none;
+	box-sizing: border-box;
+	transition: border-color 0.1s ease-out;
+	cursor: pointer;
+	pointer-events: none;
+	user-select: none;
+}
+
+.prefix,
+.suffix {
+	display: flex;
+	align-items: center;
+	position: absolute;
+	z-index: 1;
+	top: 0;
+	padding: 0 12px;
+	font-size: 1em;
+	height: v-bind("height + 'px'");
+	min-width: 16px;
+	max-width: 150px;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	box-sizing: border-box;
+	pointer-events: none;
+
+	&:empty {
+		display: none;
+	}
+}
+
+.prefix {
+	left: 0;
+	padding-right: 6px;
+}
+
+.suffix {
+	right: 0;
+	padding-left: 6px;
+}
+
+.save {
+	margin: 8px 0 0 0;
+}
+
+.chevron {
+	transition: transform 0.1s ease-out;
+}
+
+.chevronOpening {
+	transform: rotateX(180deg);
+}
+</style>
