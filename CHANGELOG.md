@@ -24,6 +24,8 @@
 ### Client
 - Fix: 2026.12.1でMisskey Webが起動できないことがある問題を修正
 - Fix: サーバーのデフォルトテーマにidが無い場合、リロード後にコントロールパネルのチャートなどが表示されない問題や、ダークモードを切り替えてもテーマが切り替わらない問題を修正
+- Fix: Misskeyを一時的に閉じてから再度開いたときに、WebSocketが再接続されないことがある問題を修正  
+  (Cherry-picked from https://github.com/shiroha-a/misskey-ts/commit/8eda4aa2d02a7d737951553f2b6304fc6a4e4f7c)
 
 ### Server
 -
@@ -230,6 +232,8 @@
 - Fix: サーバーの紹介にHTMLを使うとリンクプレビューの説明文にHTMLタグが表示される問題を修正
 - Fix: ルーム招待時にブロック状態を考慮するように
 
+### Misskey.js
+- Enhance: `Stream` に、WebSocket の再接続を行うための `reconnect()` メソッドを追加
 
 ## 2026.10.0
 
