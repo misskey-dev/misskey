@@ -27,6 +27,7 @@ import { makeHotkey } from '@/utility/hotkey.js';
 import { addCustomEmoji, removeCustomEmojis, updateCustomEmojis } from '@/custom-emojis.js';
 import { prefer } from '@/preferences.js';
 import { updateCurrentAccount } from '@/accounts.js';
+import { markNotificationsReadLocally } from '@/utility/notification-read.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { isBirthday } from '@/utility/is-birthday.js';
 
@@ -334,12 +335,7 @@ export async function mainBoot() {
 				updateCurrentAccount(i);
 			});
 
-			main.on('readAllNotifications', () => {
-				updateCurrentAccount({
-					hasUnreadNotification: false,
-					unreadNotificationsCount: 0,
-				});
-			});
+			main.on('readAllNotifications', markNotificationsReadLocally);
 
 			main.on('unreadNotification', () => {
 				const unreadNotificationsCount = ($i?.unreadNotificationsCount ?? 0) + 1;
