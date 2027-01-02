@@ -1404,16 +1404,13 @@ importers:
       eventemitter3:
         specifier: 5.0.4
         version: 5.0.4
-      matter-js:
-        specifier: 0.20.0
-        version: 0.20.0
+      planck:
+        specifier: 1.5.1
+        version: 1.5.1(stage-js@1.0.2)
       seedrandom:
         specifier: 3.0.5
         version: 3.0.5
     devDependencies:
-      '@types/matter-js':
-        specifier: 0.20.2
-        version: 0.20.2
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -6624,6 +6621,12 @@ packages:
     resolution: {integrity: sha512-JMnVgiv8G5AvScl8ybEDqFi3+bCmHBEaJgKQsLjl7v0aaZactd3dlHr63+zQYAoa+0DhLKnXKYl2PFKNz4QFAw==}
     engines: {node: '>=16.20.0'}
 
+  planck@1.5.1:
+    resolution: {integrity: sha512-x3nHPSyoNTAxN0v8UXrSwP0XVTG0e7JCENBVZljZ8PZOjbOo7aRHq2+fy+DOREDhfW52aq5GiwgIm+m8kIErKQ==}
+    engines: {node: '>=24.0'}
+    peerDependencies:
+      stage-js: ^1.0.0-alpha.12
+
   playwright-core@1.66.1:
     resolution: {integrity: sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==}
     engines: {node: '>=20'}
@@ -7342,6 +7345,10 @@ packages:
     resolution: {integrity: sha512-2p2KJZTSqQ/I3+HX42EpYOa2l3f8Erv8MWKsy2I9uf4wA7yFIkXRffYdsx86y6z4vHtV8u7g+pPlr8/4ouAxsQ==}
     engines: {node: '>=0.10.0'}
     hasBin: true
+
+  stage-js@1.0.2:
+    resolution: {integrity: sha512-EWTRBYlg7Qv9wGUao99/PfRe3KaiQqWmgSvTOXvaWnu1Jk/q/vV8yJVu6bi/3EqDZeMVnCPAjheba6OFc5k1GQ==}
+    engines: {node: '>=24.0'}
 
   standard-as-callback@2.1.0:
     resolution: {integrity: sha512-qoRRSyROncaz1z0mvYqIE4lCd9p2R90i6GxW3uZv5ucSu8tU7B5HXUP1gG8pVZsYNVaXjk8ClXHPttLyxAL48A==}
@@ -14294,6 +14301,10 @@ snapshots:
 
   pkce-challenge@6.0.2: {}
 
+  planck@1.5.1(stage-js@1.0.2):
+    dependencies:
+      stage-js: 1.0.2
+
   playwright-core@1.66.1: {}
 
   playwright@1.66.1:
@@ -15047,6 +15058,8 @@ snapshots:
       jsbn: 0.1.1
       safer-buffer: 2.1.2
       tweetnacl: 0.14.5
+
+  stage-js@1.0.2: {}
 
   standard-as-callback@2.1.0: {}
 

@@ -192,7 +192,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, onDeactivated, onMounted, onUnmounted, ref, shallowRef, watch, useTemplateRef } from 'vue';
-import * as Matter from 'matter-js';
 import * as Misskey from 'misskey-js';
 import { DropAndFusionGame } from 'misskey-bubble-game';
 import { useInterval } from '@@/js/use-interval.js';
@@ -213,12 +212,12 @@ import * as sound from '@/utility/sound.js';
 import MkRange from '@/components/MkRange.vue';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { prefer } from '@/preferences.js';
+import { BubbleGameRenderer } from '@/utility/bubble-game-renderer.js';
+import { startFixedTimestepLoop } from '@/utility/fixed-timestep-loop.js';
 
 type FrontendMonoDefinition = {
 	id: string;
 	img: string;
-	imgSizeX: number;
-	imgSizeY: number;
 	spriteScale: number;
 	sfxPitch: number;
 };
@@ -227,71 +226,51 @@ const NORAML_MONOS: FrontendMonoDefinition[] = [{
 	id: '9377076d-c980-4d83-bdaf-175bc58275b7',
 	sfxPitch: 0.25,
 	img: '/client-assets/drop-and-fusion/normal_monos/exploding_head.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 1.12,
 }, {
 	id: 'be9f38d2-b267-4b1a-b420-904e22e80568',
 	sfxPitch: 0.5,
 	img: '/client-assets/drop-and-fusion/normal_monos/face_with_symbols_on_mouth.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 1.12,
 }, {
 	id: 'beb30459-b064-4888-926b-f572e4e72e0c',
 	sfxPitch: 0.75,
 	img: '/client-assets/drop-and-fusion/normal_monos/cold_face.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 1.12,
 }, {
 	id: 'feab6426-d9d8-49ae-849c-048cdbb6cdf0',
 	sfxPitch: 1,
 	img: '/client-assets/drop-and-fusion/normal_monos/zany_face.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 1.12,
 }, {
 	id: 'd6d8fed6-6d18-4726-81a1-6cf2c974df8a',
 	sfxPitch: 1.5,
 	img: '/client-assets/drop-and-fusion/normal_monos/pleading_face.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 1.12,
 }, {
 	id: '249c728e-230f-4332-bbbf-281c271c75b2',
 	sfxPitch: 2,
 	img: '/client-assets/drop-and-fusion/normal_monos/face_with_open_mouth.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 1.12,
 }, {
 	id: '23d67613-d484-4a93-b71e-3e81b19d6186',
 	sfxPitch: 2.5,
 	img: '/client-assets/drop-and-fusion/normal_monos/smiling_face_with_sunglasses.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 1.12,
 }, {
 	id: '3cbd0add-ad7d-4685-bad0-29f6dddc0b99',
 	sfxPitch: 3,
 	img: '/client-assets/drop-and-fusion/normal_monos/grinning_squinting_face.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 1.12,
 }, {
 	id: '8f86d4f4-ee02-41bf-ad38-1ce0ae457fb5',
 	sfxPitch: 3.5,
 	img: '/client-assets/drop-and-fusion/normal_monos/smiling_face_with_hearts.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 1.12,
 }, {
 	id: '64ec4add-ce39-42b4-96cb-33908f3f118d',
 	sfxPitch: 4,
 	img: '/client-assets/drop-and-fusion/normal_monos/heart_suit.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 1.12,
 }];
 
@@ -299,71 +278,51 @@ const YEN_MONOS: FrontendMonoDefinition[] = [{
 	id: '880f9bd9-802f-4135-a7e1-fd0e0331f726',
 	sfxPitch: 0.25,
 	img: '/client-assets/drop-and-fusion/yen_monos/10000yen.png',
-	imgSizeX: 512,
-	imgSizeY: 256,
 	spriteScale: 0.97,
 }, {
 	id: 'e807beb6-374a-4314-9cc2-aa5f17d96b6b',
 	sfxPitch: 0.5,
 	img: '/client-assets/drop-and-fusion/yen_monos/5000yen.png',
-	imgSizeX: 512,
-	imgSizeY: 256,
 	spriteScale: 0.97,
 }, {
 	id: '033445b7-8f90-4fc9-beca-71a9e87cb530',
 	sfxPitch: 0.75,
 	img: '/client-assets/drop-and-fusion/yen_monos/2000yen.png',
-	imgSizeX: 512,
-	imgSizeY: 256,
 	spriteScale: 0.97,
 }, {
 	id: '410a09ec-5f7f-46f6-b26f-cbca4ccbd091',
 	sfxPitch: 1,
 	img: '/client-assets/drop-and-fusion/yen_monos/1000yen.png',
-	imgSizeX: 512,
-	imgSizeY: 256,
 	spriteScale: 0.97,
 }, {
 	id: '2aae82bc-3fa4-49ad-a6b5-94d888e809f5',
 	sfxPitch: 1.5,
 	img: '/client-assets/drop-and-fusion/yen_monos/500yen.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 0.97,
 }, {
 	id: 'a619bd67-d08f-4cc0-8c7e-c8072a4950cd',
 	sfxPitch: 2,
 	img: '/client-assets/drop-and-fusion/yen_monos/100yen.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 0.97,
 }, {
 	id: 'c1c5d8e4-17d6-4455-befd-12154d731faa',
 	sfxPitch: 2.5,
 	img: '/client-assets/drop-and-fusion/yen_monos/50yen.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 0.97,
 }, {
 	id: '7082648c-e428-44c4-887a-25c07a8ebdd5',
 	sfxPitch: 3,
 	img: '/client-assets/drop-and-fusion/yen_monos/10yen.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 0.97,
 }, {
 	id: '0d8d40d5-e6e0-4d26-8a95-b8d842363379',
 	sfxPitch: 3.5,
 	img: '/client-assets/drop-and-fusion/yen_monos/5yen.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 0.97,
 }, {
 	id: '9dec1b38-d99d-40de-8288-37367b983d0d',
 	sfxPitch: 4,
 	img: '/client-assets/drop-and-fusion/yen_monos/1yen.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 0.97,
 }];
 
@@ -371,71 +330,51 @@ const SQUARE_MONOS: FrontendMonoDefinition[] = [{
 	id: 'f75fd0ba-d3d4-40a4-9712-b470e45b0525',
 	sfxPitch: 0.25,
 	img: '/client-assets/drop-and-fusion/square_monos/keycap_10.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 1.12,
 }, {
 	id: '7b70f4af-1c01-45fd-af72-61b1f01e03d1',
 	sfxPitch: 0.5,
 	img: '/client-assets/drop-and-fusion/square_monos/keycap_9.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 1.12,
 }, {
 	id: '41607ef3-b6d6-4829-95b6-3737bf8bb956',
 	sfxPitch: 0.75,
 	img: '/client-assets/drop-and-fusion/square_monos/keycap_8.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 1.12,
 }, {
 	id: '8a8310d2-0374-460f-bb50-ca9cd3ee3416',
 	sfxPitch: 1,
 	img: '/client-assets/drop-and-fusion/square_monos/keycap_7.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 1.12,
 }, {
 	id: '1092e069-fe1a-450b-be97-b5d477ec398c',
 	sfxPitch: 1.5,
 	img: '/client-assets/drop-and-fusion/square_monos/keycap_6.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 1.12,
 }, {
 	id: '2294734d-7bb8-4781-bb7b-ef3820abf3d0',
 	sfxPitch: 2,
 	img: '/client-assets/drop-and-fusion/square_monos/keycap_5.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 1.12,
 }, {
 	id: 'ea8a61af-e350-45f7-ba6a-366fcd65692a',
 	sfxPitch: 2.5,
 	img: '/client-assets/drop-and-fusion/square_monos/keycap_4.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 1.12,
 }, {
 	id: 'd0c74815-fc1c-4fbe-9953-c92e4b20f919',
 	sfxPitch: 3,
 	img: '/client-assets/drop-and-fusion/square_monos/keycap_3.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 1.12,
 }, {
 	id: 'd8fbd70e-611d-402d-87da-1a7fd8cd2c8d',
 	sfxPitch: 3.5,
 	img: '/client-assets/drop-and-fusion/square_monos/keycap_2.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 1.12,
 }, {
 	id: '35e476ee-44bd-4711-ad42-87be245d3efd',
 	sfxPitch: 4,
 	img: '/client-assets/drop-and-fusion/square_monos/keycap_1.png',
-	imgSizeX: 256,
-	imgSizeY: 256,
 	spriteScale: 1.12,
 }];
 
@@ -443,76 +382,56 @@ const SWEETS_MONOS: FrontendMonoDefinition[] = [{
 	id: '77f724c0-88be-4aeb-8e1a-a00ed18e3844',
 	sfxPitch: 0.25,
 	img: '/client-assets/drop-and-fusion/sweets_monos/shortcake_color.svg',
-	imgSizeX: 32,
-	imgSizeY: 32,
 	spriteScale: 1,
 }, {
 	id: 'f3468ef4-2e1e-4906-8795-f147f39f7e1f',
 	sfxPitch: 0.5,
 	img: '/client-assets/drop-and-fusion/sweets_monos/pancakes_color.svg',
-	imgSizeX: 32,
-	imgSizeY: 32,
 	spriteScale: 1,
 }, {
 	id: 'bcb41129-6f2d-44ee-89d3-86eb2df564ba',
 	sfxPitch: 0.75,
 	img: '/client-assets/drop-and-fusion/sweets_monos/shaved_ice_color.svg',
-	imgSizeX: 32,
-	imgSizeY: 32,
 	spriteScale: 1,
 }, {
 	id: 'f058e1ad-1981-409b-b3a7-302de0a43744',
 	sfxPitch: 1,
 	img: '/client-assets/drop-and-fusion/sweets_monos/soft_ice_cream_color.svg',
-	imgSizeX: 32,
-	imgSizeY: 32,
 	spriteScale: 1,
 }, {
 	id: 'd22cfe38-5a3b-4b9c-a1a6-907930a3d732',
 	sfxPitch: 1.5,
 	img: '/client-assets/drop-and-fusion/sweets_monos/doughnut_color.svg',
-	imgSizeX: 32,
-	imgSizeY: 32,
 	spriteScale: 1,
 }, {
 	id: '79867083-a073-427e-ae82-07a70d9f3b4f',
 	sfxPitch: 2,
 	img: '/client-assets/drop-and-fusion/sweets_monos/custard_color.svg',
-	imgSizeX: 32,
-	imgSizeY: 32,
 	spriteScale: 1,
 }, {
 	id: '2e152a12-a567-4100-b4d4-d15d81ba47b1',
 	sfxPitch: 2.5,
 	img: '/client-assets/drop-and-fusion/sweets_monos/chocolate_bar_color.svg',
-	imgSizeX: 32,
-	imgSizeY: 32,
 	spriteScale: 1,
 }, {
 	id: '12250376-2258-4716-8eec-b3a7239461fc',
 	sfxPitch: 3,
 	img: '/client-assets/drop-and-fusion/sweets_monos/lollipop_color.svg',
-	imgSizeX: 32,
-	imgSizeY: 32,
 	spriteScale: 1,
 }, {
 	id: '4d4f2668-4be7-44a3-aa3a-856df6e25aa6',
 	sfxPitch: 3.5,
 	img: '/client-assets/drop-and-fusion/sweets_monos/candy_color.svg',
-	imgSizeX: 32,
-	imgSizeY: 32,
 	spriteScale: 1,
 }, {
 	id: 'c9984b40-4045-44c3-b260-d47b7b4625b2',
 	sfxPitch: 4,
 	img: '/client-assets/drop-and-fusion/sweets_monos/cookie_color.svg',
-	imgSizeX: 32,
-	imgSizeY: 32,
 	spriteScale: 1,
 }];
 
 const props = defineProps<{
-	gameMode: 'normal' | 'square' | 'yen' | 'sweets' | 'space';
+	gameMode: 'normal' | 'square' | 'yen' | 'sweets';
 	mute: boolean;
 }>();
 
@@ -525,7 +444,6 @@ const monoDefinitions = computed(() => {
 		props.gameMode === 'square' ? SQUARE_MONOS :
 		props.gameMode === 'yen' ? YEN_MONOS :
 		props.gameMode === 'sweets' ? SWEETS_MONOS :
-		props.gameMode === 'space' ? NORAML_MONOS :
 		[] as never;
 });
 
@@ -537,33 +455,21 @@ function getScoreUnit(gameMode: string) {
 		'' as never;
 }
 
-function getMonoRenderOptions(mono: Mono) {
-	const def = monoDefinitions.value.find(x => x.id === mono.id)!;
-	return {
-
-		sprite: {
-			texture: def.img,
-			xScale: (mono.sizeX / def.imgSizeX) * def.spriteScale,
-			yScale: (mono.sizeY / def.imgSizeY) * def.spriteScale,
-		},
-
-	};
-}
-
 let viewScale = 1;
 let seed: string = Date.now().toString();
 let containerElRect: DOMRect | null = null;
 let logs: ReturnType<DropAndFusionGame['getLogs']> | null = null;
 let endedAtFrame = 0;
 let bgmNodes: ReturnType<typeof sound.createSourceNode> | null = null;
-let renderer: Matter.Render | null = null;
+let renderer: BubbleGameRenderer | null = null;
 let monoTextures: Record<string, Blob> = {};
 let monoTextureUrls: Record<string, string> = {};
-let tickRaf: number | null = null;
+const monoImages = new Map<string, HTMLImageElement>();
+let stopTicking: (() => void) | null = null;
+let hasLeft = false;
 let game = new DropAndFusionGame({
 	seed: seed,
 	gameMode: props.gameMode,
-	getMonoRenderOptions,
 });
 attachGameEvents();
 
@@ -600,28 +506,18 @@ watch(bgmVolume, (newValue) => {
 	}
 });
 
-function createRendererInstance(game: DropAndFusionGame) {
-	return Matter.Render.create({
-		engine: game.engine,
-		canvas: canvasEl.value!,
-		options: {
-			width: game.GAME_WIDTH,
-			height: game.GAME_HEIGHT,
-			background: 'transparent', // transparent to hide
-			wireframeBackground: 'transparent', // transparent to hide
-			wireframes: false,
-			showSleeping: false,
-			pixelRatio: Math.max(2, window.devicePixelRatio),
-		},
+function startRenderer() {
+	renderer = new BubbleGameRenderer(game, canvasEl.value!, mono => {
+		const def = monoDefinitions.value.find(x => x.id === mono.id)!;
+		const image = monoImages.get(def.img);
+		return image == null ? null : { image, scale: def.spriteScale };
 	});
+	renderer.start();
 }
 
 function loadMonoTextures() {
 	async function loadSingleMonoTexture(mono: FrontendMonoDefinition) {
-		if (renderer == null) return;
-
-		// Matter-js内にキャッシュがある場合はスキップ
-		if (renderer.textures[mono.img]) return;
+		if (monoImages.has(mono.img)) return;
 
 		let src = mono.img;
 
@@ -641,7 +537,7 @@ function loadMonoTextures() {
 
 		const image = new Image();
 		image.src = src;
-		renderer.textures[mono.img] = image;
+		monoImages.set(mono.img, image);
 	}
 
 	return Promise.all(monoDefinitions.value.map(x => loadSingleMonoTexture(x)));
@@ -664,20 +560,11 @@ function getTextureImageUrl(mono: Mono) {
 	}
 }
 
-function tick() {
-	const hasNextTick = game.tick();
-	if (hasNextTick) {
-		tickRaf = window.requestAnimationFrame(tick);
-	} else {
-		tickRaf = null;
-	}
-}
-
 function tickReplay() {
-	let hasNextTick;
-	for (let i = 0; i < replayPlaybackRate.value; i++) {
-		const log = logs!.find(x => x.frame === game.frame);
-		if (log) {
+	let hasNextTick = true;
+	for (let i = 0; i < replayPlaybackRate.value && hasNextTick; i++) {
+		// 同じフレームに複数の操作が行われていることもある
+		for (const log of logs!.filter(x => x.frame === game.frame)) {
 			switch (log.operation) {
 				case 'drop': {
 					game.drop(log.x);
@@ -698,26 +585,17 @@ function tickReplay() {
 
 		hasNextTick = game.tick();
 		currentFrame.value = game.frame;
-		if (!hasNextTick) break;
 	}
 
-	if (hasNextTick) {
-		tickRaf = window.requestAnimationFrame(tickReplay);
-	} else {
-		tickRaf = null;
-	}
+	return hasNextTick;
 }
 
 async function start() {
-	renderer = createRendererInstance(game);
 	await loadMonoTextures();
-	Matter.Render.lookAt(renderer, {
-		min: { x: 0, y: 0 },
-		max: { x: game.GAME_WIDTH, y: game.GAME_HEIGHT },
-	});
-	Matter.Render.run(renderer);
+	if (hasLeft) return; // 読み込み中に画面を離れた場合
+	startRenderer();
 	game.start();
-	window.requestAnimationFrame(tick);
+	stopTicking = startFixedTimestepLoop(game.TICK_DELTA, () => game.tick());
 
 	gameLoaded.value = true;
 
@@ -777,7 +655,6 @@ async function restart() {
 	game = new DropAndFusionGame({
 		seed: seed,
 		gameMode: props.gameMode,
-		getMonoRenderOptions,
 	});
 	attachGameEvents();
 	await start();
@@ -803,10 +680,8 @@ function reset() {
 
 function dispose() {
 	game.dispose();
-	if (renderer) Matter.Render.stop(renderer);
-	if (tickRaf) {
-		window.cancelAnimationFrame(tickRaf);
-	}
+	renderer?.stop();
+	stopTicking?.();
 }
 
 function backToTitle() {
@@ -819,18 +694,12 @@ function replay() {
 	game = new DropAndFusionGame({
 		seed: seed,
 		gameMode: props.gameMode,
-		getMonoRenderOptions,
 	});
 	attachGameEvents();
 	os.promiseDialog(loadMonoTextures(), async () => {
-		renderer = createRendererInstance(game);
-		Matter.Render.lookAt(renderer, {
-			min: { x: 0, y: 0 },
-			max: { x: game.GAME_WIDTH, y: game.GAME_HEIGHT },
-		});
-		Matter.Render.run(renderer);
+		startRenderer();
 		game.start();
-		window.requestAnimationFrame(tickReplay);
+		stopTicking = startFixedTimestepLoop(game.TICK_DELTA, tickReplay);
 	});
 }
 
@@ -1049,18 +918,17 @@ function attachGameEvents() {
 		}
 	});
 
+	const collisionEnergyPerSpeed = 0.8;
 	const minCollisionEnergyForSound = 2.5;
 	const maxCollisionEnergyForSound = 9;
 	const soundPitchMax = 4;
 	const soundPitchMin = 0.5;
 
-	game.addListener('collision', (energy, bodyA, bodyB) => {
+	game.addListener('collision', (speed, x) => {
+		const energy = speed * collisionEnergyPerSpeed;
 		if (!props.mute && (energy > minCollisionEnergyForSound)) {
 			const volume = (Math.min(maxCollisionEnergyForSound, energy - minCollisionEnergyForSound) / maxCollisionEnergyForSound) / 4;
-			const panV =
-				bodyA.label === '_wall_' ? bodyB.position.x - game.PLAYAREA_MARGIN :
-				bodyB.label === '_wall_' ? bodyA.position.x - game.PLAYAREA_MARGIN :
-				((bodyA.position.x + bodyB.position.x) / 2) - game.PLAYAREA_MARGIN;
+			const panV = x - game.PLAYAREA_MARGIN;
 			const panW = game.GAME_WIDTH - game.PLAYAREA_MARGIN - game.PLAYAREA_MARGIN;
 			const pan = ((panV / panW) - 0.5) * 2;
 			const pitch = soundPitchMin + ((soundPitchMax - soundPitchMin) * (1 - (Math.min(10, energy) / 10)));
@@ -1185,27 +1053,6 @@ onMounted(async () => {
 		}
 	}
 
-	/*
-	const getVerticesFromSvg = async (path: string) => {
-		const svgDoc = await fetch(path)
-			.then((response) => response.text())
-			.then((svgString) => {
-				const parser = new DOMParser();
-				return parser.parseFromString(svgString, 'image/svg+xml');
-			});
-		const pathDatas = svgDoc.querySelectorAll('path');
-		if (!pathDatas) return;
-		const vertices = Array.from(pathDatas).map((pathData) => {
-			return Matter.Svg.pathToVertices(pathData);
-		});
-		return vertices;
-	};
-
-	getVerticesFromSvg('/client-assets/drop-and-fusion/sweets_monos/verts/doughnut_color.svg').then((vertices) => {
-		console.log('doughnut_color', vertices);
-	});
-	*/
-
 	await start();
 
 	const bgmBuffer = await sound.loadAudio('/client-assets/drop-and-fusion/bgm_1.mp3');
@@ -1219,11 +1066,13 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+	hasLeft = true;
 	dispose();
 	bgmNodes?.soundSource.stop();
 });
 
 onDeactivated(() => {
+	hasLeft = true;
 	dispose();
 	bgmNodes?.soundSource.stop();
 });

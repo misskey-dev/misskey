@@ -101,7 +101,6 @@ const {
 		{ label: 'SQUARE', value: 'square' },
 		{ label: 'YEN', value: 'yen' },
 		{ label: 'SWEETS', value: 'sweets' },
-		//{ label: 'SPACE', value: 'space' },
 	],
 	initialValue: 'normal',
 });
@@ -118,7 +117,6 @@ function getScoreUnit(gameMode: string) {
 		gameMode === 'square' ? 'pt' :
 		gameMode === 'yen' ? '円' :
 		gameMode === 'sweets' ? 'kcal' :
-		gameMode === 'space' ? 'pt' :
 		'' as never;
 }
 
