@@ -1,3 +1,15 @@
+## Unreleased
+
+### General
+-
+
+### Client
+-
+
+### Server
+- Enhance: ノート作成時の配信先の取得と絞り込みを軽量化
+
+
 ## 2026.12.2
 
 ### Note

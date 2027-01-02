@@ -13,7 +13,7 @@ import { extractCustomEmojisFromMfm } from '@/misc/extract-custom-emojis-from-mf
 import { extractHashtags } from '@/misc/extract-hashtags.js';
 import type { IMentionedRemoteUsers } from '@/models/Note.js';
 import { MiNote } from '@/models/Note.js';
-import type { BlockingsRepository, ChannelFollowingsRepository, ChannelsRepository, DriveFilesRepository, FollowingsRepository, InstancesRepository, MiFollowing, MiMeta, MutingsRepository, NotesRepository, NoteThreadMutingsRepository, UserListMembershipsRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
+import type { BlockingsRepository, ChannelFollowingsRepository, ChannelsRepository, DriveFilesRepository, FollowingsRepository, InstancesRepository, MiFollowing, MiMeta, MiUserListMembership, MutingsRepository, NotesRepository, NoteThreadMutingsRepository, UserListMembershipsRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
 import type { MiApp } from '@/models/App.js';
 import { concat } from '@/misc/prelude/array.js';
@@ -786,28 +786,24 @@ export class NoteCreateService implements OnApplicationShutdown {
 			this.saveReply(data.reply, note);
 		}
 
-		if (data.reply == null) {
+		if (data.reply == null && note.visibility !== 'specified') {
 			// TODO: キャッシュ
-			this.followingsRepository.findBy({
-				followeeId: user.id,
-				notify: 'normal',
-			}).then(async followings => {
-				if (note.visibility !== 'specified') {
-					const isPureRenote = this.isRenote(data) && !this.isQuote(data) ? true : false;
+			this.followingsRepository.createQueryBuilder('f')
+				.select('f.followerId', 'followerId')
+				.where({ followeeId: user.id, notify: 'normal' })
+				.getRawMany<Pick<MiFollowing, 'followerId'>>()
+				.then(async followings => {
+					const isPureRenote = this.isRenote(data) && !this.isQuote(data);
 					for (const following of followings) {
-						let isRenoteMuted = false;
 						if (isPureRenote) {
 							const userIdsWhoMeMutingRenotes = await this.cacheService.renoteMutingsCache.fetch(following.followerId);
-							isRenoteMuted = userIdsWhoMeMutingRenotes.has(user.id);
+							if (userIdsWhoMeMutingRenotes.has(user.id)) continue;
 						}
-						if (!isRenoteMuted) {
-							this.notificationService.createNotification(following.followerId, 'note', {
-								noteId: note.id,
-							}, user.id, note);
-						}
+						this.notificationService.createNotification(following.followerId, 'note', {
+							noteId: note.id,
+						}, user.id, note);
 					}
-				}
-			});
+				});
 		}
 
 		if (data.renote && data.renote.userId !== user.id && !user.isBot) {
@@ -1093,38 +1089,31 @@ export class NoteCreateService implements OnApplicationShutdown {
 			}
 		} else {
 			// TODO: キャッシュ？
-			// eslint-disable-next-line prefer-const
-			let [followings, userListMemberships] = await Promise.all([
-				this.followingsRepository.find({
-					where: {
-						followeeId: user.id,
-						followerHost: IsNull(),
-						isFollowerHibernated: false,
-					},
-					select: {
-						followerId: true,
-						withReplies: true,
-					},
-				}),
-				this.userListMembershipsRepository.find({
-					where: {
-						userId: user.id,
-					},
-					select: {
-						userListId: true,
-						userListUserId: true,
-						withReplies: true,
-					},
-				}),
+			const [followings, memberships] = await Promise.all([
+				this.followingsRepository.createQueryBuilder('f')
+					.select('f.followerId', 'followerId')
+					.addSelect('f.withReplies', 'withReplies')
+					.where({ followeeId: user.id, followerHost: IsNull(), isFollowerHibernated: false })
+					.getRawMany<Pick<MiFollowing, 'followerId' | 'withReplies'>>(),
+				this.userListMembershipsRepository.createQueryBuilder('m')
+					.select('m.userListId', 'userListId')
+					.addSelect('m.userListUserId', 'userListUserId')
+					.addSelect('m.withReplies', 'withReplies')
+					.where({ userId: user.id })
+					.getRawMany<Pick<MiUserListMembership, 'userListId' | 'userListUserId' | 'withReplies'>>(),
 			]);
 
-			if (note.visibility === 'followers') {
-				// TODO: 重そうだから何とかしたい Set 使う？
-				userListMemberships = userListMemberships.filter(x => x.userListUserId === user.id || followings.some(f => f.followerId === x.userListUserId));
-			}
+			// フォロワー限定では、リスト所有者のうち投稿者本人とフォロワーを除いた人には配信しない。
+			const excludedListOwners = note.visibility === 'followers' && memberships.length > 0
+				? new Set(memberships.map(m => m.userListUserId))
+				: null;
+			excludedListOwners?.delete(user.id);
 
 			// TODO: あまりにも数が多いと redisPipeline.exec に失敗する(理由は不明)ため、3万件程度を目安に分割して実行するようにする
 			for (const following of followings) {
+				// ホームとリストの返信設定は独立しているので、返信の判定より先に照合する。
+				excludedListOwners?.delete(following.followerId);
+
 				// 基本的にvisibleUserIdsには自身のidが含まれている前提であること
 				if (note.visibility === 'specified' && !note.visibleUserIds.some(v => v === following.followerId)) continue;
 
@@ -1139,7 +1128,9 @@ export class NoteCreateService implements OnApplicationShutdown {
 				}
 			}
 
-			for (const userListMembership of userListMemberships) {
+			for (const userListMembership of memberships) {
+				if (excludedListOwners?.has(userListMembership.userListUserId)) continue;
+
 				// ダイレクトのとき、そのリストが対象外のユーザーの場合
 				if (
 					note.visibility === 'specified' &&
@@ -1202,10 +1193,10 @@ export class NoteCreateService implements OnApplicationShutdown {
 		r.exec();
 	}
 
-	public async checkHibernation(followings: MiFollowing[]) {
+	public async checkHibernation(followings: Pick<MiFollowing, 'followerId'>[]) {
 		if (followings.length === 0) return;
 
-		const shuffle = (array: MiFollowing[]) => {
+		const shuffle = (array: Pick<MiFollowing, 'followerId'>[]) => {
 			for (let i = array.length - 1; i > 0; i--) {
 				const j = Math.floor(Math.random() * (i + 1));
 				[array[i], array[j]] = [array[j], array[i]];
