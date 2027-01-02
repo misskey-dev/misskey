@@ -3,17 +3,16 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { setTimeout } from 'node:timers/promises';
 import { Inject, Injectable } from '@nestjs/common';
+import type { OnApplicationShutdown } from '@nestjs/common';
 import * as Redis from 'ioredis';
 import { Brackets } from 'typeorm';
 import { DI } from '@/di-symbols.js';
-import type { Config } from '@/config.js';
-import { QueueService } from '@/core/QueueService.js';
 import { IdService } from '@/core/IdService.js';
 import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { ChatEntityService } from '@/core/entities/ChatEntityService.js';
-import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
 import { PushNotificationService } from '@/core/PushNotificationService.js';
 import type { ChatApprovalsRepository, ChatMessagesRepository, ChatRoomInvitationsRepository, ChatRoomMembershipsRepository, ChatRoomsRepository, MiChatMessage, MiChatRoom, MiChatRoomMembership, MiDriveFile, MiUser, MutingsRepository, UsersRepository } from '@/models/_.js';
 import { UserBlockingService } from '@/core/UserBlockingService.js';
@@ -49,11 +48,10 @@ function normalizeEmojiString(x: string) {
 }
 
 @Injectable()
-export class ChatService {
-	constructor(
-		@Inject(DI.config)
-		private config: Config,
+export class ChatService implements OnApplicationShutdown {
+	#shutdownController = new AbortController();
 
+	constructor(
 		@Inject(DI.redis)
 		private redisClient: Redis.Redis,
 
@@ -82,8 +80,6 @@ export class ChatService {
 		private chatEntityService: ChatEntityService,
 		private idService: IdService,
 		private globalEventPublishService: GlobalEventPublishService,
-		private apRendererService: ApRendererService,
-		private queueService: QueueService,
 		private pushNotificationService: PushNotificationService,
 		private notificationService: NotificationService,
 		private userBlockingService: UserBlockingService,
@@ -219,11 +215,8 @@ export class ChatService {
 		if (this.userEntityService.isLocalUser(toUser)) {
 			// 相手のストリーム
 			this.globalEventPublishService.publishChatUserStream(toUser.id, fromUser.id, 'message', packedMessage);
-		}
 
-		// 3秒経っても既読にならなかったらイベント発行
-		if (this.userEntityService.isLocalUser(toUser)) {
-			setTimeout(async () => {
+			this.scheduleUnreadNotification(async () => {
 				const marker = await this.redisClient.get(`newUserChatMessageExists:${toUser.id}:${fromUser.id}`);
 
 				if (marker == null) return; // 既読
@@ -231,7 +224,7 @@ export class ChatService {
 				const packedMessageForTo = await this.chatEntityService.packMessageDetailed(inserted, toUser);
 				this.globalEventPublishService.publishMainStream(toUser.id, 'newChatMessage', packedMessageForTo);
 				this.pushNotificationService.pushNotification(toUser.id, 'newChatMessage', packedMessageForTo);
-			}, 3000);
+			});
 		}
 
 		return packedMessage;
@@ -281,8 +274,7 @@ export class ChatService {
 		}
 		redisPipeline.exec();
 
-		// 3秒経っても既読にならなかったらイベント発行
-		setTimeout(async () => {
+		this.scheduleUnreadNotification(async () => {
 			const redisPipeline = this.redisClient.pipeline();
 			for (const membership of membershipsOtherThanMe) {
 				redisPipeline.get(`newRoomChatMessageExists:${membership.userId}:${toRoom.id}`);
@@ -301,9 +293,14 @@ export class ChatService {
 				this.globalEventPublishService.publishMainStream(membershipsOtherThanMe[i].userId, 'newChatMessage', packedMessageForTo);
 				this.pushNotificationService.pushNotification(membershipsOtherThanMe[i].userId, 'newChatMessage', packedMessageForTo);
 			}
-		}, 3000);
+		});
 
 		return packedMessage;
+	}
+
+	private scheduleUnreadNotification(notify: () => Promise<void>): void {
+		// 3秒後に未読を確認する。サーバー終了時はRedisの切断前に待機を取り消す。
+		setTimeout(3000, undefined, { signal: this.#shutdownController.signal }).then(notify, () => { /* aborted */ });
 	}
 
 	public async readUserChatMessage(
@@ -367,11 +364,6 @@ export class ChatService {
 
 			if (this.userEntityService.isLocalUser(fromUser)) this.globalEventPublishService.publishChatUserStream(message.fromUserId, message.toUserId, 'deleted', message.id);
 			if (this.userEntityService.isLocalUser(toUser)) this.globalEventPublishService.publishChatUserStream(message.toUserId, message.fromUserId, 'deleted', message.id);
-
-			if (this.userEntityService.isLocalUser(fromUser) && this.userEntityService.isRemoteUser(toUser)) {
-				//const activity = this.apRendererService.addContext(this.apRendererService.renderDelete(this.apRendererService.renderTombstone(`${this.config.url}/notes/${message.id}`), fromUser));
-				//this.queueService.deliver(fromUser, activity, toUser.inbox);
-			}
 		} else if (message.toRoomId) {
 			this.globalEventPublishService.publishChatRoomStream(message.toRoomId, 'deleted', message.id);
 		}
@@ -531,11 +523,6 @@ export class ChatService {
 		}
 
 		return readStateMap;
-	}
-
-	public async hasUnreadMessages(userId: MiUser['id']) {
-		const card = await this.redisClient.scard(`newChatMessagesExists:${userId}`);
-		return card > 0;
 	}
 
 	public async createRoom(owner: MiUser, params: Partial<{
@@ -956,5 +943,9 @@ export class ChatService {
 		const memberships = await query.take(limit).getMany();
 
 		return memberships;
+	}
+
+	public onApplicationShutdown(): void {
+		this.#shutdownController.abort();
 	}
 }

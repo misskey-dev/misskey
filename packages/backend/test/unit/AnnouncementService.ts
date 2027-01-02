@@ -13,6 +13,7 @@ import { createTestDatabase } from '../prelude/test-database.js';
 import { GlobalModule } from '@/GlobalModule.js';
 import { AnnouncementService } from '@/core/AnnouncementService.js';
 import { AnnouncementEntityService } from '@/core/entities/AnnouncementEntityService.js';
+import { MiMeta } from '@/models/Meta.js';
 import type {
 	AnnouncementReadsRepository,
 	AnnouncementsRepository,
@@ -29,6 +30,7 @@ import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { QueueService } from '@/core/QueueService.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import type { TestingModule } from '@nestjs/testing';
+import type { DataSource } from 'typeorm';
 
 describe('AnnouncementService', () => {
 	const database = createTestDatabase();
@@ -106,7 +108,7 @@ describe('AnnouncementService', () => {
 	afterEach(async () => {
 		await database.reset(async () => {
 			await Promise.all([
-				app.get(DI.metasRepository).createQueryBuilder().delete().execute(),
+				app.get<DataSource>(DI.db).getRepository(MiMeta).deleteAll(),
 				usersRepository.createQueryBuilder().delete().execute(),
 				announcementsRepository.createQueryBuilder().delete().execute(),
 				announcementReadsRepository.createQueryBuilder().delete().execute(),

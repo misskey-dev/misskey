@@ -12,6 +12,7 @@ import { FlashLikesRepository, FlashsRepository, MiFlash, MiUser, UserProfilesRe
 import { DI } from '@/di-symbols.js';
 import { GlobalModule } from '@/GlobalModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
+import { ServerRepositoryModule } from '@/models/ServerRepositoryModule.js';
 
 describe('FlashService', () => {
 	let app: TestingModule;
@@ -69,6 +70,7 @@ describe('FlashService', () => {
 			imports: [
 				GlobalModule,
 				CoreModule,
+				ServerRepositoryModule,
 			],
 			providers: [
 				FlashService,

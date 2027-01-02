@@ -16,6 +16,7 @@ import { IdService } from '@/core/IdService.js';
 import { GlobalModule } from '@/GlobalModule.js';
 import { DI } from '@/di-symbols.js';
 import { CoreModule } from '@/core/CoreModule.js';
+import { ServerRepositoryModule } from '@/models/ServerRepositoryModule.js';
 import { SigninWithPasskeyApiService } from '@/server/api/SigninWithPasskeyApiService.js';
 import { RateLimiterService } from '@/server/api/RateLimiterService.js';
 import { WebAuthnService } from '@/core/WebAuthnService.js';
@@ -44,7 +45,7 @@ class DummyFastifyReply {
 }
 class DummyFastifyRequest {
 	public ip: string;
-	public body: {credential: any, context: string};
+	public body: { credential: any, context: string };
 	public headers: IncomingHttpHeaders = { 'accept': 'application/json' };
 	constructor(body?: any) {
 		this.ip = '0.0.0.0';
@@ -66,7 +67,7 @@ describe('SigninWithPasskeyApiService', () => {
 	let userProfilesRepository: UserProfilesRepository;
 	let webAuthnService: WebAuthnService;
 	let idService: IdService;
-	let FakeWebauthnVerify: ()=>Promise<string>;
+	let FakeWebauthnVerify: () => Promise<string>;
 
 	async function createUser(data: Partial<MiUser> = {}) {
 		const user = await usersRepository
@@ -85,9 +86,10 @@ describe('SigninWithPasskeyApiService', () => {
 
 	beforeAll(async () => {
 		app = await Test.createTestingModule({
-			imports: [GlobalModule, CoreModule],
+			imports: [GlobalModule, CoreModule, ServerRepositoryModule],
 			providers: [
 				SigninWithPasskeyApiService,
+				WebAuthnService,
 				{ provide: RateLimiterService, useClass: FakeLimiter },
 				{ provide: SigninService, useClass: FakeSigninService },
 			],
