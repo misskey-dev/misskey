@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { existsSync } from 'node:fs';
 import { copyFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { execa } from 'execa';
@@ -90,7 +91,9 @@ async function genSample(label: string, repoDir: string, round: number, options:
 	});
 
 	process.stderr.write(`[${label}] Measuring memory\n`);
-	return await measureBackendMemory(resolve(repoDir, 'packages/backend'), {
+	// production で実際に起動されるものを計測する。base が独立パッケージの出力に対応していない場合は従来の場所を使う
+	const distDir = resolve(repoDir, 'built/_backend_dist_');
+	return await measureBackendMemory(existsSync(distDir) ? distDir : resolve(repoDir, 'packages/backend'), {
 		// warmupラウンド (round <= 0) は捨てるので、重いheap snapshotは取らない
 		...(round <= 0 || options.collectHeapSnapshot === false ? { heapSnapshot: false } : {}),
 		heapSnapshotSavePath: options.heapSnapshotSavePath ?? null,
