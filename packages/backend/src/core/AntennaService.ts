@@ -11,6 +11,7 @@ import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEv
 import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { DI } from '@/di-symbols.js';
+import Logger from '@/logger.js';
 import * as Acct from '@/misc/acct.js';
 import type { Packed } from '@/misc/json-schema.js';
 import type { AntennasRepository, UserListMembershipsRepository } from '@/models/_.js';
@@ -21,6 +22,8 @@ import type { MiUser } from '@/models/User.js';
 import type { DeepReadonly } from '@/types.js';
 import { CacheService } from './CacheService.js';
 import type { OnApplicationShutdown } from '@nestjs/common';
+
+const logger = new Logger('antenna');
 
 type NoteUser = Pick<MiUser, 'id' | 'username' | 'host' | 'isBot'>;
 type CachedAntenna = DeepReadonly<MiAntenna>;
@@ -121,8 +124,30 @@ export class AntennaService implements OnApplicationShutdown {
 		const antennas = await this.getAntennas();
 		// 本文と投稿者の acct は必要になった時点で正規化し、このノートの判定中だけ共有する
 		const noteCache: NoteMatchCache = {};
-		const antennasWithMatchResult = await Promise.all(antennas.map(antenna => this.checkHitAntenna(antenna, note, noteUser, noteCache).then(hit => [antenna, hit] as const)));
-		const matchedAntennas = antennasWithMatchResult.filter(([, hit]) => hit).map(([antenna]) => antenna);
+
+		// 一部の判定失敗で他のアンテナへの配信を止めない。エラーはノートごとにまとめて記録する
+		let failureCount = 0;
+		let firstError: unknown;
+
+		function onMatchError(error: unknown): null {
+			if (failureCount === 0) firstError = error;
+			failureCount++;
+			return null;
+		}
+
+		const matches = await Promise.all(antennas.map(antenna =>
+			this.checkHitAntenna(antenna, note, noteUser, noteCache).then(hit => hit ? antenna : null, onMatchError),
+		));
+		const matchedAntennas = matches.filter(antenna => antenna !== null);
+
+		if (failureCount > 0) {
+			logger.warn({
+				eventName: 'antenna.match.failed',
+				message: 'Failed to match note against one or more antennas',
+				attributes: { 'note.id': note.id, 'antenna.failure_count': failureCount },
+				error: firstError,
+			});
+		}
 
 		const redisPipeline = this.redisForTimelines.pipeline();
 
