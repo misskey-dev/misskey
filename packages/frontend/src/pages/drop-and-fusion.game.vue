@@ -465,8 +465,8 @@ let renderer: BubbleGameRenderer | null = null;
 let monoTextures: Record<string, Blob> = {};
 let monoTextureUrls: Record<string, string> = {};
 const monoImages = new Map<string, HTMLImageElement>();
+const preloadedImages = new Map<string, HTMLImageElement>();
 let stopTicking: (() => void) | null = null;
-let hasLeft = false;
 let game = new DropAndFusionGame({
 	seed: seed,
 	gameMode: props.gameMode,
@@ -529,18 +529,48 @@ function loadMonoTextures() {
 			monoTextureUrls[mono.img] = src;
 		} else {
 			const res = await window.fetch(mono.img);
+			if (!res.ok) throw new Error(`Failed to load ${mono.img}: ${res.status}`);
 			const blob = await res.blob();
 			monoTextures[mono.img] = blob;
 			src = URL.createObjectURL(blob);
 			monoTextureUrls[mono.img] = src;
 		}
 
-		const image = new Image();
-		image.src = src;
-		monoImages.set(mono.img, image);
+		monoImages.set(mono.img, await loadImage(src));
 	}
 
 	return Promise.all(monoDefinitions.value.map(x => loadSingleMonoTexture(x)));
+}
+
+/** 無くてもゲームは成立する素材を読み込む。失敗したり時間がかかりすぎたりした場合は、待たずに進む */
+async function preloadOptionalAssets() {
+	const images = [
+		store.s.darkMode ? 'frame-dark.svg' : 'frame-light.svg',
+		'ready.png',
+		'go.png',
+		'drop-arrow.svg',
+		'gameover.png',
+	];
+
+	const sounds = props.mute ? [] : [
+		'hold.mp3',
+		...(props.gameMode === 'yen'
+			? ['drop_yen.mp3', 'fusion_yen.mp3', 'collision_yen.mp3', 'gameover_yen.mp3']
+			: ['drop.mp3', 'fusion.mp3', 'collision.mp3', 'gameover.mp3']),
+	];
+
+	const loading = Promise.allSettled([
+		...images.map(async name => {
+			if (preloadedImages.has(name)) return;
+			// 表示されるまでの間にブラウザのキャッシュから破棄されないように、参照を保持しておく
+			preloadedImages.set(name, await loadImage(`/client-assets/drop-and-fusion/${name}`));
+		}),
+		...sounds.map(name => sound.loadAudio(`/client-assets/drop-and-fusion/${name}`)),
+	]);
+
+	const timeout = new Promise<void>(resolve => window.setTimeout(resolve, 5000));
+
+	await Promise.race([loading, timeout]);
 }
 
 function getTextureImageUrl(mono: Mono) {
@@ -590,14 +620,58 @@ function tickReplay() {
 	return hasNextTick;
 }
 
+/**
+ * この画面が表示されているか
+ * KeepAliveで非表示になっている間にマウントされることもあり、onDeactivatedでは離脱を検知しきれないためDOMを見る
+ */
+function isShown() {
+	return containerEl.value?.isConnected ?? false;
+}
+
+async function startBgm() {
+	if (bgmNodes != null) return;
+	const bgmBuffer = await sound.loadAudio('/client-assets/drop-and-fusion/bgm_1.mp3');
+	// 読み込んでいる間に画面を離れた場合や、リトライで先に再生が始まった場合は再生しない
+	if (!bgmBuffer || !isShown() || bgmNodes != null) return;
+	bgmNodes = sound.createSourceNode(bgmBuffer, {
+		volume: props.mute ? 0 : bgmVolume.value,
+	});
+	bgmNodes.soundSource.loop = true;
+	bgmNodes.soundSource.start();
+}
+
+function stopBgm() {
+	bgmNodes?.soundSource.stop();
+	bgmNodes = null;
+}
+
 async function start() {
-	await loadMonoTextures();
-	if (hasLeft) return; // 読み込み中に画面を離れた場合
+	try {
+		await Promise.all([loadMonoTextures(), preloadOptionalAssets()]);
+	} catch (err) {
+		console.error(err);
+		if (isShown()) {
+			os.alert({
+				type: 'error',
+				text: i18n.ts.cannotLoad,
+			});
+		}
+		backToTitle();
+		return;
+	}
+
+	// 読み込み中に画面を離れた場合。戻ってきたときに読み込み中の表示のままにならないよう、タイトルに戻しておく
+	if (!isShown()) {
+		backToTitle();
+		return;
+	}
+
 	startRenderer();
 	game.start();
 	stopTicking = startFixedTimestepLoop(game.TICK_DELTA, () => game.tick());
 
 	gameLoaded.value = true;
+	startBgm();
 
 	window.setTimeout(() => {
 		readyGo.value = 'go';
@@ -732,18 +806,19 @@ function updateSettings<
 	});
 }
 
-function loadImage(url: string) {
-	return new Promise<HTMLImageElement>(res => {
-		const img = new Image();
+async function loadImage(url: string) {
+	const img = new Image();
+	await new Promise<void>((resolve, reject) => {
+		img.addEventListener('load', () => resolve(), { once: true });
+		img.addEventListener('error', () => reject(new Error(`Failed to load ${url}`)), { once: true });
 		img.src = url;
-		img.addEventListener('load', () => {
-			res(img);
-		});
 	});
+	await img.decode().catch(() => {}); // 描画時にデコードを待たせないためのものなので、失敗しても問題ない
+	return img;
 }
 
 function getGameImageDriveFile() {
-	return new Promise<Misskey.entities.DriveFile | null>(res => {
+	return new Promise<Misskey.entities.DriveFile | null>((res, rej) => {
 		const dcanvas = window.document.createElement('canvas');
 		dcanvas.width = game.GAME_WIDTH;
 		dcanvas.height = game.GAME_HEIGHT;
@@ -792,7 +867,7 @@ function getGameImageDriveFile() {
 			}, 'image/png');
 
 			dcanvas.remove();
-		});
+		}).catch(rej);
 	});
 }
 
@@ -1054,27 +1129,16 @@ onMounted(async () => {
 	}
 
 	await start();
-
-	const bgmBuffer = await sound.loadAudio('/client-assets/drop-and-fusion/bgm_1.mp3');
-	if (!bgmBuffer) return;
-	bgmNodes = sound.createSourceNode(bgmBuffer, {
-		volume: props.mute ? 0 : bgmVolume.value,
-	});
-	if (!bgmNodes) return;
-	bgmNodes.soundSource.loop = true;
-	bgmNodes.soundSource.start();
 });
 
 onUnmounted(() => {
-	hasLeft = true;
 	dispose();
-	bgmNodes?.soundSource.stop();
+	stopBgm();
 });
 
 onDeactivated(() => {
-	hasLeft = true;
 	dispose();
-	bgmNodes?.soundSource.stop();
+	stopBgm();
 });
 
 definePage(() => ({
