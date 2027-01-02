@@ -352,11 +352,10 @@ export class Paginator<
 		}
 
 		if (options.toQueue) {
-			this.aheadQueue.unshift(...apiRes.toReversed());
-			if (this.aheadQueue.length > MAX_QUEUE_ITEMS) {
-				this.aheadQueue = this.aheadQueue.slice(0, MAX_QUEUE_ITEMS);
+			// 古い順で返ってくるので、順にキューの先頭へ追加する
+			for (const item of apiRes) {
+				this.enqueue(item);
 			}
-			this.queuedAheadItemsCount.value = this.aheadQueue.length;
 		} else {
 			if (this.order.value === 'oldest') {
 				this.pushItems(apiRes);
@@ -403,6 +402,7 @@ export class Paginator<
 	}
 
 	public enqueue(item: T): void {
+		if (this.aheadQueue.some(x => x.id === item.id) || this.items.value.some(x => x.id === item.id)) return;
 		this.aheadQueue.unshift(item);
 		if (this.aheadQueue.length > MAX_QUEUE_ITEMS) {
 			this.aheadQueue.pop();
