@@ -35,6 +35,7 @@ export type QueueMetrics = components['schemas']['QueueMetrics'];
 export type QueueJob = components['schemas']['QueueJob'];
 export type Antenna = components['schemas']['Antenna'];
 export type Clip = components['schemas']['Clip'];
+export type ClipFavorite = components['schemas']['ClipFavorite'];
 export type FederationInstance = components['schemas']['FederationInstance'];
 export type GalleryPost = components['schemas']['GalleryPost'];
 export type EmojiSimple = components['schemas']['EmojiSimple'];

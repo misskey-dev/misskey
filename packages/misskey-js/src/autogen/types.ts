@@ -1656,7 +1656,7 @@ export type paths = {
     '/clips/my-favorites': {
         /**
          * clips/my-favorites
-         * @description No description provided.
+         * @description Deprecated: Use `v2/clips/my-favorites` instead.
          *
          *     **Credential required**: *Yes* / **Permission**: *read:clip-favorite*
          */
@@ -3977,6 +3977,15 @@ export type paths = {
          */
         post: operations['v2___admin___emoji___list'];
     };
+    '/v2/clips/my-favorites': {
+        /**
+         * v2/clips/my-favorites
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:clip-favorite*
+         */
+        post: operations['v2___clips___my-favorites'];
+    };
     '/verify-email': {
         /**
          * verify-email
@@ -5117,6 +5126,18 @@ export type components = {
             favoritedCount: number;
             isFavorited?: boolean;
             notesCount?: number;
+        };
+        ClipFavorite: {
+            /**
+             * Format: id
+             * @example xxxxxxxxxx
+             */
+            id: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: id */
+            clipId: string;
+            clip: components['schemas']['Clip'];
         };
         FederationInstance: {
             /** Format: id */
@@ -37110,6 +37131,78 @@ export interface operations {
                         allCount: number;
                         allPages: number;
                     };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'v2___clips___my-favorites': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** @default 10 */
+                    limit?: number;
+                    /** Format: misskey:id */
+                    sinceId?: string;
+                    /** Format: misskey:id */
+                    untilId?: string;
+                    sinceDate?: number;
+                    untilDate?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ClipFavorite'][];
                 };
             };
             /** @description Client error */

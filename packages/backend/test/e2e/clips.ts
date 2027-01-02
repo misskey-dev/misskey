@@ -480,6 +480,7 @@ describe('クリップ', () => {
 		{ label: 'お気に入り設定', endpoint: 'clips/favorite' as const },
 		{ label: 'お気に入り解除', endpoint: 'clips/unfavorite' as const },
 		{ label: 'お気に入り取得', endpoint: 'clips/my-favorites' as const },
+		{ label: 'お気に入り取得(v2)', endpoint: 'v2/clips/my-favorites' as const },
 		{ label: 'ノート追加', endpoint: 'clips/add-note' as const },
 		{ label: 'ノート削除', endpoint: 'clips/remove-note' as const },
 	])('の$labelは未認証ではできない', async ({ endpoint }) => await failedApiCall({
@@ -671,6 +672,120 @@ describe('クリップ', () => {
 			const favorited = await myFavorites({ user: bob });
 			assert.deepStrictEqual(favorited, []);
 		});
+	});
+
+	describe('のお気に入り(v2)', () => {
+		let aliceClip: Misskey.entities.Clip;
+
+		const favorite = async (parameters: Misskey.entities.ClipsFavoriteRequest, request: Partial<ApiRequest<'clips/favorite'>> = {}): Promise<void> => {
+			await successfulApiCall({
+				endpoint: 'clips/favorite',
+				parameters,
+				user: alice,
+				...request,
+			}, {
+				status: 204,
+			});
+		};
+
+		const myFavorites = async (parameters: Misskey.entities.V2ClipsMyFavoritesRequest = {}, request: Partial<ApiRequest<'v2/clips/my-favorites'>> = {}): Promise<Misskey.entities.ClipFavorite[]> => {
+			return successfulApiCall({
+				endpoint: 'v2/clips/my-favorites',
+				parameters,
+				user: alice,
+				...request,
+			});
+		};
+
+		beforeEach(async () => {
+			aliceClip = await create();
+		});
+
+		test('を取得できる。', async () => {
+			await favorite({ clipId: aliceClip.id });
+			const favorited = await myFavorites();
+			assert.strictEqual(favorited.length, 1);
+			assert.strictEqual(favorited[0].clipId, aliceClip.id);
+			assert.deepStrictEqual(favorited[0].clip, await show({ clipId: aliceClip.id }));
+		});
+
+		test('はお気に入り登録順に取得できる。', async () => {
+			const clipA = aliceClip;
+			const clipB = await create();
+
+			// 登録した順番とクリップの作成順が異なる状態にする
+			await favorite({ clipId: clipB.id });
+			const favoriteB = (await myFavorites())[0];
+			await favorite({ clipId: clipA.id });
+			const favoriteA = (await myFavorites())[0];
+
+			assert.strictEqual(favoriteA.clipId, clipA.id);
+			assert.strictEqual(favoriteB.clipId, clipB.id);
+
+			// untilIdにはClipFavorite.idを渡す
+			const page1 = await myFavorites({ limit: 1 });
+			assert.deepStrictEqual(page1.map(x => x.clipId), [clipA.id]);
+			const page2 = await myFavorites({ limit: 1, untilId: page1[0].id });
+			assert.deepStrictEqual(page2.map(x => x.clipId), [clipB.id]);
+		});
+
+		test('はsinceDateやuntilDateで絞り込める。', async () => {
+			const clipB = await create();
+			await favorite({ clipId: aliceClip.id });
+			await favorite({ clipId: clipB.id });
+
+			const now = Date.now();
+
+			// sinceDateのみの場合は昇順で返る
+			const since = await myFavorites({ sinceDate: now - 60_000 });
+			assert.deepStrictEqual(since.map(x => x.clipId), [aliceClip.id, clipB.id]);
+
+			// untilDateのみの場合は降順で返る
+			const until = await myFavorites({ untilDate: now + 60_000 });
+			assert.deepStrictEqual(until.map(x => x.clipId), [clipB.id, aliceClip.id]);
+
+			// 範囲外の日時は空を返す
+			assert.deepStrictEqual(await myFavorites({ sinceDate: now + 60_000 }), []);
+			assert.deepStrictEqual(await myFavorites({ untilDate: now - 60_000 }), []);
+		});
+
+		test('は11を超えて取得できる。', async () => {
+			// alice は beforeEach で aliceClip を1件作成済みなので、所有上限 (clipLimit = 10) を超えないよう追加は9件にする
+			const clips = [
+				aliceClip,
+				...await createMany({}, 9, alice),
+				...await createMany({ isPublic: true }, 10, bob),
+			];
+			for (const clip of clips) {
+				await favorite({ clipId: clip.id });
+			}
+
+			const favorited = await myFavorites({ limit: 30 });
+			assert.strictEqual(favorited.length, clips.length);
+			for (const item of favorited) {
+				assert.strictEqual(item.clip.favoritedCount, 1);
+				assert.strictEqual(item.clip.isFavorited, true);
+			}
+		});
+
+		test('を取得したとき他人のお気に入りは含まない。', async () => {
+			await favorite({ clipId: aliceClip.id });
+			const favorited = await myFavorites({}, { user: bob });
+			assert.deepStrictEqual(favorited, []);
+		});
+
+		test.each([
+			{ label: 'limitゼロ', parameters: { limit: 0 } },
+			{ label: 'limit最大+1', parameters: { limit: 101 } },
+		])('は$labelだと取得できない', async ({ parameters }) => await failedApiCall({
+			endpoint: 'v2/clips/my-favorites',
+			parameters,
+			user: alice,
+		}, {
+			status: 400,
+			code: 'INVALID_PARAM',
+			id: '3d81ceae-475f-4600-b2a8-2bc116157532',
+		}));
 	});
 
 	describe('に紐づくノート', () => {

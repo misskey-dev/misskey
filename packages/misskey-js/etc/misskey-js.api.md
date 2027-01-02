@@ -1234,6 +1234,9 @@ type ChatRoomsUpdateResponse = operations['chat___rooms___update']['responses'][
 type Clip = components['schemas']['Clip'];
 
 // @public (undocumented)
+type ClipFavorite = components['schemas']['ClipFavorite'];
+
+// @public (undocumented)
 type ClipsAddNoteRequest = operations['clips___add-note']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -2200,6 +2203,8 @@ declare namespace entities {
         UsersUpdateMemoRequest,
         V2AdminEmojiListRequest,
         V2AdminEmojiListResponse,
+        V2ClipsMyFavoritesRequest,
+        V2ClipsMyFavoritesResponse,
         VerifyEmailRequest,
         Error_2 as Error,
         UserLite,
@@ -2237,6 +2242,7 @@ declare namespace entities {
         QueueJob,
         Antenna,
         Clip,
+        ClipFavorite,
         FederationInstance,
         GalleryPost,
         EmojiSimple,
@@ -3766,6 +3772,12 @@ type V2AdminEmojiListRequest = operations['v2___admin___emoji___list']['requestB
 
 // @public (undocumented)
 type V2AdminEmojiListResponse = operations['v2___admin___emoji___list']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type V2ClipsMyFavoritesRequest = operations['v2___clips___my-favorites']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type V2ClipsMyFavoritesResponse = operations['v2___clips___my-favorites']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type VerifyEmailRequest = operations['verify-email']['requestBody']['content']['application/json'];

@@ -30,6 +30,7 @@ import { packedNoteFavoriteSchema } from '@/models/json-schema/note-favorite.js'
 import { packedChannelSchema } from '@/models/json-schema/channel.js';
 import { packedAntennaSchema } from '@/models/json-schema/antenna.js';
 import { packedClipSchema } from '@/models/json-schema/clip.js';
+import { packedClipFavoriteSchema } from '@/models/json-schema/clip-favorite.js';
 import { packedFederationInstanceSchema } from '@/models/json-schema/federation-instance.js';
 import {
 	packedQueueCountSchema,
@@ -113,6 +114,7 @@ export const refs = {
 	QueueJob: packedQueueJobSchema,
 	Antenna: packedAntennaSchema,
 	Clip: packedClipSchema,
+	ClipFavorite: packedClipFavoriteSchema,
 	FederationInstance: packedFederationInstanceSchema,
 	GalleryPost: packedGalleryPostSchema,
 	EmojiSimple: packedEmojiSimpleSchema,
