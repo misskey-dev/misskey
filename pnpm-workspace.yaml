@@ -53,6 +53,11 @@ minimumReleaseAgeExclude:
   - slacc-linux-x64-musl
   - slacc-win32-arm64-msvc
   - slacc-win32-x64-msvc
+  - '@vizejs/native'
+  - '@vizejs/native-*'
+  - vize
+  - '@tsrs/*'
+  - tsrs
   # そのうち消す
   - tar@8.2.3
   - '@isaacs/nonrecursive-glob-match@1.1.13'
