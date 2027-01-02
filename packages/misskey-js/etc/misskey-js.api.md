@@ -1480,7 +1480,7 @@ export type Endpoints = Overwrite<Endpoints_2, {
                 $cases: [
                 [
                     {
-                    context: string;
+                    credential: NonNullable<SigninWithPasskeyRequest['credential']>;
                 },
                 SigninWithPasskeyResponse
                 ]

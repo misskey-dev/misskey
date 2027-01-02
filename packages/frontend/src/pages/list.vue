@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader :actions="headerActions" :tabs="headerTabs">
 	<div v-if="error != null" class="_spacer" style="--MI_SPACER-w: 1200px;">
-		<MkResult type="error"/>
+		<MkResult type="error" :text="error.guidance.text"/>
 	</div>
 	<div v-else-if="list" class="_spacer" style="--MI_SPACER-w: 700px;">
 		<div v-if="list" class="members _margin">
@@ -27,11 +27,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { watch, computed, ref } from 'vue';
-import * as Misskey from 'misskey-js';
+import { computed, shallowRef, watch } from 'vue';
+import type * as Misskey from 'misskey-js';
 import * as os from '@/os.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
+import { useApiQuery } from '@/composables/use-api-query.js';
 import { fetchUsersByIds } from '@/utility/fetch-users-by-ids.js';
+import { reportApiCallbackError } from '@/utility/api/report-error.js';
 import { userPage } from '@@/js/user.js';
 import { i18n } from '@/i18n.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
@@ -42,24 +43,26 @@ const props = defineProps<{
 	listId: string;
 }>();
 
-const list = ref<Misskey.entities.UsersListsShowResponse | null>(null);
-const error = ref<unknown | null>(null);
-const users = ref<Misskey.entities.UserDetailed[]>([]);
+const { data: list, error } = useApiQuery('users/lists/show', {
+	params: () => ({ listId: props.listId, forPublic: true }),
+});
 
-function fetchList(): void {
-	misskeyApi('users/lists/show', {
-		listId: props.listId,
-		forPublic: true,
-	}).then(_list => {
-		list.value = _list;
-		if (_list.userIds == null || _list.userIds.length === 0) return;
-		fetchUsersByIds(_list.userIds).then(_users => {
-			users.value = _users;
-		});
-	}).catch(err => {
-		error.value = err;
-	});
-}
+const users = shallowRef<Misskey.entities.UserDetailed[]>([]);
+
+// リストを切り替えたら分割取得をすべて中断し、遅れて届いた応答も破棄する。
+watch(() => list.value?.userIds, async (userIds, _, onCleanup) => {
+	users.value = [];
+	if (!userIds?.length) return;
+
+	const controller = new AbortController();
+	onCleanup(() => controller.abort());
+	try {
+		const members = await fetchUsersByIds(userIds, controller.signal);
+		if (!controller.signal.aborted) users.value = members;
+	} catch (err) {
+		if (!controller.signal.aborted) reportApiCallbackError(err);
+	}
+});
 
 function like() {
 	if (list.value == null) return;
@@ -85,14 +88,14 @@ function unlike() {
 
 async function create() {
 	if (list.value == null) return;
+	// 入力中に別のリストへ移っても、操作を始めたリストを取り込む
+	const listId = list.value.id;
 	const { canceled, result: name } = await os.inputText({
 		title: i18n.ts.enterListName,
 	});
 	if (canceled || name == null) return;
-	await os.apiWithDialog('users/lists/create-from-public', { name: name, listId: list.value.id });
+	await os.apiWithDialog('users/lists/create-from-public', { name: name, listId });
 }
-
-watch(() => props.listId, fetchList, { immediate: true });
 
 const headerActions = computed(() => []);
 
