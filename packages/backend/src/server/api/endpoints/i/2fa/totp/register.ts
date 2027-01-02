@@ -4,13 +4,14 @@
  */
 
 import bcrypt from 'bcryptjs';
+import * as OTPAuth from 'otpauth';
 import { Inject, Injectable } from '@nestjs/common';
-import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { UserProfilesRepository } from '@/models/_.js';
+import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
-import { WebAuthnService } from '@/core/WebAuthnService.js';
+import type { Config } from '@/config.js';
 import { ApiError } from '@/server/api/error.js';
-import { UserAuthService } from '@/core/UserAuthService.js';
+import { TotpService } from '@/core/TotpService.js';
 
 export const meta = {
 	requireCredential: true,
@@ -18,27 +19,23 @@ export const meta = {
 	secure: true,
 
 	errors: {
-		userNotFound: {
-			message: 'User not found.',
-			code: 'USER_NOT_FOUND',
-			id: '652f899f-66d4-490e-993e-6606c8ec04c3',
-		},
-
 		incorrectPassword: {
 			message: 'Incorrect password.',
 			code: 'INCORRECT_PASSWORD',
-			id: '38769596-efe2-4faf-9bec-abbb3f2cd9ba',
-		},
-
-		twoFactorNotEnabled: {
-			message: '2fa not enabled.',
-			code: 'TWO_FACTOR_NOT_ENABLED',
-			id: 'bf32b864-449b-47b8-974e-f9a5468546f1',
+			id: '78d6c839-20c9-4c66-b90a-fc0542168b48',
 		},
 	},
 
 	res: {
 		type: 'object',
+		nullable: false,
+		optional: false,
+		properties: {
+			url: { type: 'string' },
+			secret: { type: 'string' },
+			label: { type: 'string' },
+			issuer: { type: 'string' },
+		},
 	},
 } as const;
 
@@ -51,28 +48,20 @@ export const paramDef = {
 	required: ['password'],
 } as const;
 
-// eslint-disable-next-line import/no-default-export
 @Injectable()
-export default class extends Endpoint<typeof meta, typeof paramDef> {
+export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+		@Inject(DI.config)
+		private config: Config,
+
 		@Inject(DI.userProfilesRepository)
 		private userProfilesRepository: UserProfilesRepository,
 
-		private webAuthnService: WebAuthnService,
-		private userAuthService: UserAuthService,
+		private totpService: TotpService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const token = ps.token;
-			const profile = await this.userProfilesRepository.findOne({
-				where: {
-					userId: me.id,
-				},
-				relations: { user: true },
-			});
-
-			if (profile == null) {
-				throw new ApiError(meta.errors.userNotFound);
-			}
+			const profile = await this.userProfilesRepository.findOneByOrFail({ userId: me.id });
 
 			if (profile.twoFactorEnabled) {
 				if (token == null) {
@@ -80,7 +69,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				}
 
 				try {
-					await this.userAuthService.twoFactorAuthenticate(profile, token);
+					await this.totpService.twoFactorAuthenticate(profile, token);
 				} catch (_) {
 					throw new Error('authentication failed');
 				}
@@ -91,15 +80,28 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				throw new ApiError(meta.errors.incorrectPassword);
 			}
 
-			if (!profile.twoFactorEnabled) {
-				throw new ApiError(meta.errors.twoFactorNotEnabled);
-			}
+			// Generate user's secret key
+			const secret = new OTPAuth.Secret();
 
-			return await this.webAuthnService.initiateRegistration(
-				me.id,
-				profile.user?.username ?? me.id,
-				profile.user?.name ?? undefined,
-			);
+			await this.userProfilesRepository.update(me.id, {
+				twoFactorTempSecret: secret.base32,
+			});
+
+			// Get the data URL of the authenticator URL
+			const totp = new OTPAuth.TOTP({
+				secret,
+				digits: 6,
+				label: me.username,
+				issuer: this.config.host,
+			});
+			const url = totp.toString();
+
+			return {
+				url,
+				secret: secret.base32,
+				label: me.username,
+				issuer: this.config.host,
+			};
 		});
 	}
 }

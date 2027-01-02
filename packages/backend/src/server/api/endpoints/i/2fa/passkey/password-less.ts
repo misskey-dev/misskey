@@ -3,14 +3,13 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import bcrypt from 'bcryptjs';
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import type { UserSecurityKeysRepository } from '@/models/_.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
+import type { UserProfilesRepository, UserSecurityKeysRepository } from '@/models/_.js';
 import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { DI } from '@/di-symbols.js';
-import { ApiError } from '../../../error.js';
+import { ApiError } from '@/server/api/error.js';
 
 export const meta = {
 	requireCredential: true,
@@ -18,16 +17,10 @@ export const meta = {
 	secure: true,
 
 	errors: {
-		noSuchKey: {
-			message: 'No such key.',
-			code: 'NO_SUCH_KEY',
-			id: 'f9c5467f-d492-4d3c-9a8g-a70dacc86512',
-		},
-
-		accessDenied: {
-			message: 'You do not have edit privilege of this key.',
-			code: 'ACCESS_DENIED',
-			id: '1fb7cb09-d46a-4fff-b8df-057708cce513',
+		noKey: {
+			message: 'No security key.',
+			code: 'NO_SECURITY_KEY',
+			id: 'f9c54d7f-d4c2-4d3c-9a8g-a70daac86512',
 		},
 	},
 } as const;
@@ -35,15 +28,17 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
-		name: { type: 'string', minLength: 1, maxLength: 30 },
-		credentialId: { type: 'string' },
+		value: { type: 'boolean' },
 	},
-	required: ['name', 'credentialId'],
+	required: ['value'],
 } as const;
 
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+		@Inject(DI.userProfilesRepository)
+		private userProfilesRepository: UserProfilesRepository,
+
 		@Inject(DI.userSecurityKeysRepository)
 		private userSecurityKeysRepository: UserSecurityKeysRepository,
 
@@ -51,20 +46,30 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private globalEventPublishService: GlobalEventPublishService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const key = await this.userSecurityKeysRepository.findOneBy({
-				id: ps.credentialId,
-			});
+			if (ps.value === true) {
+				// セキュリティキーがなければパスワードレスを有効にはできない
+				const keyCount = await this.userSecurityKeysRepository.count({
+					where: {
+						userId: me.id,
+					},
+					select: {
+						id: true,
+						name: true,
+						lastUsed: true,
+					},
+				});
 
-			if (key == null) {
-				throw new ApiError(meta.errors.noSuchKey);
+				if (keyCount === 0) {
+					await this.userProfilesRepository.update(me.id, {
+						usePasswordLessLogin: false,
+					});
+
+					throw new ApiError(meta.errors.noKey);
+				}
 			}
 
-			if (key.userId !== me.id) {
-				throw new ApiError(meta.errors.accessDenied);
-			}
-
-			await this.userSecurityKeysRepository.update(key.id, {
-				name: ps.name,
+			await this.userProfilesRepository.update(me.id, {
+				usePasswordLessLogin: ps.value,
 			});
 
 			// Publish meUpdated event
@@ -72,8 +77,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				schema: 'MeDetailed',
 				includeSecrets: true,
 			}));
-
-			return {};
 		});
 	}
 }

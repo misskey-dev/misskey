@@ -6,12 +6,12 @@
 import bcrypt from 'bcryptjs';
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import type { UserProfilesRepository, UserSecurityKeysRepository } from '@/models/_.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
+import type { UserProfilesRepository } from '@/models/_.js';
 import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
-import { UserAuthService } from '@/core/UserAuthService.js';
+import { TotpService } from '@/core/TotpService.js';
 
 export const meta = {
 	requireCredential: true,
@@ -22,7 +22,7 @@ export const meta = {
 		incorrectPassword: {
 			message: 'Incorrect password.',
 			code: 'INCORRECT_PASSWORD',
-			id: '141c598d-a825-44c8-9173-cfb9d92be493',
+			id: '7add0395-9901-4098-82f9-4f67af65f775',
 		},
 	},
 } as const;
@@ -32,22 +32,18 @@ export const paramDef = {
 	properties: {
 		password: { type: 'string' },
 		token: { type: 'string', nullable: true },
-		credentialId: { type: 'string' },
 	},
-	required: ['password', 'credentialId'],
+	required: ['password'],
 } as const;
 
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		@Inject(DI.userSecurityKeysRepository)
-		private userSecurityKeysRepository: UserSecurityKeysRepository,
-
 		@Inject(DI.userProfilesRepository)
 		private userProfilesRepository: UserProfilesRepository,
 
 		private userEntityService: UserEntityService,
-		private userAuthService: UserAuthService,
+		private totpService: TotpService,
 		private globalEventPublishService: GlobalEventPublishService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
@@ -60,7 +56,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 
 				try {
-					await this.userAuthService.twoFactorAuthenticate(profile, token);
+					await this.totpService.twoFactorAuthenticate(profile, token);
 				} catch (_) {
 					throw new Error('authentication failed');
 				}
@@ -71,37 +67,19 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.incorrectPassword);
 			}
 
-			// Make sure we only delete the user's own creds
-			await this.userSecurityKeysRepository.delete({
-				userId: me.id,
-				id: ps.credentialId,
+			await this.userProfilesRepository.update(me.id, {
+				twoFactorSecret: null,
+				twoFactorTempSecret: null,
+				twoFactorBackupSecret: null,
+				twoFactorEnabled: false,
+				usePasswordLessLogin: false,
 			});
-
-			// 使われているキーがなくなったらパスワードレスログインをやめる
-			const keyCount = await this.userSecurityKeysRepository.count({
-				where: {
-					userId: me.id,
-				},
-				select: {
-					id: true,
-					name: true,
-					lastUsed: true,
-				},
-			});
-
-			if (keyCount === 0) {
-				await this.userProfilesRepository.update(me.id, {
-					usePasswordLessLogin: false,
-				});
-			}
 
 			// Publish meUpdated event
 			this.globalEventPublishService.publishMainStream(me.id, 'meUpdated', await this.userEntityService.pack(me.id, me, {
 				schema: 'MeDetailed',
 				includeSecrets: true,
 			}));
-
-			return {};
 		});
 	}
 }
