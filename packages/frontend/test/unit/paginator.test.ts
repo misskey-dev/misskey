@@ -148,3 +148,19 @@ test.each(['resolve', 'reject'] as const)('ignores a stale init when the previou
 	expect(paginator.fetching.value).toBe(false);
 	expect(paginator.items.value).toEqual(page('04'));
 });
+
+test('removeItem removes an item waiting in the queue', async () => {
+	api.mockResolvedValueOnce(page('01'));
+	const paginator = new Paginator('notes/timeline', {});
+	await paginator.init();
+
+	const [queued1] = page('02');
+	const [queued2] = page('03');
+	paginator.enqueue(queued1 as Parameters<typeof paginator.enqueue>[0]);
+	paginator.enqueue(queued2 as Parameters<typeof paginator.enqueue>[0]);
+	paginator.removeItem('02');
+	expect(paginator.queuedAheadItemsCount.value).toBe(1);
+
+	paginator.releaseQueue();
+	expect(paginator.items.value.map(x => x.id)).toEqual(['03', '01']);
+});
