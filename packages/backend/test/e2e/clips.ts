@@ -179,7 +179,7 @@ describe('クリップ', () => {
 		{ label: 'descriptionがnull', parameters: { description: null } },
 		{ label: 'descriptionが最大長', parameters: { description: 'a'.repeat(2048) } },
 	];
-	test.each(createClipAllowedPattern)('の作成は$labelでもできる', async ({ parameters }) => {
+	test.each(createClipAllowedPattern)('の作成は（$label）でもできる', async ({ parameters }) => {
 		await create(parameters);
 	});
 
@@ -189,7 +189,7 @@ describe('クリップ', () => {
 		{ label: 'isPublicがboolじゃない', parameters: { isPublic: 'true' } },
 		{ label: 'descriptionが最大長+1', parameters: { description: 'a'.repeat(2049) } },
 	];
-	test.each(createClipDenyPattern)('の作成は$labelならできない', async ({ parameters }) => failedApiCall({
+	test.each(createClipDenyPattern)('の作成は（$label）ならできない', async ({ parameters }) => failedApiCall({
 		endpoint: 'clips/create',
 		// @ts-expect-error invalid params
 		parameters: {
@@ -238,7 +238,7 @@ describe('クリップ', () => {
 		assert.strictEqual(res.isFavorited, false);
 	});
 
-	test.each(createClipAllowedPattern)('の更新は$labelでもできる', async ({ parameters }) => {
+	test.each(createClipAllowedPattern)('の更新は（$label）でもできる', async ({ parameters }) => {
 		await update({
 			clipId: (await create()).id,
 			name: 'updated',
@@ -257,7 +257,7 @@ describe('クリップ', () => {
 			id: 'b4d92d70-b216-46fa-9a3f-a8c811699257',
 		} },
 		...createClipDenyPattern as any,
-	])('の更新は$labelならできない', async ({ parameters, user, assertion }) => failedApiCall({
+	])('の更新は（$label）ならできない', async ({ parameters, user, assertion }) => failedApiCall({
 		endpoint: 'clips/update',
 		parameters: {
 			clipId: (await create({}, { user: (user ?? (() => alice))() })).id,
@@ -307,7 +307,7 @@ describe('クリップ', () => {
 			code: 'NO_SUCH_CLIP',
 			id: '70ca08ba-6865-4630-b6fb-8494759aa754',
 		} },
-	])('の削除は$labelならできない', async ({ parameters, user, assertion }) => failedApiCall({
+	])('の削除は（$label）ならできない', async ({ parameters, user, assertion }) => failedApiCall({
 		endpoint: 'clips/delete',
 		parameters: {
 			// @ts-expect-error clipId must not be null
@@ -347,7 +347,7 @@ describe('クリップ', () => {
 			code: 'NO_SUCH_CLIP',
 			id: 'c3c5fe33-d62c-44d2-9ea5-d997703f5c20',
 		} },
-	])('のID指定取得は$labelならできない', async ({ parameters, assetion }) => failedApiCall({
+	])('のID指定取得は（$label）ならできない', async ({ parameters, assetion }) => failedApiCall({
 		endpoint: 'clips/show',
 		// @ts-expect-error clipId must not be undefined
 		parameters: {
@@ -387,7 +387,7 @@ describe('クリップ', () => {
 	test.each([
 		{ label: '本人アカウントから', user: () => alice },
 		{ label: '他人アカウントから', user: () => bob },
-	])('の一覧が$label取得できる', async ({ user }) => {
+	])('の公開クリップ一覧を取得できる（$label）', async ({ user }) => {
 		const clips = await createMany({ isPublic: true });
 		const viewer = user();
 		const res = await usersClips({
@@ -411,7 +411,7 @@ describe('クリップ', () => {
 	test.each([
 		{ label: '未認証', user: () => undefined },
 		{ label: '存在しないユーザーのもの', parameters: { userId: 'xxxxxxx' } },
-	])('の一覧は$labelでも取得できる', async ({ parameters, user }) => {
+	])('の一覧は（$label）でも取得できる', async ({ parameters, user }) => {
 		const clips = await createMany({ isPublic: true });
 		const res = await usersClips({
 			userId: alice.id,
@@ -458,7 +458,7 @@ describe('クリップ', () => {
 		{ label: 'userId未指定', parameters: { userId: undefined } },
 		{ label: 'limitゼロ', parameters: { limit: 0 } },
 		{ label: 'limit最大+1', parameters: { limit: 101 } },
-	])('の一覧は$labelだと取得できない', async ({ parameters }) => failedApiCall({
+	])('の一覧は（$label）だと取得できない', async ({ parameters }) => failedApiCall({
 		endpoint: 'users/clips',
 		parameters: {
 			// @ts-expect-error userId must not be undefined
@@ -482,7 +482,7 @@ describe('クリップ', () => {
 		{ label: 'お気に入り取得', endpoint: 'clips/my-favorites' as const },
 		{ label: 'ノート追加', endpoint: 'clips/add-note' as const },
 		{ label: 'ノート削除', endpoint: 'clips/remove-note' as const },
-	])('の$labelは未認証ではできない', async ({ endpoint }) => await failedApiCall({
+	])('の（$label）は未認証ではできない', async ({ endpoint }) => await failedApiCall({
 		endpoint: endpoint,
 		parameters: {},
 		user: undefined,
@@ -607,7 +607,7 @@ describe('クリップ', () => {
 				code: 'NO_SUCH_CLIP',
 				id: '4c2aaeae-80d8-4250-9606-26cb1fdb77a5',
 			} },
-		])('の設定は$labelならできない', async ({ parameters, user, assertion }) => failedApiCall({
+		])('の設定は（$label）ならできない', async ({ parameters, user, assertion }) => failedApiCall({
 			endpoint: 'clips/favorite',
 			parameters: {
 				// @ts-expect-error clipId must not be null
@@ -645,7 +645,7 @@ describe('クリップ', () => {
 				code: 'NOT_FAVORITED',
 				id: '90c3a9e8-b321-4dae-bf57-2bf79bbcc187',
 			} },
-		])('の設定解除は$labelならできない', async ({ parameters, user, assertion }) => failedApiCall({
+		])('の設定解除は（$label）ならできない', async ({ parameters, user, assertion }) => failedApiCall({
 			endpoint: 'clips/unfavorite',
 			parameters: {
 				// @ts-expect-error clipId must not be null
@@ -794,7 +794,7 @@ describe('クリップ', () => {
 				code: 'NO_SUCH_CLIP',
 				id: 'd6e76cc0-a1b5-4c7c-a287-73fa9c716dcf',
 			} },
-		])('の追加は$labelだとできない', async ({ parameters, user, assetion }) => failedApiCall({
+		])('の追加は（$label）だとできない', async ({ parameters, user, assetion }) => failedApiCall({
 			endpoint: 'clips/add-note',
 			parameters: {
 				// @ts-expect-error clipId must not be undefined
@@ -868,7 +868,7 @@ describe('クリップ', () => {
 				code: 'NO_SUCH_CLIP',
 				id: 'b80525c6-97f7-49d7-a42d-ebccd49cfd52', // add-noteと異なる
 			} },
-		])('の削除は$labelだとできない', async ({ parameters, user, assetion }) => failedApiCall({
+		])('の削除は（$label）だとできない', async ({ parameters, user, assetion }) => failedApiCall({
 			endpoint: 'clips/remove-note',
 			parameters: {
 				// @ts-expect-error clipId must not be undefined
@@ -987,7 +987,7 @@ describe('クリップ', () => {
 				code: 'NO_SUCH_CLIP',
 				id: '1d7645e6-2b6d-4635-b0fe-fe22b0e72e00',
 			} },
-		])('は$labelだと取得できない', async ({ parameters, user, assertion }) => failedApiCall({
+		])('は（$label）だと取得できない', async ({ parameters, user, assertion }) => failedApiCall({
 			endpoint: 'clips/notes',
 			parameters: {
 				// @ts-expect-error clipId must not be undefined

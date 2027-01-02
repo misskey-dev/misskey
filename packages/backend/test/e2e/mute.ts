@@ -127,7 +127,7 @@ describe('Mute', () => {
 			assert.strictEqual(res.body.some(notification => 'userId' in notification && notification.userId === carol.id), false);
 		});
 
-		test('通知にミュートしているユーザーからのリプライが含まれない', async () => {
+		test('通知にミュートしているユーザーからのメンションが含まれない', async () => {
 			await post(alice, { text: 'hi' });
 			await post(bob, { text: '@alice hi' });
 			await post(carol, { text: '@alice hi' });
@@ -230,7 +230,7 @@ describe('Mute', () => {
 			assert.strictEqual(res.body.some(notification => 'userId' in notification && notification.userId === carol.id), false);
 		});
 
-		test('通知にミュートしているユーザーからのリプライが含まれない', async () => {
+		test('通知にミュートしているユーザーからのメンションが含まれない', async () => {
 			await post(alice, { text: 'hi' });
 			await post(bob, { text: '@alice hi' });
 			await post(carol, { text: '@alice hi' });

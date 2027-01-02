@@ -313,7 +313,7 @@ describe('ユーザー', () => {
 		assert.strictEqual(response.name, null);
 		assert.strictEqual(response.username, 'zoe');
 		assert.strictEqual(response.host, null);
-		response.avatarUrl && assert.match(response.avatarUrl, /^[-a-zA-Z0-9@:%._\+~#&?=\/]+$/);
+		if (response.avatarUrl) assert.match(response.avatarUrl, /^[-a-zA-Z0-9@:%._\+~#&?=\/]+$/);
 		assert.strictEqual(response.avatarBlurhash, null);
 		assert.deepStrictEqual(response.avatarDecorations, []);
 		assert.strictEqual(response.isBot, false);
@@ -483,7 +483,7 @@ describe('ユーザー', () => {
 		{ parameters: () => ({ notificationRecieveConfig: {} }) },
 		{ parameters: () => ({ emailNotificationTypes: ['mention', 'reply', 'quote', 'follow', 'receiveFollowRequest'] }) },
 		{ parameters: () => ({ emailNotificationTypes: [] }) },
-	] as const)('を書き換えることができる($#)', async ({ parameters }) => {
+	] as const)('を書き換えることができる(%#)', async ({ parameters }) => {
 		const response = await successfulApiCall({ endpoint: 'i/update', parameters: parameters(), user: alice });
 		const expected = { ...meDetailed(alice, true), ...parameters() };
 		assert.deepStrictEqual(response, expected, inspect(parameters()));
@@ -492,7 +492,7 @@ describe('ユーザー', () => {
 	test.each([
 		{ parameters: () => ({ fields: [{ name: 'x'.repeat(257), value: 'x' }] }) },
 		{ parameters: () => ({ fields: [{ name: 'x', value: 'x'.repeat(1501) }] }) },
-	] as const)('を書き換えることができない($#)', async ({ parameters }) => {
+	] as const)('を書き換えることができない(%#)', async ({ parameters }) => {
 		await failedApiCall({ endpoint: 'i/update', parameters: parameters(), user: alice }, {
 			status: 400,
 			code: 'INVALID_PARAM',
@@ -571,7 +571,7 @@ describe('ユーザー', () => {
 		{ label: '最大長', memo: 'x'.repeat(2048) },
 		{ label: '空文字', memo: '', expects: null },
 		{ label: 'null', memo: null },
-	])('を書き換えることができる(メモを$labelに)', async ({ memo, expects }) => {
+	])('を書き換えることができる(メモを（$label）に)', async ({ memo, expects }) => {
 		const expected = { ...await show(bob.id, alice), memo: expects === undefined ? memo : expects };
 		const parameters = { userId: bob.id, memo };
 		await successfulApiCall({ endpoint: 'users/update-memo', parameters, user: alice });
@@ -660,14 +660,14 @@ describe('ユーザー', () => {
 		{ label: 'リノートミュート中になっている', user: () => userRnMutedByAlice, selector: (user: misskey.entities.UserDetailed) => user.isRenoteMuted },
 		{ label: 'フォローリクエスト中になっている', user: () => userFollowRequested, me: () => userFollowRequesting, selector: (user: misskey.entities.UserDetailed) => user.hasPendingFollowRequestFromYou },
 		{ label: 'フォローリクエストされている', user: () => userFollowRequesting, me: () => userFollowRequested, selector: (user: misskey.entities.UserDetailed) => user.hasPendingFollowRequestToYou },
-	] as const)('を取得することができ、$labelこと', async ({ user, me, selector, expected }) => {
+	] as const)('を取得することができ、$label', async ({ user, me, selector, expected }) => {
 		const response = await successfulApiCall({ endpoint: 'users/show', parameters: { userId: user().id }, user: me?.() ?? alice });
 		assert.strictEqual(selector(response as any), (expected ?? ((): true => true))());
 	});
 	test.each([
 		{ label: '削除済ユーザー', user: () => userDeletedBySelf },
 		{ label: '削除済(byAdmin)ユーザー', user: () => userDeletedByAdmin },
-	] as const)('を$label自身としては取得することができないこと', async ({ user }) => {
+	] as const)('を（$label）自身としては取得することができないこと', async ({ user }) => {
 		await failedApiCall({ endpoint: 'users/show', parameters: { userId: user().id }, user: user() }, {
 			status: 403,
 			code: 'USER_IS_DELETED',
@@ -774,7 +774,7 @@ describe('ユーザー', () => {
 		{ label: 'サスペンドユーザーが含まれない', user: () => userSuspended, excluded: true },
 		{ label: '削除済ユーザーが含まれる', user: () => userDeletedBySelf },
 		{ label: '削除済(byAdmin)ユーザーが含まれる', user: () => userDeletedByAdmin },
-	] as const)('を検索することができ、結果に$labelが含まれる', async ({ user, excluded }) => {
+	] as const)('を検索することができ、結果に$label', async ({ user, excluded }) => {
 		const parameters = { query: user().username, limit: 1 };
 		const response = await successfulApiCall({ endpoint: 'users/search', parameters, user: alice });
 		const expected = (excluded ?? false) ? [] : [await show(user().id, alice)];
@@ -794,8 +794,8 @@ describe('ユーザー', () => {
 		{ label: 'ローカルの他人1', parameters: { username: 'bob' }, user: () => [bob] },
 		{ label: 'ローカルの他人2', parameters: { username: 'bob', host: null }, user: () => [bob] },
 		{ label: 'ローカルの他人3', parameters: { username: 'bob', host: '.' }, user: () => [bob] },
-		{ label: 'ローカル', parameters: { host: null, limit: 1 }, user: () => [userFollowedByAlice] },
-		{ label: 'ローカル', parameters: { host: '.', limit: 1 }, user: () => [userFollowedByAlice] },
+		{ label: 'ローカル（host が null）', parameters: { host: null, limit: 1 }, user: () => [userFollowedByAlice] },
+		{ label: 'ローカル（host が「.」）', parameters: { host: '.', limit: 1 }, user: () => [userFollowedByAlice] },
 	])('をID&ホスト指定で検索できる($label)', async ({ parameters, user }) => {
 		const response = await successfulApiCall({ endpoint: 'users/search-by-username-and-host', parameters, user: alice });
 		const expected = await Promise.all(user().map(u => show(u.id, alice)));
