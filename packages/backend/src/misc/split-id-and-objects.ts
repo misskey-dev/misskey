@@ -10,7 +10,7 @@
  */
 export function splitIdAndObjects<T extends { id: string }>(input: (T | string)[]): { ids: string[]; objects: T[] } {
 	const ids: string[] = [];
-	const objects : T[] = [];
+	const objects: T[] = [];
 
 	for (const item of input) {
 		if (typeof item === 'string') {

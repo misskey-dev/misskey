@@ -42,7 +42,7 @@ describe('Webリソース', () => {
 	};
 	const ok = async (param: Request & {
 		type?: string,
-	}):Promise<SimpleGetResponse> => {
+	}): Promise<SimpleGetResponse> => {
 		const { path, accept, cookie, type } = param;
 		const res = await simpleGet(path, accept, cookie);
 		assert.strictEqual(res.status, 200);
