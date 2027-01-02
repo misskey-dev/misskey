@@ -179,6 +179,13 @@ async function playMisskeySfxFileInternal(soundStore: SoundStore): Promise<boole
 		return undefined;
 	});
 	if (!buffer) return false;
+	// ページが非アクティブなときなどに AudioContext が停止状態 (suspended / interrupted) のまま
+	// start() すると、再開時に溜まった音が一斉に鳴って爆音になるため再生しない
+	if (ctx.state !== 'running') {
+		// 次回以降の音を鳴らせるよう、再開だけ試みておく (再開できない状況では失敗するだけで問題ない)
+		ctx.resume().catch(() => {});
+		return true; // 再生しないのは意図した挙動なので成功として扱う
+	}
 	const volume = soundStore.volume * masterVolume;
 	createSourceNode(buffer, { volume }).soundSource.start();
 	return true;
