@@ -1139,6 +1139,31 @@ importers:
         specifier: 3.4.4
         version: 3.4.4(typescript@6.0.3)
 
+  packages/frontend-bootloader:
+    dependencies:
+      '@kitajs/html':
+        specifier: 5.0.3
+        version: 5.0.3
+      i18n:
+        specifier: workspace:*
+        version: link:../i18n
+      lightningcss:
+        specifier: 1.33.0
+        version: 1.33.0
+      rolldown:
+        specifier: 1.6.0
+        version: 1.6.0
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      '@typescript-eslint/eslint-plugin':
+        specifier: 8.77.0
+        version: 8.77.0(@typescript-eslint/parser@8.77.0(@typescript/typescript6@6.0.2)(eslint@9.39.5(supports-color@10.2.2))(supports-color@10.2.2)(typescript@7.1.2))(@typescript/typescript6@6.0.2)(eslint@9.39.5(supports-color@10.2.2))(supports-color@10.2.2)(typescript@7.1.2)
+      '@typescript-eslint/parser':
+        specifier: 8.77.0
+        version: 8.77.0(@typescript/typescript6@6.0.2)(eslint@9.39.5(supports-color@10.2.2))(supports-color@10.2.2)(typescript@7.1.2)
+
   packages/frontend-builder:
     dependencies:
       i18n:

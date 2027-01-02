@@ -11,6 +11,7 @@
 		"packages/backend",
 		"packages/frontend-shared",
 		"packages/frontend",
+		"packages/frontend-bootloader",
 		"packages/frontend-builder",
 		"packages/frontend-embed",
 		"packages/i18n",

@@ -38,6 +38,7 @@ const TARGET_DIRECTORIES = [
 	'packages/backend/test',
 	'packages/frontend-shared/@types',
 	'packages/frontend-shared/js',
+	'packages/frontend-bootloader',
 	'packages/frontend-builder',
 	'packages/frontend/.storybook',
 	'packages/frontend/@types',

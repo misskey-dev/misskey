@@ -29,6 +29,8 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 	// 変数名をsafeで始めることでエラーをスキップ
 	const safeMetaJson = props.metaJson;
 	const safeClientCtxJson = props.clientCtxJson;
+	const safeBootloaderJs = props.frontendBootloaderJs;
+	const safeBootloaderCss = props.frontendBootloaderCss;
 
 	return (
 		<>
@@ -76,7 +78,7 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 						</>
 					)}
 
-					{props.frontendBootloaderCss != null ? <style safe>{props.frontendBootloaderCss}</style> : <link rel="stylesheet" href="/vite/loader/style.css" />}
+					{safeBootloaderCss != null ? <style>{safeBootloaderCss}</style> : null}
 
 					<script>
 						const VERSION = '{props.version}';
@@ -88,7 +90,7 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 					{safeMetaJson != null ? <script type="application/json" id="misskey_meta" data-generated-at={now}>{safeMetaJson}</script> : null}
 					{safeClientCtxJson != null ? <script type="application/json" id="misskey_clientCtx" data-generated-at={now}>{safeClientCtxJson}</script> : null}
 
-					{props.frontendBootloaderJs != null ? <script>{props.frontendBootloaderJs}</script> : <script src="/vite/loader/boot.js"></script>}
+					{safeBootloaderJs != null ? <script>{safeBootloaderJs}</script> : null}
 				</head>
 				<body>
 					<noscript>

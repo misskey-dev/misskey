@@ -3,9 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-/* global CLIENT_ENTRY, CLIENT_MODULE_PRELOADS, LANGS, window, document, navigator, localStorage, URL, URLSearchParams, console */
-
-'use strict';
+import { fillMessages } from '../shared/messages.js';
+import errorCss from './error.css?inline';
+import errorHtml from './error.tsx?html';
+import type { Messages } from '../shared/messages.js';
 
 // ブロックの中に入れないと、定義した変数がブラウザのグローバルスコープに登録されてしまい邪魔なので
 (async () => {
@@ -18,7 +19,7 @@
 		renderError('SOMETHING_HAPPENED_IN_PROMISE', e.reason || e);
 	};
 
-	let forceError = localStorage.getItem('forceError');
+	const forceError = localStorage.getItem('forceError');
 	if (forceError != null) {
 		renderError('FORCED_ERROR', 'This error is forced by having forceError in local storage.');
 		return;
@@ -26,8 +27,7 @@
 
 	//#region Detect language
 	const supportedLangs = LANGS;
-	/** @type { string } */
-	let lang = localStorage.getItem('lang');
+	let lang: string | null | undefined = localStorage.getItem('lang');
 	if (lang == null || !supportedLangs.includes(lang)) {
 		if (supportedLangs.includes(navigator.language)) {
 			lang = navigator.language;
@@ -49,10 +49,10 @@
 	//#endregion
 
 	//#region Script
-	const scriptUrl = file => `/vite/${file.replace(/^scripts\//, lang + '/')}`;
+	const scriptUrl = (file: string) => `/vite/${file.replace(/^scripts\//, lang + '/')}`;
 
 	// 言語が確定次第、DOMContentLoaded を待つ間に起動に必要なモジュールを取得しておく
-	const files = [];
+	const files: string[] = [];
 
 	if (CLIENT_ENTRY) {
 		files.push(CLIENT_ENTRY);
@@ -104,7 +104,7 @@
 	if (!isSafeMode) {
 		const theme = localStorage.getItem('theme');
 		if (theme) {
-			for (const [k, v] of Object.entries(JSON.parse(theme))) {
+			for (const [k, v] of Object.entries<string>(JSON.parse(theme))) {
 				document.documentElement.style.setProperty(`--MI_THEME-${k}`, v.toString());
 
 				// HTMLの theme-color 適用
@@ -145,19 +145,19 @@
 		}
 	}
 
-	async function addStyle(styleText) {
-		let css = document.createElement('style');
+	function addStyle(styleText: string) {
+		const css = document.createElement('style');
 		css.appendChild(document.createTextNode(styleText));
 		document.head.appendChild(css);
 	}
 
-	async function renderError(code, details) {
+	async function renderError(code: string, details: unknown) {
 		// Cannot set property 'innerHTML' of null を回避
 		if (document.readyState === 'loading') {
 			await new Promise(resolve => window.addEventListener('DOMContentLoaded', resolve));
 		}
 
-		let messages = null;
+		let messages: Partial<Messages> | null = null;
 		const bootloaderLocales = localStorage.getItem('bootloaderLocales');
 		if (bootloaderLocales) {
 			messages = JSON.parse(bootloaderLocales);
@@ -196,167 +196,21 @@
 		let errorsElement = document.getElementById('errors');
 
 		if (!errorsElement) {
-			document.body.innerHTML = `
-			<svg class="icon-warning" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
-				<path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
-				<path d="M12 9v2m0 4v.01"></path>
-				<path d="M5 19h14a2 2 0 0 0 1.84 -2.75l-7.1 -12.25a2 2 0 0 0 -3.5 0l-7.1 12.25a2 2 0 0 0 1.75 2.75"></path>
-			</svg>
-			<h1>${messages.title}</h1>
-			<button class="button-big" onclick="location.reload(true);">
-				<span class="button-label-big">${messages?.reload}</span>
-			</button>
-			<p><b>${messages.solution}</b></p>
-			<p>${messages.solution1}</p>
-			<p>${messages.solution2}</p>
-			<p>${messages.solution3}</p>
-			<p>${messages.solution4}</p>
-			<details style="color: #86b300;">
-				<summary>${messages.otherOption}</summary>
-				<a href="${safeModeUrl}">
-					<button class="button-small">
-						<span class="button-label-small">${messages.otherOption4}</span>
-					</button>
-				</a>
-				<br>
-				<a href="/flush">
-					<button class="button-small">
-						<span class="button-label-small">${messages.otherOption1}</span>
-					</button>
-				</a>
-				<br>
-				<a href="/cli">
-					<button class="button-small">
-						<span class="button-label-small">${messages.otherOption2}</span>
-					</button>
-				</a>
-				<br>
-				<a href="/bios">
-					<button class="button-small">
-						<span class="button-label-small">${messages.otherOption3}</span>
-					</button>
-				</a>
-			</details>
-			<br>
-			<div id="errors"></div>
-			`;
-			errorsElement = document.getElementById('errors');
+			document.body.innerHTML = errorHtml;
+			fillMessages(document.body, messages);
+			document.getElementById('safeModeLink')!.setAttribute('href', safeModeUrl.toString());
+			errorsElement = document.getElementById('errors')!;
 		}
 		const detailsElement = document.createElement('details');
 		detailsElement.id = 'errorInfo';
-		detailsElement.innerHTML = `
-		<br>
-		<summary>
-			<code>ERROR CODE: ${code}</code>
-		</summary>
-		<code>${details.toString()} ${JSON.stringify(details)}</code>`;
+		const summaryElement = document.createElement('summary');
+		const codeElement = document.createElement('code');
+		codeElement.textContent = `ERROR CODE: ${code}`;
+		summaryElement.append(codeElement);
+		const detailsCodeElement = document.createElement('code');
+		detailsCodeElement.textContent = `${String(details)} ${JSON.stringify(details)}`;
+		detailsElement.append(document.createElement('br'), summaryElement, detailsCodeElement);
 		errorsElement.appendChild(detailsElement);
-		addStyle(`
-		* {
-			font-family: BIZ UDGothic, Roboto, HelveticaNeue, Arial, sans-serif;
-		}
-
-		#misskey_app,
-		#splash {
-			display: none !important;
-		}
-
-		body,
-		html {
-			background-color: #222;
-			color: #dfddcc;
-			justify-content: center;
-			margin: auto;
-			padding: 10px;
-			text-align: center;
-		}
-
-		button {
-			border-radius: 999px;
-			padding: 0px 12px 0px 12px;
-			border: none;
-			cursor: pointer;
-			margin-bottom: 12px;
-		}
-
-		.button-big {
-			background: linear-gradient(90deg, rgb(134, 179, 0), rgb(74, 179, 0));
-			line-height: 50px;
-		}
-
-		.button-big:hover {
-			background: rgb(153, 204, 0);
-		}
-
-		.button-small {
-			background: #444;
-			line-height: 40px;
-		}
-
-		.button-small:hover {
-			background: #555;
-		}
-
-		.button-label-big {
-			color: #222;
-			font-weight: bold;
-			font-size: 1.2em;
-			padding: 12px;
-		}
-
-		.button-label-small {
-			color: rgb(153, 204, 0);
-			font-size: 16px;
-			padding: 12px;
-		}
-
-		a {
-			color: rgb(134, 179, 0);
-			text-decoration: none;
-		}
-
-		p,
-		li {
-			font-size: 16px;
-		}
-
-		.icon-warning {
-			color: #dec340;
-			height: 4rem;
-			padding-top: 2rem;
-		}
-
-		h1 {
-			font-size: 1.5em;
-			margin: 1em;
-		}
-
-		code {
-			font-family: Fira, FiraCode, monospace;
-		}
-
-		#errorInfo {
-			background: #333;
-			margin-bottom: 2rem;
-			padding: 0.5rem 1rem;
-			width: 40rem;
-			border-radius: 10px;
-			justify-content: center;
-			margin: auto;
-		}
-
-		#errorInfo summary {
-			cursor: pointer;
-		}
-
-		#errorInfo summary > * {
-			display: inline;
-		}
-
-		@media screen and (max-width: 500px) {
-			#errorInfo {
-				width: 50%;
-			}
-		}`);
+		addStyle(errorCss);
 	}
 })();
