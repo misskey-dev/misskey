@@ -127,6 +127,7 @@ export function physics(container: HTMLElement) {
 
 		const joint = new MouseJoint({
 			maxForce: 1000 * body.getMass(),
+			collideConnected: true, // 既定ではジョイントで繋いだ物体同士（ここでは床）と衝突しなくなるため
 		}, ground, body, getPointerPosition(ev));
 		world.createJoint(joint);
 		body.setAwake(true);
