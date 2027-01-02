@@ -20,6 +20,9 @@ import { uploadFile, UploadAbortedError } from '@/utility/drive.js';
 import * as os from '@/os.js';
 import { isPreviewable, getType } from '@/utility/lightbox.js';
 import { ensureSignin } from '@/i.js';
+import type { QualityLevel } from 'mediabunny';
+import { moveMoovToStart } from '@/utility/mp4-fast-start.js';
+import { cleanupStaleVideoOpfsFiles, createVideoOpfsWriter, removeVideoOpfsFile } from '@/utility/video-opfs.js';
 
 export type UploaderFeatures = {
 	imageEditing?: boolean;
@@ -75,6 +78,8 @@ export type UploaderItem = {
 	compressionLevel: 0 | 1 | 2 | 3;
 	compressedSize?: number | null;
 	preprocessedFile?: Blob | null;
+	/** preprocessedFileの実体があるOPFS上の一時ファイル名 */
+	preprocessOpfsFileName?: string | null;
 	file: File;
 	objectUrl: string;
 	watermarkPreset: WatermarkPreset | null;
@@ -130,6 +135,8 @@ export function useUploader(options: {
 	});
 
 	const items = ref<UploaderItem[]>([]);
+
+	cleanupStaleVideoOpfsFiles();
 
 	function isSensitiveForced(): boolean {
 		return $i.alwaysMarkNsfw === true || $i.policies.alwaysMarkNsfw === true;
@@ -190,8 +197,14 @@ export function useUploader(options: {
 	}
 
 	function removeItem(item: UploaderItem) {
-		revokeItemObjectUrls(item);
-		items.value.splice(items.value.indexOf(item), 1);
+		// upload()などでオブジェクトが差し替えられていることがあるのでidで探す
+		const index = items.value.findIndex(x => x.id === item.id);
+		if (index === -1) return;
+
+		const [removed] = items.value.splice(index, 1);
+		removed.abortPreprocess?.();
+		revokeItemObjectUrls(removed);
+		if (removed.preprocessOpfsFileName != null) removeVideoOpfsFile(removed.preprocessOpfsFileName);
 	}
 
 	function getMenu(item: UploaderItem): MenuItem[] {
@@ -640,10 +653,53 @@ export function useUploader(options: {
 		}
 	}
 
-	async function preprocess(item: UploaderItem): Promise<void> {
+	// アイテムごとの、最後に要求された前処理
+	const latestPreprocesses = new Map<UploaderItem['id'], { promise: Promise<void>; }>();
+
+	/**
+	 * 前処理を行う。
+	 * 圧縮レベルのメニューは選択しても閉じないなど、前処理中に再度呼ばれることがあるため、
+	 * 実行中の前処理は中断し、その後始末が終わってから最後に要求されたものだけを実行する
+	 */
+	function preprocess(item: UploaderItem): Promise<void> {
+		const previous = latestPreprocesses.get(item.id);
+		item.abortPreprocess?.();
+
+		// 前の前処理の終了を待っている間も中断できるように、最初に登録しておく
+		const abortController = new AbortController();
+		if (VIDEO_PREPROCESS_NEEDED_TYPES.includes(item.file.type)) {
+			item.abortPreprocess = () => {
+				item.abortPreprocess = null;
+				abortController.abort();
+			};
+		}
+
 		item.preprocessing = true;
 		item.preprocessProgress = null;
 
+		const current = { promise: Promise.resolve() };
+		const isLatest = () => latestPreprocesses.get(item.id) === current;
+		latestPreprocesses.set(item.id, current);
+
+		current.promise = (async () => {
+			await previous?.promise;
+
+			if (isLatest() && !abortController.signal.aborted) {
+				await executePreprocess(item, abortController.signal);
+			}
+
+			// 待っている間に新しい要求が来ていた場合、状態の更新はそちらに任せる
+			if (!isLatest()) return;
+			latestPreprocesses.delete(item.id);
+			item.abortPreprocess = null;
+			item.preprocessing = false;
+			item.preprocessProgress = null;
+		})();
+
+		return current.promise;
+	}
+
+	async function executePreprocess(item: UploaderItem, signal: AbortSignal): Promise<void> {
 		if (IMAGE_PREPROCESS_NEEDED_TYPES.includes(item.file.type)) {
 			try {
 				await preprocessForImage(item);
@@ -656,16 +712,14 @@ export function useUploader(options: {
 
 		if (VIDEO_PREPROCESS_NEEDED_TYPES.includes(item.file.type)) {
 			try {
-				await preprocessForVideo(item);
+				await preprocessForVideo(item, signal);
 			} catch (err) {
-				console.error('Failed to preprocess video', err);
+				// 中断は正常系
+				if (!signal.aborted) console.error('Failed to preprocess video', err);
 
 				// nop
 			}
 		}
-
-		item.preprocessing = false;
-		item.preprocessProgress = null;
 	}
 
 	async function preprocessForImage(item: UploaderItem): Promise<void> {
@@ -758,32 +812,75 @@ export function useUploader(options: {
 		item.preprocessedFile = markRaw(preprocessedFile);
 	}
 
-	async function preprocessForVideo(item: UploaderItem): Promise<void> {
-		let preprocessedFile: Blob | File = item.file;
+	async function preprocessForVideo(item: UploaderItem, signal: AbortSignal): Promise<void> {
+		setVideoPreprocessResult(item, null);
 
-		const needsCompress = item.compressionLevel !== 0 && VIDEO_COMPRESSION_SUPPORTED_TYPES.includes(preprocessedFile.type);
+		if (item.compressionLevel !== 0 && VIDEO_COMPRESSION_SUPPORTED_TYPES.includes(item.file.type)) {
+			setVideoPreprocessResult(item, await compressVideo(item, signal));
+		}
+	}
 
-		if (needsCompress) {
-			const mediabunny = await import('mediabunny');
+	function setVideoPreprocessResult(item: UploaderItem, result: { file: Blob; opfsFileName: string | null; } | null) {
+		const oldOpfsFileName = item.preprocessOpfsFileName;
+		const preprocessedFile = result?.file ?? item.file;
 
-			const source = new mediabunny.BlobSource(preprocessedFile);
+		item.compressedSize = result?.file.size ?? null;
+		item.suffix = result != null ? '.mp4' : '';
+		item.preprocessOpfsFileName = result?.opfsFileName ?? null;
+		updateItemObjectUrls(item, preprocessedFile);
+		item.preprocessedFile = markRaw(preprocessedFile);
 
-			const input = new mediabunny.Input({
-				source,
-				formats: mediabunny.ALL_FORMATS,
-			});
+		if (oldOpfsFileName != null) removeVideoOpfsFile(oldOpfsFileName);
+	}
 
+	async function compressVideo(item: UploaderItem, signal: AbortSignal): Promise<{ file: Blob; opfsFileName: string | null; }> {
+		const mediabunny = await import('mediabunny');
+
+		const input = new mediabunny.Input({
+			source: new mediabunny.BlobSource(item.file),
+			formats: mediabunny.ALL_FORMATS,
+		});
+
+		const opfsWriter = await createVideoOpfsWriter().catch(err => {
+			console.warn('OPFS is not available. Falling back to in-memory conversion', err);
+			return null;
+		});
+
+		let succeeded = false;
+
+		try {
+			signal.throwIfAborted();
+
+			let ftypSize = 0;
+			let moov: { data: Uint8Array; position: number; } | null = null;
+
+			const bufferTarget = new mediabunny.BufferTarget();
 			const output = new mediabunny.Output({
-				target: new mediabunny.BufferTarget(),
-				format: new mediabunny.Mp4OutputFormat(),
+				target: opfsWriter != null ? new mediabunny.StreamTarget(opfsWriter.writable, { chunked: true }) : bufferTarget,
+				format: new mediabunny.Mp4OutputFormat({
+					onFtyp: (data) => { ftypSize = data.byteLength; },
+					onMoov: (data, position) => { moov = { data, position }; },
+				}),
 			});
+
+			let qualityLevel: QualityLevel;
+			switch (item.compressionLevel) {
+				case 1:
+					qualityLevel = 'very-high';
+					break;
+				case 2:
+					qualityLevel = 'medium';
+					break;
+				default:
+					qualityLevel = 'very-low';
+			}
 
 			const currentConversion = await mediabunny.Conversion.init({
 				input,
 				output,
 				video: {
 					//width: 320, // Height will be deduced automatically to retain aspect ratio
-					bitrate: item.compressionLevel === 1 ? mediabunny.QUALITY_VERY_HIGH : item.compressionLevel === 2 ? mediabunny.QUALITY_MEDIUM : mediabunny.QUALITY_VERY_LOW,
+					bitrate: new mediabunny.Quality(qualityLevel),
 				},
 				audio: {
 					// Explicitly keep audio (don't discard) and copy it if possible
@@ -792,37 +889,51 @@ export function useUploader(options: {
 				},
 			});
 
-			currentConversion.onProgress = newProgress => item.preprocessProgress = newProgress;
+			signal.throwIfAborted();
+			signal.addEventListener('abort', () => {
+				currentConversion.cancel().catch(err => {
+					console.error('Failed to cancel video conversion', err);
+				});
+			}, { once: true });
 
-			item.abortPreprocess = () => {
-				item.abortPreprocess = null;
-				currentConversion.cancel();
-				item.preprocessing = false;
-				item.preprocessProgress = null;
+			currentConversion.onProgress = newProgress => {
+				if (!signal.aborted) item.preprocessProgress = newProgress;
 			};
 
 			await currentConversion.execute();
 
-			item.abortPreprocess = null;
+			let file: Blob;
+			if (opfsWriter != null) {
+				await opfsWriter.release();
+				file = await opfsWriter.getFile(output.format.mimeType);
+				if (moov != null) file = moveMoovToStart(file, ftypSize, moov);
+			} else {
+				file = new Blob([bufferTarget.buffer!], { type: output.format.mimeType });
+			}
 
-			preprocessedFile = new Blob([output.target.buffer!], { type: output.format.mimeType });
-			item.compressedSize = output.target.buffer!.byteLength;
-			item.suffix = '.mp4';
-		} else {
-			item.compressedSize = null;
-			item.suffix = '';
+			signal.throwIfAborted();
+			succeeded = true;
+			return { file, opfsFileName: opfsWriter?.fileName ?? null };
+		} finally {
+			input.dispose();
+
+			// 失敗・中断時は書きかけのファイルを残さない (ロックを解放してからでないと削除できない)
+			if (opfsWriter != null && !succeeded) {
+				await opfsWriter.release();
+				await removeVideoOpfsFile(opfsWriter.fileName);
+			}
 		}
-
-		updateItemObjectUrls(item, preprocessedFile);
-		item.preprocessedFile = markRaw(preprocessedFile);
 	}
 
 	function reset() {
+		// 使用中のファイルは削除できないので、先に処理を止める
+		abortAll();
+
 		for (const item of items.value) {
 			revokeItemObjectUrls(item);
+			if (item.preprocessOpfsFileName != null) removeVideoOpfsFile(item.preprocessOpfsFileName);
 		}
 
-		abortAll();
 		items.value = [];
 	}
 
