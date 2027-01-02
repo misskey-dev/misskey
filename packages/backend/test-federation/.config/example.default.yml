@@ -21,3 +21,7 @@ proxyBypassHosts:
 allowedPrivateNetworks:
   - 127.0.0.1/32
   - 172.20.0.0/16
+
+# 連合テストは 1 つの IP から多数のアカウントを作成してサインインするため、
+# IP 単位のレートリミットは正常系を阻害するだけで意味がない
+enableIpRateLimit: false

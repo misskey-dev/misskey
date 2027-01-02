@@ -6,13 +6,12 @@
 import bcrypt from 'bcryptjs';
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { UserEntityService } from '@/core/entities/UserEntityService.js';
-import { DI } from '@/di-symbols.js';
-import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import type { UserProfilesRepository, UserSecurityKeysRepository } from '@/models/_.js';
-import { WebAuthnService } from '@/core/WebAuthnService.js';
+import { UserEntityService } from '@/core/entities/UserEntityService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
+import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
-import { UserAuthService } from '@/core/UserAuthService.js';
+import { TotpService } from '@/core/TotpService.js';
 
 export const meta = {
 	requireCredential: true,
@@ -23,23 +22,7 @@ export const meta = {
 		incorrectPassword: {
 			message: 'Incorrect password.',
 			code: 'INCORRECT_PASSWORD',
-			id: '0d7ec6d2-e652-443e-a7bf-9ee9a0cd77b0',
-		},
-
-		twoFactorNotEnabled: {
-			message: '2fa not enabled.',
-			code: 'TWO_FACTOR_NOT_ENABLED',
-			id: '798d6847-b1ed-4f9c-b1f9-163c42655995',
-		},
-	},
-
-	res: {
-		type: 'object',
-		nullable: false,
-		optional: false,
-		properties: {
-			id: { type: 'string' },
-			name: { type: 'string' },
+			id: '141c598d-a825-44c8-9173-cfb9d92be493',
 		},
 	},
 } as const;
@@ -49,25 +32,22 @@ export const paramDef = {
 	properties: {
 		password: { type: 'string' },
 		token: { type: 'string', nullable: true },
-		name: { type: 'string', minLength: 1, maxLength: 30 },
-		credential: { type: 'object' },
+		credentialId: { type: 'string' },
 	},
-	required: ['password', 'name', 'credential'],
+	required: ['password', 'credentialId'],
 } as const;
 
-// eslint-disable-next-line import/no-default-export
 @Injectable()
-export default class extends Endpoint<typeof meta, typeof paramDef> {
+export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		@Inject(DI.userProfilesRepository)
-		private userProfilesRepository: UserProfilesRepository,
-
 		@Inject(DI.userSecurityKeysRepository)
 		private userSecurityKeysRepository: UserSecurityKeysRepository,
 
-		private webAuthnService: WebAuthnService,
-		private userAuthService: UserAuthService,
+		@Inject(DI.userProfilesRepository)
+		private userProfilesRepository: UserProfilesRepository,
+
 		private userEntityService: UserEntityService,
+		private totpService: TotpService,
 		private globalEventPublishService: GlobalEventPublishService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
@@ -80,7 +60,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				}
 
 				try {
-					await this.userAuthService.twoFactorAuthenticate(profile, token);
+					await this.totpService.twoFactorAuthenticate(profile, token);
 				} catch (_) {
 					throw new Error('authentication failed');
 				}
@@ -91,23 +71,29 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				throw new ApiError(meta.errors.incorrectPassword);
 			}
 
-			if (!profile.twoFactorEnabled) {
-				throw new ApiError(meta.errors.twoFactorNotEnabled);
-			}
-
-			const keyInfo = await this.webAuthnService.verifyRegistration(me.id, ps.credential);
-			const keyId = keyInfo.credentialID;
-
-			await this.userSecurityKeysRepository.insert({
-				id: keyId,
+			// Make sure we only delete the user's own creds
+			await this.userSecurityKeysRepository.delete({
 				userId: me.id,
-				name: ps.name,
-				publicKey: Buffer.from(keyInfo.credentialPublicKey).toString('base64url'),
-				counter: keyInfo.counter,
-				credentialDeviceType: keyInfo.credentialDeviceType,
-				credentialBackedUp: keyInfo.credentialBackedUp,
-				transports: keyInfo.transports,
+				id: ps.credentialId,
 			});
+
+			// 使われているキーがなくなったらパスワードレスログインをやめる
+			const keyCount = await this.userSecurityKeysRepository.count({
+				where: {
+					userId: me.id,
+				},
+				select: {
+					id: true,
+					name: true,
+					lastUsed: true,
+				},
+			});
+
+			if (keyCount === 0) {
+				await this.userProfilesRepository.update(me.id, {
+					usePasswordLessLogin: false,
+				});
+			}
 
 			// Publish meUpdated event
 			this.globalEventPublishService.publishMainStream(me.id, 'meUpdated', await this.userEntityService.pack(me.id, me, {
@@ -115,10 +101,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				includeSecrets: true,
 			}));
 
-			return {
-				id: keyId,
-				name: ps.name,
-			};
+			return {};
 		});
 	}
 }
