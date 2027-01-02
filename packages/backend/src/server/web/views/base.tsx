@@ -55,8 +55,9 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 
 					{props.frontendViteFiles == null ? <script type="module" src="/vite/@vite/client"></script> : null}
 
+					{/* 実際の読み込みはブートローダーが行う */}
 					{(props.frontendViteFiles?.css ?? []).map((href) => (
-						<link rel="stylesheet" href={`/vite/${href}`} />
+						<link rel="preload" as="style" href={`/vite/${href}`} data-boot-style />
 					))}
 
 					{props.titleSlot ?? <title safe>{props.title || 'Misskey'}</title>}
