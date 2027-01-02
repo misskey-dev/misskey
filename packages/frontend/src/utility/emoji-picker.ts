@@ -4,9 +4,9 @@
  */
 
 import { shallowRef, ref, watch } from 'vue';
-import MkEmojiPickerDialog from '@/components/MkEmojiPickerDialog.vue';
-import { popup } from '@/os.js';
+import { popup, popupAsyncWithDialog } from '@/os.js';
 import { prefer } from '@/preferences.js';
+import { mkEmojiPickerDialogLoader } from '@/utility/component-loaders/MkEmojiPickerDialog.js';
 
 /**
  * 絵文字ピッカーを表示する。
@@ -16,6 +16,8 @@ import { prefer } from '@/preferences.js';
  */
 class EmojiPicker {
 	private emojisRef = ref<string[]>([]);
+	/** 読み込み待ちのピッカーの呼び出し元。読み込み待ちでなければ null */
+	private loadingAnchor: HTMLElement | null = null;
 
 	constructor() {
 		// nop
@@ -34,15 +36,24 @@ class EmojiPicker {
 		onChosen?: (emoji: string) => void,
 		onClosed?: () => void,
 	) {
+		// 読み込み待ちの間に連打されると、複数のピッカーが開いてしまうため
+		if (this.loadingAnchor != null) {
+			// 別の呼び出し元は先着のピッカーが閉じても通知を受け取れないので、すぐに後始末させる。
+			// 同じ呼び出し元の場合は、先着のピッカーが閉じたときに後始末される
+			if (this.loadingAnchor !== anchorElement) onClosed?.();
+			return;
+		}
+
 		const anchorRef = shallowRef(anchorElement);
 
-		// defineAsyncComponentはiOS等でユーザーアクティベーションが失われてfocusが効かなくなるため使用不可
-		const { dispose } = popup(MkEmojiPickerDialog, {
+		const props = {
 			anchorElement: anchorRef,
 			pinnedEmojis: this.emojisRef,
 			asReactionPicker: false,
 			choseAndClose: false,
-		}, {
+		};
+		let dispose = () => {};
+		const events = {
 			done: (emoji: string) => {
 				if (onChosen) onChosen(emoji);
 			},
@@ -50,6 +61,24 @@ class EmojiPicker {
 				if (onClosed) onClosed();
 				dispose();
 			},
+		};
+
+		// 読み込みを待つとiOS等でユーザーアクティベーションが失われてfocusが効かなくなるため、先読み済みなら同期的に開く
+		const loaded = mkEmojiPickerDialogLoader.loaded.value;
+		if (loaded != null) {
+			dispose = popup(loaded, props, events).dispose;
+			return;
+		}
+
+		this.loadingAnchor = anchorElement;
+		popupAsyncWithDialog(mkEmojiPickerDialogLoader.load(), props, events).then(result => {
+			dispose = result.dispose;
+		}, err => {
+			// エラーダイアログはpopupAsyncWithDialogが表示する。呼び出し元の後始末が行われるように、閉じた場合と同じ扱いにする
+			console.error('Failed to load emoji picker:', err);
+			onClosed?.();
+		}).finally(() => {
+			this.loadingAnchor = null;
 		});
 	}
 }

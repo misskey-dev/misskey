@@ -13,7 +13,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import MkAnimBg from '@/components/MkAnimBg.vue';
+import { defineAsyncComponent } from 'vue';
+
+const MkAnimBg = defineAsyncComponent({
+	loader: () => import('@/components/MkAnimBg.vue'),
+	suspensible: false, // 装飾なので、読み込みを待たずにページの内容を表示する
+});
 </script>
 
 <style lang="scss" module>
