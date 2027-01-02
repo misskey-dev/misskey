@@ -4,19 +4,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="chosen && !shouldHide">
-	<div
-		v-if="!showMenu"
-		:class="[$style.main, {
-			[$style.form_square]: chosen.place === 'square',
-			[$style.form_horizontal]: chosen.place === 'horizontal',
-			[$style.form_horizontalBig]: chosen.place === 'horizontal-big',
-			[$style.form_vertical]: chosen.place === 'vertical',
-		}]"
-	>
+<div v-if="chosen && imageSize && !shouldHide">
+	<div v-if="!showMenu" :class="$style.main">
 		<component
 			:is="self ? 'MkA' : 'a'"
 			:class="$style.link"
+			:style="{ width: imageSize.displayWidth + 'px', aspectRatio: `${imageSize.width} / ${imageSize.height}` }"
 			v-bind="self ? {
 				to: chosen.url.substring(local.length),
 			} : {
@@ -25,7 +18,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 				target: '_blank',
 			}"
 		>
-			<img :src="chosen.imageUrl" :class="$style.img">
+			<img
+				:src="chosen.imageUrl"
+				:width="imageSize.width"
+				:height="imageSize.height"
+				:class="$style.img"
+				@load="emit('imageLoaded', $event.target as HTMLImageElement)"
+			>
 			<button class="_button" :class="$style.i" @click.prevent.stop="toggleMenu"><i :class="$style.iIcon" class="ti ti-info-circle"></i></button>
 		</component>
 	</div>
@@ -39,7 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { url as local, host } from '@@/js/config.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
@@ -54,6 +53,10 @@ type Ad = (typeof instance)['ads'][number];
 const props = defineProps<{
 	preferForms?: string[];
 	specify?: Ad;
+}>();
+
+const emit = defineEmits<{
+	(ev: 'imageLoaded', image: HTMLImageElement): void;
 }>();
 
 const showMenu = ref(false);
@@ -104,6 +107,26 @@ const choseAd = (): Ad | null => {
 };
 
 const chosen = ref(choseAd());
+watch(() => props.specify, () => {
+	chosen.value = choseAd();
+});
+
+const imageSize = computed(() => {
+	const ad = chosen.value;
+	if (ad == null) return null;
+
+	// 寸法が不明な広告の場合のフォールバック
+	const [maxWidth, maxHeight] =
+		ad.place === 'horizontal' ? [600, 80] :
+		ad.place === 'horizontal-big' ? [600, 250] :
+		ad.place === 'vertical' ? [100, 600] :
+		[300, 300];
+	const [width, height] = ad.imageWidth && ad.imageHeight
+		? [ad.imageWidth, ad.imageHeight]
+		: [maxWidth, maxHeight];
+
+	return { width, height, displayWidth: Math.min(width, maxWidth, maxHeight * width / height) };
+});
 
 const self = computed(() => chosen.value?.url.startsWith(local));
 
@@ -122,41 +145,11 @@ function reduceFrequency(): void {
 <style lang="scss" module>
 .main {
 	text-align: center;
-
-	&.form_square {
-		> .link,
-		> .link > .img {
-			max-width: min(300px, 100%);
-			max-height: 300px;
-		}
-	}
-
-	&.form_horizontal {
-		> .link,
-		> .link > .img {
-			max-width: min(600px, 100%);
-			max-height: 80px;
-		}
-	}
-
-	&.form_horizontalBig {
-		> .link,
-		> .link > .img {
-			max-width: min(600px, 100%);
-			max-height: 250px;
-		}
-	}
-
-	&.form_vertical {
-		> .link,
-		> .link > .img {
-			max-width: min(100px, 100%);
-		}
-	}
 }
 
 .link {
 	display: inline-block;
+	max-width: 100%;
 	position: relative;
 	vertical-align: bottom;
 
@@ -169,8 +162,9 @@ function reduceFrequency(): void {
 
 .img {
 	display: block;
+	width: 100%;
+	height: 100%;
 	object-fit: contain;
-	margin: auto;
 	border-radius: 5px;
 }
 

@@ -50,6 +50,16 @@ export const packedAdSchema = {
 			optional: false,
 			nullable: false,
 		},
+		imageWidth: {
+			type: 'integer',
+			optional: false,
+			nullable: true,
+		},
+		imageHeight: {
+			type: 'integer',
+			optional: false,
+			nullable: true,
+		},
 		memo: {
 			type: 'string',
 			optional: false,

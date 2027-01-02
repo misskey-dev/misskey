@@ -66,6 +66,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				isSensitive: ad.isSensitive,
 				url: ad.url,
 				imageUrl: ad.imageUrl,
+				imageWidth: ad.imageWidth,
+				imageHeight: ad.imageHeight,
 				memo: ad.memo,
 				place: ad.place,
 				priority: ad.priority,

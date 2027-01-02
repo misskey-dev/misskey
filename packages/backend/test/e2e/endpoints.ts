@@ -30,6 +30,67 @@ describe('Endpoints', () => {
 		await api('admin/update-meta', { federation: 'all' }, alice as misskey.entities.SignupResponse);
 	}, 1000 * 60 * 2);
 
+	describe('admin/ad', () => {
+		const ad = {
+			url: 'https://example.com/',
+			imageUrl: 'https://example.com/banner.png',
+			place: 'horizontal',
+			priority: 'middle',
+			ratio: 1,
+			memo: '',
+			startsAt: 0,
+			expiresAt: Date.now() + 86400000,
+			dayOfWeek: 0,
+		};
+		const size = { imageWidth: 960, imageHeight: 120 };
+		const unknownSize = { imageWidth: null, imageHeight: null };
+
+		test('広告の実寸を保存して一覧とmetaに反映する', async () => {
+			const created = await api('admin/ad/create', { ...ad, ...size }, alice);
+			assert.strictEqual(created.status, 200);
+			expect(created.body).toMatchObject(size);
+			const { id } = created.body;
+
+			const updated = await api('admin/ad/update', { id, memo: 'edited' }, alice);
+			assert.strictEqual(updated.status, 204);
+			const list = await api('admin/ad/list', {}, alice);
+			expect(list.body.find(item => item.id === id)).toMatchObject(size);
+			const meta = await api('meta', { detail: false });
+			expect(meta.body.ads.find(item => item.id === id)).toMatchObject(size);
+		});
+
+		test('実寸が未登録の広告を更新でき、画像URLだけを変更すると実寸がリセットされる', async () => {
+			const created = await api('admin/ad/create', ad, alice);
+			expect(created.body).toMatchObject(unknownSize);
+			const { id } = created.body;
+			await api('admin/ad/update', { id, ...size }, alice);
+			const meta = await api('meta', {});
+			expect(meta.body.ads.find(item => item.id === id)).toMatchObject(size);
+
+			await api('admin/ad/update', { id, imageUrl: 'https://example.com/new.png' }, alice);
+			const list = await api('admin/ad/list', {}, alice);
+			expect(list.body.find(item => item.id === id)).toMatchObject(unknownSize);
+		});
+
+		test('正の整数でない画像サイズを拒否する', async () => {
+			const res = await api('admin/ad/create', { ...ad, ...size, imageWidth: 0 }, alice);
+			assert.strictEqual(res.status, 400);
+		});
+
+		test('幅と高さが揃わない場合は実寸を未登録として扱う', async () => {
+			const created = await api('admin/ad/create', { ...ad, imageHeight: 80 }, alice);
+			assert.strictEqual(created.status, 200);
+			expect(created.body).toMatchObject(unknownSize);
+
+			const { id } = created.body;
+			await api('admin/ad/update', { id, ...size }, alice);
+			const updated = await api('admin/ad/update', { id, imageWidth: 600 }, alice);
+			assert.strictEqual(updated.status, 204);
+			const list = await api('admin/ad/list', {}, alice);
+			expect(list.body.find(item => item.id === id)).toMatchObject(unknownSize);
+		});
+	});
+
 	describe('signup', () => {
 		test('不正なユーザー名でアカウントが作成できない', async () => {
 			const res = await api('signup', {

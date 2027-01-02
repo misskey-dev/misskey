@@ -114,6 +114,8 @@ export class MetaEntityService {
 				place: ad.place,
 				ratio: ad.ratio,
 				imageUrl: ad.imageUrl,
+				imageWidth: ad.imageWidth,
+				imageHeight: ad.imageHeight,
 				dayOfWeek: ad.dayOfWeek,
 				isSensitive: ad.isSensitive ? true : undefined,
 			})),

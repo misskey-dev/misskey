@@ -4401,6 +4401,8 @@ export type components = {
             ratio: number;
             url: string;
             imageUrl: string;
+            imageWidth: number | null;
+            imageHeight: number | null;
             memo: string;
             dayOfWeek: number;
             isSensitive: boolean;
@@ -5514,6 +5516,8 @@ export type components = {
                 ratio: number;
                 /** Format: url */
                 imageUrl: string;
+                imageWidth: number | null;
+                imageHeight: number | null;
                 dayOfWeek: number;
                 isSensitive?: boolean;
             }[];
@@ -6382,6 +6386,8 @@ export interface operations {
                     expiresAt: number;
                     startsAt: number;
                     imageUrl: string;
+                    imageWidth?: number | null;
+                    imageHeight?: number | null;
                     dayOfWeek: number;
                     isSensitive?: boolean;
                 };
@@ -6590,6 +6596,8 @@ export interface operations {
                     memo?: string;
                     url?: string;
                     imageUrl?: string;
+                    imageWidth?: number | null;
+                    imageHeight?: number | null;
                     place?: string;
                     priority?: string;
                     ratio?: number;
