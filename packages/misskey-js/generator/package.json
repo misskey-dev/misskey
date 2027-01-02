@@ -4,18 +4,16 @@
 	"description": "Misskey TypeGenerator",
 	"type": "module",
 	"scripts": {
-		"generate": "tsx src/generator.ts && eslint ./built/**/*.ts --fix"
+		"oxlint": "oxlint",
+		"generate": "tsx src/generator.ts && oxlint ./built/**/*.ts --fix"
 	},
 	"devDependencies": {
 		"@readme/openapi-parser": "12.0.3",
 		"@scalar/openapi-types": "0.9.10",
 		"@types/node": "26.6.12",
-		"@typescript-eslint/eslint-plugin": "8.77.0",
-		"@typescript-eslint/parser": "8.77.0",
 		"openapi-typescript": "7.13.0",
 		"ts-case-convert": "3.0.0",
-		"tsx": "4.23.16",
-		"eslint": "9.39.5"
+		"tsx": "4.23.16"
 	},
 	"files": [
 		"built"

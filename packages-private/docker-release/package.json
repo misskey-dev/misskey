@@ -3,8 +3,8 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"eslint": "eslint './**/*.{js,ts}'",
-		"lint": "pnpm typecheck && pnpm eslint",
+		"oxlint": "oxlint",
+		"lint": "pnpm typecheck && pnpm oxlint",
 		"test": "node --test test/*.test.ts",
 		"typecheck": "tsc --noEmit"
 	},

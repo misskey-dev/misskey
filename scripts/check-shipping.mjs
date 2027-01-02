@@ -26,10 +26,11 @@ import { execaSync } from 'execa';
 
 import { DEFAULT_INTEGRATION_REFS, findClosestMergeBase, gitLines, gitMergeBase, gitPaths } from './lib/git.mjs';
 
+/** @type {{ root: string, pattern: RegExp, vize?: boolean }[]} */
 const LINT_TARGETS = [
 	{ root: 'packages/backend', pattern: /^packages\/backend\/(src|test-federation)\/.*\.ts$/ },
-	{ root: 'packages/frontend', pattern: /^packages\/frontend\/src\/.*\.(ts|vue)$/ },
-	{ root: 'packages/frontend-embed', pattern: /^packages\/frontend-embed\/src\/.*\.(ts|vue)$/ },
+	{ root: 'packages/frontend', vize: true, pattern: /^packages\/frontend\/src\/.*\.(ts|vue)$/ },
+	{ root: 'packages/frontend-embed', vize: true, pattern: /^packages\/frontend-embed\/src\/.*\.(ts|vue)$/ },
 	{ root: 'packages/icons-subsetter', pattern: /^packages\/icons-subsetter\/src\/.*\.ts$/ },
 	{ root: 'packages/sw', pattern: /^packages\/sw\/src\/.*\.ts$/ },
 	...['frontend-shared', 'frontend-builder', 'i18n', 'misskey-js', 'misskey-bubble-game', 'misskey-reversi'].map((name) => ({
@@ -124,7 +125,13 @@ function normalizeStatus(status) {
 }
 
 /**
- * 変更ファイルを package ごとに分け、対象限定 ESLint を実行する。
+ * 変更ファイルを package ごとに分け、対象限定 oxlint を実行する。
+ *
+ * oxlint は指定ファイルが全て ignorePatterns に該当すると exit 1 を返すため、
+ * `--no-error-on-unmatched-pattern` で lint 対象なしを違反扱いしない。
+ *
+ * oxlint は .vue の <script> しか検査しないため、`vize` を指定した package では
+ * .vue を `vize lint` にも渡して <template> などを検査する。
  *
  * @param {string[]} changedFiles
  * @param {string} repoRoot
@@ -143,8 +150,15 @@ function runChangedFileLint(changedFiles, repoRoot) {
 
 			ran = true;
 			console.log(`Lint: ${target.root} (${files.length} files)`);
-			const current = normalizeStatus(runCommand('pnpm', ['exec', 'eslint', '--quiet', '--', ...files], join(repoRoot, target.root)));
+			const current = normalizeStatus(runCommand('pnpm', ['exec', 'oxlint', '--quiet', '--no-error-on-unmatched-pattern', '--', ...files], join(repoRoot, target.root)));
 			if (current > status) status = current;
+
+			const vueFiles = target.vize ? files.filter((file) => file.endsWith('.vue')) : [];
+			if (vueFiles.length === 0) continue;
+
+			console.log(`Lint (vize): ${target.root} (${vueFiles.length} files)`);
+			const currentVize = normalizeStatus(runCommand('pnpm', ['exec', 'vize', 'lint', '--quiet', '--', ...vueFiles], join(repoRoot, target.root)));
+			if (currentVize > status) status = currentVize;
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
 			console.error(`Lint: 検査不能 — ${message}`);
