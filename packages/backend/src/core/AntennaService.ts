@@ -5,13 +5,15 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
-import { In } from 'typeorm';
+import { In, LessThan } from 'typeorm';
+import type { Config } from '@/config.js';
 import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
 import { GlobalEventSubscribeService, type InternalEvent } from '@/core/GlobalEventSubscribeService.js';
 import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { DI } from '@/di-symbols.js';
 import * as Acct from '@/misc/acct.js';
+import { MemorySingleCache } from '@/misc/cache.js';
 import type { Packed } from '@/misc/json-schema.js';
 import type { AntennasRepository, UserListMembershipsRepository } from '@/models/_.js';
 import { ANTENNA_KEYWORD_GROUPS_MAX, ANTENNA_KEYWORD_LENGTH_MAX, ANTENNA_KEYWORDS_PER_GROUP_MAX, ANTENNA_USERS_MAX } from '@/models/Antenna.js';
@@ -49,8 +51,8 @@ function truncateByCodePoints(str: string, maxLength: number): string {
 @Injectable()
 export class AntennaService implements OnApplicationShutdown {
 	private readonly unsubscribe: () => void;
-	private antennasFetched: boolean;
-	private antennas: CachedAntenna[];
+	private readonly antennasCache = new MemorySingleCache<CachedAntenna[]>(1000 * 60 * 60); // 1h
+	private loading: Promise<CachedAntenna[]> | null = null;
 	// ノートごとに users をパースし直さないよう、アンテナ (のオブジェクト) ごとに正規化済みの acct を保持する
 	// アンテナが更新されるとオブジェクトごと差し替えられるので、WeakMap で古いものは自然に破棄される
 	private antennaUserAcctsCache = new WeakMap<CachedAntenna, Set<string>>();
@@ -58,6 +60,9 @@ export class AntennaService implements OnApplicationShutdown {
 	private antennaKeywordsCache = new WeakMap<CachedAntenna, { keywords: string[][]; excludeKeywords: string[][] }>();
 
 	constructor(
+		@Inject(DI.config)
+		private config: Config,
+
 		@Inject(DI.redisForTimelines)
 		private redisForTimelines: Redis.Redis,
 
@@ -73,45 +78,39 @@ export class AntennaService implements OnApplicationShutdown {
 		private fanoutTimelineService: FanoutTimelineService,
 		globalEventSubscribeService: GlobalEventSubscribeService,
 	) {
-		this.antennasFetched = false;
-		this.antennas = [];
-
 		this.unsubscribe = globalEventSubscribeService.subscribeInternal(event => this.onInternalEvent(event));
 	}
 
 	private onInternalEvent({ type, body }: InternalEvent): void {
 		switch (type) {
 			case 'antennaCreated':
-				this.antennas.push({ // TODO: このあたりのデシリアライズ処理は各modelファイル内に関数としてexportしたい
+			case 'antennaDeleted':
+			case 'antennaUpdated': {
+				const antennas = this.antennasCache.get();
+				if (antennas == null) break;
+
+				const idx = antennas.findIndex(a => a.id === body.id);
+				if (type === 'antennaDeleted' || !body.isActive) {
+					if (idx >= 0) {
+						// アンテナが削除された or 非アクティブになった場合にキャッシュから削除
+						antennas.splice(idx, 1);
+					}
+					break;
+				}
+
+				const antenna = {
 					...body,
 					lastUsedAt: new Date(body.lastUsedAt),
 					user: null, // joinなカラムは通常取ってこないので
 					userList: null, // joinなカラムは通常取ってこないので
-				});
-				break;
-			case 'antennaUpdated': {
-				const idx = this.antennas.findIndex(a => a.id === body.id);
+				};
 				if (idx >= 0) {
-					this.antennas[idx] = { // TODO: このあたりのデシリアライズ処理は各modelファイル内に関数としてexportしたい
-						...body,
-						lastUsedAt: new Date(body.lastUsedAt),
-						user: null, // joinなカラムは通常取ってこないので
-						userList: null, // joinなカラムは通常取ってこないので
-					};
+					antennas[idx] = antenna;
 				} else {
-					// サーバ起動時にactiveじゃなかった場合、リストに持っていないので追加する必要あり
-					this.antennas.push({ // TODO: このあたりのデシリアライズ処理は各modelファイル内に関数としてexportしたい
-						...body,
-						lastUsedAt: new Date(body.lastUsedAt),
-						user: null, // joinなカラムは通常取ってこないので
-						userList: null, // joinなカラムは通常取ってこないので
-					});
+					antennas.push(antenna);
 				}
+				break;
 			}
-				break;
-			case 'antennaDeleted':
-				this.antennas = this.antennas.filter(a => a.id !== body.id);
-				break;
 			default:
 				break;
 		}
@@ -252,15 +251,53 @@ export class AntennaService implements OnApplicationShutdown {
 		return accts;
 	}
 
-	public async getAntennas() {
-		if (!this.antennasFetched) {
-			this.antennas = await this.antennasRepository.findBy({
-				isActive: true,
+	public getAntennas() {
+		return this.antennasCache.fetch(() => {
+			this.loading ??= this.antennasRepository.findBy({ isActive: true }).finally(() => {
+				this.loading = null;
 			});
-			this.antennasFetched = true;
+			return this.loading;
+		});
+	}
+
+	public async markAntennaAsUsed(antennaId: MiAntenna['id'], userId: MiUser['id']): Promise<boolean> {
+		const criteria = { id: antennaId, userId };
+		const lastUsedAt = new Date();
+
+		const result = await this.antennasRepository.update({ ...criteria, isActive: true }, { lastUsedAt });
+		if (result.affected === 1) {
+			// アクティブなアンテナは最終利用日時の更新だけでよい
+			return true;
 		}
 
-		return this.antennas;
+		const restarted = await this.antennasRepository.update(criteria, { isActive: true, lastUsedAt }, { returning: '*' });
+		if (restarted.affected === 1) {
+			// 最終利用日時を更新し、再開時点の設定を各プロセスに通知する
+			const antenna: MiAntenna = restarted.raw[0];
+			this.globalEventPublishService.publishInternalEvent('antennaUpdated', antenna);
+			return true;
+		}
+
+		// 指定したユーザーのアンテナが見つからなかった
+		return false;
+	}
+
+	public async deactivateUnusedAntennas(): Promise<void> {
+		const threshold = this.config.deactivateAntennaThreshold;
+		if (threshold <= 0) return;
+
+		const result = await this.antennasRepository.update({
+			isActive: true,
+			lastUsedAt: LessThan(new Date(Date.now() - threshold)),
+		}, {
+			isActive: false,
+		}, {
+			returning: '*',
+		});
+
+		for (const antenna of result.raw as MiAntenna[]) {
+			this.globalEventPublishService.publishInternalEvent('antennaUpdated', antenna);
+		}
 	}
 
 	public async onMoveAccount(src: MiUser, dst: MiUser): Promise<void> {
