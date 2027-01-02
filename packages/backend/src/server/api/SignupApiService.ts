@@ -13,10 +13,9 @@ import { CaptchaService } from '@/core/CaptchaService.js';
 import { IdService } from '@/core/IdService.js';
 import { SignupService } from '@/core/SignupService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
-import { EmailService } from '@/core/EmailService.js';
+import { EmailService } from '@/core/email/EmailService.js';
 import { MiLocalUser } from '@/models/User.js';
 import { FastifyReplyError } from '@/misc/fastify-reply-error.js';
-import { bindThis } from '@/decorators.js';
 import { L_CHARS, secureRndstr } from '@/misc/secure-rndstr.js';
 import { SigninService } from './SigninService.js';
 import type { FindOptionsWhere } from 'typeorm';
@@ -57,7 +56,6 @@ export class SignupApiService {
 	) {
 	}
 
-	@bindThis
 	public async signup(
 		request: FastifyRequest<{
 			Body: {
@@ -269,7 +267,6 @@ export class SignupApiService {
 	 *
 	 * @returns 確保できた場合は true、既に他のリクエストが消費していた場合は false
 	 */
-	@bindThis
 	private async claimRegistrationTicket(ticket: MiRegistrationTicket): Promise<boolean> {
 		const where: FindOptionsWhere<MiRegistrationTicket>[] = [
 			{ id: ticket.id, usedById: IsNull(), usedAt: IsNull() },
@@ -323,7 +320,6 @@ export class SignupApiService {
 	 *
 	 * 既にアカウントと紐付いた (= 消費が確定した) コードは戻さない
 	 */
-	@bindThis
 	private async releaseRegistrationTicket(ticket: MiRegistrationTicket): Promise<void> {
 		await this.registrationTicketsRepository.update({
 			id: ticket.id,
@@ -334,11 +330,15 @@ export class SignupApiService {
 		});
 	}
 
-	@bindThis
 	public async signupPending(request: FastifyRequest<{ Body: { code: string; } }>, reply: FastifyReply) {
 		const body = request.body;
 
 		const code = body['code'];
+
+		if (typeof code !== 'string') {
+			reply.code(400);
+			return;
+		}
 
 		try {
 			const pendingUser = await this.userPendingsRepository.findOneByOrFail({ code });

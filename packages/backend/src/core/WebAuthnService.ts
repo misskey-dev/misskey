@@ -14,7 +14,6 @@ import { AttestationFormat, isoCBOR, isoUint8Array } from '@simplewebauthn/serve
 import { DI } from '@/di-symbols.js';
 import type { MiMeta, UserSecurityKeysRepository } from '@/models/_.js';
 import type { Config } from '@/config.js';
-import { bindThis } from '@/decorators.js';
 import { MiUser } from '@/models/_.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
 import type {
@@ -24,6 +23,10 @@ import type {
 	PublicKeyCredentialRequestOptionsJSON,
 	RegistrationResponseJSON,
 } from '@simplewebauthn/server';
+
+function isValidCredentialId(response: AuthenticationResponseJSON): boolean {
+	return typeof response?.id === 'string' && response.id !== '';
+}
 
 @Injectable()
 export class WebAuthnService {
@@ -42,7 +45,6 @@ export class WebAuthnService {
 	) {
 	}
 
-	@bindThis
 	public getRelyingParty(): { origin: string; rpId: string; rpName: string; rpIcon?: string; } {
 		return {
 			origin: this.config.url,
@@ -52,7 +54,6 @@ export class WebAuthnService {
 		};
 	}
 
-	@bindThis
 	public async initiateRegistration(userId: MiUser['id'], userName: string, userDisplayName?: string): Promise<PublicKeyCredentialCreationOptionsJSON> {
 		const relyingParty = this.getRelyingParty();
 		const keys = await this.userSecurityKeysRepository.findBy({
@@ -80,7 +81,6 @@ export class WebAuthnService {
 		return registrationOptions;
 	}
 
-	@bindThis
 	public async verifyRegistration(userId: MiUser['id'], response: RegistrationResponseJSON): Promise<{
 		credentialID: string;
 		credentialPublicKey: Uint8Array;
@@ -137,7 +137,6 @@ export class WebAuthnService {
 		};
 	}
 
-	@bindThis
 	public async initiateAuthentication(userId: MiUser['id']): Promise<PublicKeyCredentialRequestOptionsJSON> {
 		const relyingParty = this.getRelyingParty();
 		const keys = await this.userSecurityKeysRepository.findBy({
@@ -166,7 +165,6 @@ export class WebAuthnService {
 	 * Initiate Passkey Auth (Without specifying user)
 	 * @returns authenticationOptions
 	 */
-	@bindThis
 	public async initiateSignInWithPasskeyAuthentication(context: string): Promise<PublicKeyCredentialRequestOptionsJSON> {
 		const relyingParty = await this.getRelyingParty();
 
@@ -185,12 +183,15 @@ export class WebAuthnService {
 	 * @throws IdentifiableError
 	 * @returns If the challenge is successful, return the user ID. Otherwise, return null.
 	 */
-	@bindThis
 	public async verifySignInWithPasskeyAuthentication(context: string, response: AuthenticationResponseJSON): Promise<MiUser['id'] | null> {
 		const challenge = await this.redisClient.getdel(`webauthn:passkeyChallenge:${context}`);
 
 		if (!challenge) {
 			throw new IdentifiableError('2d16e51c-007b-4edd-afd2-f7dd02c947f6', `challenge '${context}' not found`);
+		}
+
+		if (!isValidCredentialId(response)) {
+			throw new IdentifiableError('36b96a7d-b547-412d-aeed-2d611cdc8cdc', 'Unknown Webauthn key');
 		}
 
 		const key = await this.userSecurityKeysRepository.findOneBy({
@@ -229,7 +230,7 @@ export class WebAuthnService {
 		}
 
 		await this.userSecurityKeysRepository.update({
-			id: response.id,
+			id: key.id,
 		}, {
 			lastUsed: new Date(),
 			counter: authenticationInfo.newCounter,
@@ -240,12 +241,15 @@ export class WebAuthnService {
 		return key.userId;
 	}
 
-	@bindThis
 	public async verifyAuthentication(userId: MiUser['id'], response: AuthenticationResponseJSON): Promise<boolean> {
 		const challenge = await this.redisClient.getdel(`webauthn:authenticationChallenge:${userId}`);
 
 		if (!challenge) {
 			throw new IdentifiableError('2d16e51c-007b-4edd-afd2-f7dd02c947f6', 'challenge not found');
+		}
+
+		if (!isValidCredentialId(response)) {
+			throw new IdentifiableError('36b96a7d-b547-412d-aeed-2d611cdc8cdc', 'unknown key');
 		}
 
 		const key = await this.userSecurityKeysRepository.findOneBy({
@@ -258,6 +262,8 @@ export class WebAuthnService {
 		}
 
 		// マイグレーション
+		// 変換後の公開鍵は検証に成功してから保存する
+		let migratedPublicKey: string | null = null;
 		if (key.counter === 0 && key.publicKey.length === 87) {
 			const cert = new Uint8Array(Buffer.from(key.publicKey, 'base64url'));
 			if (cert[0] === 0x04) { // 前の実装ではいつも 0x04 で始まっていた
@@ -271,12 +277,7 @@ export class WebAuthnService {
 				cborMap.set(-3, cert.slice(halfLength + 1)); // y
 
 				const cborPubKey = Buffer.from(isoCBOR.encode(cborMap)).toString('base64url');
-				await this.userSecurityKeysRepository.update({
-					id: response.id,
-					userId: userId,
-				}, {
-					publicKey: cborPubKey,
-				});
+				migratedPublicKey = cborPubKey;
 				key.publicKey = cborPubKey;
 			}
 		}
@@ -310,9 +311,10 @@ export class WebAuthnService {
 		}
 
 		await this.userSecurityKeysRepository.update({
-			id: response.id,
+			id: key.id,
 			userId: userId,
 		}, {
+			...(migratedPublicKey != null ? { publicKey: migratedPublicKey } : {}),
 			lastUsed: new Date(),
 			counter: authenticationInfo.newCounter,
 			credentialDeviceType: authenticationInfo.credentialDeviceType,

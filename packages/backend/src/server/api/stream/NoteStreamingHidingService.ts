@@ -5,7 +5,6 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
-import { bindThis } from '@/decorators.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { deepClone } from '@/misc/clone.js';
 import { isRenotePacked, isQuotePacked } from '@/misc/is-renote.js';
@@ -44,7 +43,6 @@ export class NoteStreamingHidingService {
 	 * @param meId - 閲覧者のユーザー ID （未ログインの場合は `null`）
 	 * @returns 配信するノートオブジェクト、または配信スキップの場合は `null`
 	 */
-	@bindThis
 	public async filter(note: Packed<'Note'>, meId: MiUser['id'] | null): Promise<Packed<'Note'> | null> {
 		if (meId == null) {
 			if (this.meta.ugcVisibilityForVisitor === 'none') return null;

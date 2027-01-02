@@ -5,7 +5,7 @@ import sharedConfig from '../shared/eslint.config.js';
 export default [
 	...sharedConfig,
 	{
-		ignores: ['**/node_modules', 'built', '@types/**/*', 'migration'],
+		ignores: ['**/node_modules', 'built', '@types/**/*', 'migration', 'test-federation/volumes'],
 	},
 	{
 		languageOptions: {
@@ -49,6 +49,13 @@ export default [
 				name: '__filename',
 				message: 'Not in ESModule. Use `import.meta.url` instead.',
 			}],
+		},
+	},
+	{
+		// Vitest の expect(mock.method) も検出されるため、通常の lint 対象に適用する
+		files: ['src/**/*.{ts,tsx}', 'test-federation/**/*.ts'],
+		rules: {
+			'@typescript-eslint/unbound-method': 'error',
 		},
 	},
 ];

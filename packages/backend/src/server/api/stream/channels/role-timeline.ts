@@ -5,12 +5,10 @@
 
 import { Inject, Injectable, Scope } from '@nestjs/common';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
-import { bindThis } from '@/decorators.js';
 import { NoteStreamingHidingService } from '../NoteStreamingHidingService.js';
-import { isRenotePacked, isQuotePacked } from '@/misc/is-renote.js';
 import { DI } from '@/di-symbols.js';
 import type { RolesRepository } from '@/models/_.js';
-import type { GlobalEvents } from '@/core/GlobalEventService.js';
+import type { GlobalEvents } from '@/core/GlobalEventPublishService.js';
 import type { JsonObject } from '@/misc/json-value.js';
 import Channel, { type ChannelRequest } from '../channel.js';
 import { REQUEST } from '@nestjs/core';
@@ -33,10 +31,8 @@ export class RoleTimelineChannel extends Channel {
 		private noteStreamingHidingService: NoteStreamingHidingService,
 	) {
 		super(request);
-		//this.onNote = this.onNote.bind(this);
 	}
 
-	@bindThis
 	public async init(params: JsonObject) {
 		if (typeof params.roleId !== 'string') return false;
 		this.roleId = params.roleId;
@@ -47,15 +43,13 @@ export class RoleTimelineChannel extends Channel {
 		return true;
 	}
 
-	@bindThis
 	private async isAvailable() {
 		return await this.rolesRepository.exists({
 			where: { id: this.roleId, isPublic: true, isExplorable: true },
 		});
 	}
 
-	@bindThis
-	private async onEvent(data: GlobalEvents['roleTimeline']['payload']) {
+	private readonly onEvent = async (data: GlobalEvents['roleTimeline']['payload']) => {
 		if (!await this.isAvailable()) return;
 
 		if (data.type === 'note') {
@@ -72,22 +66,12 @@ export class RoleTimelineChannel extends Channel {
 			if (!filtered) return;
 			note = filtered;
 
-			if (this.user) {
-				if (isRenotePacked(note) && !isQuotePacked(note)) {
-					if (note.renote && Object.keys(note.renote.reactions).length > 0) {
-						const myRenoteReaction = await this.noteEntityService.populateMyReaction(note.renote, this.user.id);
-						note.renote.myReaction = myRenoteReaction;
-					}
-				}
-			}
-
-			this.send('note', note);
+			this.send('note', await this.noteEntityService.withMyRenoteReaction(note, this.user?.id ?? null));
 		} else {
 			this.send(data.type, data.body);
 		}
-	}
+	};
 
-	@bindThis
 	public dispose() {
 		// Unsubscribe events
 		this.subscriber.off(`roleTimelineStream:${this.roleId}`, this.onEvent);

@@ -9,7 +9,6 @@ import type { Config } from '@/config.js';
 import { MetaService } from '@/core/MetaService.js';
 import { MAX_NOTE_TEXT_LENGTH } from '@/const.js';
 import { MemorySingleCache } from '@/misc/cache.js';
-import { bindThis } from '@/decorators.js';
 import NotesChart from '@/core/chart/charts/notes.js';
 import UsersChart from '@/core/chart/charts/users.js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
@@ -30,11 +29,8 @@ export class NodeinfoServerService {
 		private metaService: MetaService,
 		private notesChart: NotesChart,
 		private usersChart: UsersChart,
-	) {
-		//this.createServer = this.createServer.bind(this);
-	}
+	) {}
 
-	@bindThis
 	public getLinks() {
 		return [{
 			rel: 'http://nodeinfo.diaspora.software/ns/schema/2.1',
@@ -45,8 +41,7 @@ export class NodeinfoServerService {
 		}];
 	}
 
-	@bindThis
-	public createServer(fastify: FastifyInstance, options: FastifyPluginOptions, done: (err?: Error) => void) {
+	public readonly createServer = (fastify: FastifyInstance, options: FastifyPluginOptions, done: (err?: Error) => void) => {
 		const nodeinfo2 = async (version: number) => {
 			const notesChart = await this.notesChart.getChart('hour', 1, null);
 			const localPosts = notesChart.local.total[0];
@@ -167,5 +162,5 @@ export class NodeinfoServerService {
 		});
 
 		done();
-	}
+	};
 }

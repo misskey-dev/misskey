@@ -12,7 +12,7 @@ import type { MiNote } from '@/models/Note.js';
 import { IdService } from '@/core/IdService.js';
 import type { MiNoteReaction } from '@/models/NoteReaction.js';
 import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import PerUserReactionsChart from '@/core/chart/charts/per-user-reactions.js';
 import { emojiRegex } from '@/misc/emoji-regex.js';
@@ -20,7 +20,6 @@ import { ApDeliverManagerService } from '@/core/activitypub/ApDeliverManagerServ
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
-import { bindThis } from '@/decorators.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { UserBlockingService } from '@/core/UserBlockingService.js';
 import { CustomEmojiService } from '@/core/CustomEmojiService.js';
@@ -94,7 +93,7 @@ export class ReactionService {
 		private reactionsBufferingService: ReactionsBufferingService,
 		private idService: IdService,
 		private featuredService: FeaturedService,
-		private globalEventService: GlobalEventService,
+		private globalEventPublishService: GlobalEventPublishService,
 		private apRendererService: ApRendererService,
 		private apDeliverManagerService: ApDeliverManagerService,
 		private notificationService: NotificationService,
@@ -102,7 +101,6 @@ export class ReactionService {
 	) {
 	}
 
-	@bindThis
 	public async create(user: { id: MiUser['id']; host: MiUser['host']; isBot: MiUser['isBot'] }, note: MiNote, _reaction?: string | null) {
 		// Check blocking
 		if (note.userId !== user.id) {
@@ -140,9 +138,9 @@ export class ReactionService {
 					});
 
 				if (emoji) {
-					const canUseLocalOnlyEmoji = !emoji.localOnly || (note.userHost === reacterHost && (note.renoteUserHost == null || note.renoteUserHost === reacterHost));
+					const canUseLocalOnlyEmoji = note.userHost === reacterHost && (note.renoteUserHost == null || note.renoteUserHost === reacterHost);
 
-					if (canUseLocalOnlyEmoji && (emoji.roleIdsThatCanBeUsedThisEmojiAsReaction.length === 0 || (await this.roleService.getUserRoles(user.id)).some(r => emoji.roleIdsThatCanBeUsedThisEmojiAsReaction.includes(r.id)))) {
+					if ((!emoji.localOnly || canUseLocalOnlyEmoji) && (emoji.roleIdsThatCanBeUsedThisEmojiAsReaction.length === 0 || (await this.roleService.getUserRoles(user.id)).some(r => emoji.roleIdsThatCanBeUsedThisEmojiAsReaction.includes(r.id)))) {
 						reaction = reacterHost ? `:${name}@${reacterHost}:` : `:${name}:`;
 
 						// センシティブ
@@ -246,7 +244,7 @@ export class ReactionService {
 					},
 				});
 
-		this.globalEventService.publishNoteStream(note, 'reacted', {
+		this.globalEventPublishService.publishNoteStream(note, 'reacted', {
 			reaction: decodedReaction.reaction,
 			emoji: customEmoji != null ? {
 				name: customEmoji.host ? `${customEmoji.name}@${customEmoji.host}` : `${customEmoji.name}@.`,
@@ -287,7 +285,6 @@ export class ReactionService {
 		//#endregion
 	}
 
-	@bindThis
 	public async delete(user: { id: MiUser['id']; host: MiUser['host']; isBot: MiUser['isBot']; }, note: MiNote) {
 		// if already unreacted
 		const exist = await this.noteReactionsRepository.findOneBy({
@@ -320,7 +317,7 @@ export class ReactionService {
 				.execute();
 		}
 
-		this.globalEventService.publishNoteStream(note, 'unreacted', {
+		this.globalEventPublishService.publishNoteStream(note, 'unreacted', {
 			reaction: this.decodeReaction(exist.reaction).reaction,
 			userId: user.id,
 		});
@@ -343,7 +340,6 @@ export class ReactionService {
 	 * - 文字列タイプのレガシーな形式のリアクションを現在の形式に変換する
 	 * - ローカルのリアクションのホストを `@.` にする（`decodeReaction()`の効果）
 	 */
-	@bindThis
 	public convertLegacyReaction(reaction: string): string {
 		reaction = this.decodeReaction(reaction).reaction;
 		if (Object.keys(legacies).includes(reaction)) return legacies[reaction];
@@ -356,7 +352,6 @@ export class ReactionService {
 	 * - ローカルのリアクションのホストを `@.` にする（`decodeReaction()`の効果）
 	 * - データベース上には存在する「0個のリアクションがついている」という情報を削除する
 	 */
-	@bindThis
 	public convertLegacyReactions(reactions: MiNote['reactions']): MiNote['reactions'] {
 		return Object.entries(reactions)
 			.filter(([, count]) => {
@@ -381,7 +376,6 @@ export class ReactionService {
 			}, {});
 	}
 
-	@bindThis
 	public normalize(reaction: string | null): string {
 		if (reaction == null) return FALLBACK;
 
@@ -401,7 +395,6 @@ export class ReactionService {
 		return FALLBACK;
 	}
 
-	@bindThis
 	public decodeReaction(str: string): DecodedReaction {
 		const custom = str.match(decodeCustomEmojiRegexp);
 

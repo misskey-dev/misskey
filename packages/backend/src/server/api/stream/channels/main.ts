@@ -6,9 +6,8 @@
 import { Inject, Injectable, Scope } from '@nestjs/common';
 import { isInstanceMuted, isUserFromMutedInstance } from '@/misc/is-instance-muted.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
-import { bindThis } from '@/decorators.js';
 import type { JsonObject } from '@/misc/json-value.js';
-import type { MainEventTypes, EventTypesToEventPayload } from '@/core/GlobalEventService.js';
+import type { MainEventTypes, EventTypesToEventPayload } from '@/core/GlobalEventPublishService.js';
 import Channel, { type ChannelRequest } from '../channel.js';
 import { REQUEST } from '@nestjs/core';
 
@@ -28,7 +27,6 @@ export class MainChannel extends Channel {
 		super(request);
 	}
 
-	@bindThis
 	public async init(params: JsonObject): Promise<boolean> {
 		if (!this.user) return false;
 
@@ -36,12 +34,11 @@ export class MainChannel extends Channel {
 		return true;
 	}
 
-	@bindThis
-	private async onData(data: EventTypesToEventPayload<MainEventTypes>) {
+	private readonly onData = async (data: EventTypesToEventPayload<MainEventTypes>) => {
 		switch (data.type) {
 			case 'notification': {
 				// Ignore notifications from instances the user has muted
-				if (isUserFromMutedInstance(data.body, new Set<string>(this.userProfile?.mutedInstances ?? []))) return;
+				if (isUserFromMutedInstance(data.body, this.userMutedInstances)) return;
 				if (data.body.userId && this.userIdsWhoMeMuting.has(data.body.userId)) return;
 
 				if (data.body.note && data.body.note.isHidden) {
@@ -53,7 +50,7 @@ export class MainChannel extends Channel {
 				break;
 			}
 			case 'mention': {
-				if (isInstanceMuted(data.body, new Set<string>(this.userProfile?.mutedInstances ?? []))) return;
+				if (isInstanceMuted(data.body, this.userMutedInstances)) return;
 				if (!this.isNoteVisibleForMe(data.body)) return;
 				if (this.isNoteMutedOrBlocked(data.body)) return;
 				if (data.body.isHidden) {
@@ -67,9 +64,8 @@ export class MainChannel extends Channel {
 		}
 
 		this.send(data.type, data.body);
-	}
+	};
 
-	@bindThis
 	public dispose() {
 		this.subscriber.off(`mainStream:${this.user?.id}`, this.onData);
 	}

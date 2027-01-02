@@ -8,7 +8,6 @@ import { Brackets, ObjectLiteral } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { MiUser } from '@/models/User.js';
 import type { UserProfilesRepository, FollowingsRepository, ChannelFollowingsRepository, BlockingsRepository, NoteThreadMutingsRepository, MutingsRepository, RenoteMutingsRepository, MiMeta } from '@/models/_.js';
-import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
 import type { SelectQueryBuilder } from 'typeorm';
 
@@ -89,7 +88,6 @@ export class QueryService {
 	 *    この関数を変更した場合、以下のエンドポイントの方も変更する必要があることがあります。
 	 *    - packages/backend/src/server/api/endpoints/clips/notes.ts
 	 */
-	@bindThis
 	public generateBaseNoteFilteringQuery(
 		query: SelectQueryBuilder<any>,
 		me: { id: MiUser['id'] } | null,
@@ -111,7 +109,6 @@ export class QueryService {
 		}
 	}
 
-	@bindThis
 	public generateUgcVisibilityQueryForVisitor(q: SelectQueryBuilder<any>): void {
 		if (this.meta.ugcVisibilityForVisitor === 'none') {
 			q.andWhere('1=0');
@@ -121,7 +118,6 @@ export class QueryService {
 	}
 
 	// ここでいうBlockedは被Blockedの意
-	@bindThis
 	public generateBlockedUserQueryForNotes(
 		q: SelectQueryBuilder<any>,
 		me: { id: MiUser['id'] },
@@ -158,7 +154,6 @@ export class QueryService {
 		q.setParameters(blockingQuery.getParameters());
 	}
 
-	@bindThis
 	public generateBlockQueryForUsers(q: SelectQueryBuilder<any>, me: { id: MiUser['id'] }): void {
 		const blockingQuery = this.blockingsRepository.createQueryBuilder('blocking')
 			.select('blocking.blockeeId')
@@ -175,7 +170,6 @@ export class QueryService {
 		q.setParameters(blockedQuery.getParameters());
 	}
 
-	@bindThis
 	public generateMutedNoteThreadQuery(q: SelectQueryBuilder<any>, me: { id: MiUser['id'] }): void {
 		const mutedQuery = this.noteThreadMutingsRepository.createQueryBuilder('threadMuted')
 			.select('threadMuted.threadId')
@@ -191,7 +185,6 @@ export class QueryService {
 		q.setParameters(mutedQuery.getParameters());
 	}
 
-	@bindThis
 	public generateMutedUserQueryForNotes(
 		q: SelectQueryBuilder<any>,
 		me: { id: MiUser['id'] },
@@ -255,7 +248,6 @@ export class QueryService {
 		q.setParameters(mutingInstanceQuery.getParameters());
 	}
 
-	@bindThis
 	public generateMutedUserQueryForUsers(q: SelectQueryBuilder<any>, me: { id: MiUser['id'] }): void {
 		const mutingQuery = this.mutingsRepository.createQueryBuilder('muting')
 			.select('muting.muteeId')
@@ -266,7 +258,6 @@ export class QueryService {
 		q.setParameters(mutingQuery.getParameters());
 	}
 
-	@bindThis
 	public generateVisibilityQuery(q: SelectQueryBuilder<any>, me?: { id: MiUser['id'] } | null): void {
 		// This code must always be synchronized with the checks in NoteEntityService.isVisibleForMe and Stream abstract class Channel.isNoteVisibleForMe.
 		if (me == null) {
@@ -295,7 +286,6 @@ export class QueryService {
 					.orWhere('note.userId = :meId')
 				// または 自分宛て
 					.orWhere(':meIdAsList <@ note.visibleUserIds')
-					.orWhere(':meIdAsList <@ note.mentions')
 					.orWhere(new Brackets(qb => {
 						qb
 						// または フォロワー宛ての投稿であり、
@@ -305,7 +295,9 @@ export class QueryService {
 								// 自分がフォロワーである
 									.where(`note.userId IN (${ followingQuery.getQuery() })`)
 								// または 自分の投稿へのリプライ
-									.orWhere('note.replyUserId = :meId');
+									.orWhere('note.replyUserId = :meId')
+								// または 自分へのメンション (specified の場合はメンションされていても visibleUserIds に含まれていなければ見れない)
+									.orWhere(':meIdAsList <@ note.mentions');
 							}));
 					}));
 			}));
@@ -314,7 +306,6 @@ export class QueryService {
 		}
 	}
 
-	@bindThis
 	public generateMutedUserRenotesQueryForNotes(q: SelectQueryBuilder<any>, me: { id: MiUser['id'] }): void {
 		const mutingQuery = this.renoteMutingsRepository.createQueryBuilder('renote_muting')
 			.select('renote_muting.muteeId')
@@ -334,7 +325,6 @@ export class QueryService {
 		q.setParameters(mutingQuery.getParameters());
 	}
 
-	@bindThis
 	public generateBlockedHostQueryForNote(q: SelectQueryBuilder<any>, excludeAuthor?: boolean): void {
 		let nonBlockedHostQuery: (part: string) => string;
 		if (this.meta.blockedHosts.length === 0) {
@@ -368,7 +358,6 @@ export class QueryService {
 	}
 
 	// Requirements: user replyUser renoteUser must be joined
-	@bindThis
 	public generateSuspendedUserQueryForNote(q: SelectQueryBuilder<any>, excludeAuthor?: boolean): void {
 		if (excludeAuthor) {
 			const brakets = (user: string) => new Brackets(qb => qb
@@ -395,7 +384,6 @@ export class QueryService {
 	 * - `following`: フォロワーのフォロー一覧として扱い、フォロワーの followingVisibility で判定する (users/following と同一基準)
 	 * モデレーターによる例外は呼び出し元で扱う。
 	 */
-	@bindThis
 	public generateFollowingRelationVisibilityQuery(q: SelectQueryBuilder<any>, list: 'followers' | 'following', me?: { id: MiUser['id'] } | null): void {
 		const alias = q.alias;
 		const ownerColumn = list === 'followers' ? `${alias}.followeeId` : `${alias}.followerId`;

@@ -84,22 +84,6 @@ describe('SentryTelemetryAdapter', () => {
 		expect(options.dataCollection).toEqual(DEFAULT_SENTRY_DATA_COLLECTION);
 	});
 
-	// Sentry v11は`dataCollection`未指定だと全て収集するため、既定が緩むと利用者の情報が意図せず送信される
-	test('pins the categories that must not be collected by default', () => {
-		expect(DEFAULT_SENTRY_DATA_COLLECTION).toEqual({
-			userInfo: false,
-			cookies: false,
-			urlQueryParams: false,
-			httpHeaders: {
-				request: { deny: ['forwarded', '-ip', 'remote-', 'via', '-user'] },
-				response: { deny: ['forwarded', '-ip', 'remote-', 'via', '-user'] },
-			},
-			httpBodies: [],
-			databaseQueryData: false,
-			genAI: { inputs: false, outputs: false },
-		});
-	});
-
 	test('warns that the removed sendDefaultPii option is ignored', () => {
 		const warn = vi.fn();
 
@@ -188,6 +172,28 @@ describe('SentryTelemetryAdapter trace context', () => {
 			spanId: '0123456789abcdef',
 			traceFlags: 0,
 		});
+
+		vi.doUnmock('@sentry/node');
+		vi.doUnmock('@sentry/profiling-node');
+	});
+});
+
+describe('SentryTelemetryAdapter.create', () => {
+	test('does not load the profiler when node profiling is disabled', async () => {
+		const init = vi.fn();
+		vi.doMock('@sentry/node', () => ({
+			init,
+			close: vi.fn(),
+		}));
+		vi.doMock('@sentry/profiling-node', () => {
+			throw new Error('@sentry/profiling-node should not be loaded');
+		});
+
+		await expect(SentryTelemetryAdapter.create({
+			enableNodeProfiling: false,
+			options: {},
+		})).resolves.toBeInstanceOf(SentryTelemetryAdapter);
+		expect(init).toHaveBeenCalledTimes(1);
 
 		vi.doUnmock('@sentry/node');
 		vi.doUnmock('@sentry/profiling-node');

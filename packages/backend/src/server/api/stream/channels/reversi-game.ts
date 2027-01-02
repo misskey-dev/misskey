@@ -5,7 +5,6 @@
 
 import { Inject, Injectable, Scope } from '@nestjs/common';
 import type { MiReversiGame } from '@/models/_.js';
-import { bindThis } from '@/decorators.js';
 import { ReversiService } from '@/core/ReversiService.js';
 import { ReversiGameEntityService } from '@/core/entities/ReversiGameEntityService.js';
 import { isJsonObject } from '@/misc/json-value.js';
@@ -31,15 +30,15 @@ export class ReversiGameChannel extends Channel {
 		super(request);
 	}
 
-	@bindThis
+	private readonly onEvent = this.send.bind(this);
+
 	public async init(params: JsonObject) {
 		if (typeof params.gameId !== 'string') return;
 		this.gameId = params.gameId;
 
-		this.subscriber.on(`reversiGameStream:${this.gameId}`, this.send);
+		this.subscriber.on(`reversiGameStream:${this.gameId}`, this.onEvent);
 	}
 
-	@bindThis
 	public onMessage(type: string, body: JsonValue) {
 		switch (type) {
 			case 'ready':
@@ -66,45 +65,39 @@ export class ReversiGameChannel extends Channel {
 		}
 	}
 
-	@bindThis
 	private async updateSettings<K extends typeof reversiUpdateKeys[number]>(key: K, value: MiReversiGame[K]) {
 		if (this.user == null) return;
 
 		this.reversiService.updateSettings(this.gameId!, this.user, key, value);
 	}
 
-	@bindThis
 	private async ready(ready: boolean) {
 		if (this.user == null) return;
 
 		this.reversiService.gameReady(this.gameId!, this.user, ready);
 	}
 
-	@bindThis
 	private async cancelGame() {
 		if (this.user == null) return;
 
 		this.reversiService.cancelGame(this.gameId!, this.user);
 	}
 
-	@bindThis
 	private async putStone(pos: number, id: string) {
 		if (this.user == null) return;
 
 		this.reversiService.putStoneToGame(this.gameId!, this.user, pos, id);
 	}
 
-	@bindThis
 	private async claimTimeIsUp() {
 		if (this.user == null) return;
 
 		this.reversiService.checkTimeout(this.gameId!);
 	}
 
-	@bindThis
 	public dispose() {
 		// Unsubscribe events
-		this.subscriber.off(`reversiGameStream:${this.gameId}`, this.send);
+		this.subscriber.off(`reversiGameStream:${this.gameId}`, this.onEvent);
 	}
 }
 

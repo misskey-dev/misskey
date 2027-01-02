@@ -7,7 +7,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import { In } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import { type Config, FulltextSearchProvider } from '@/config.js';
-import { bindThis } from '@/decorators.js';
 import { MiNote } from '@/models/Note.js';
 import type { MiMeta, NotesRepository } from '@/models/_.js';
 import { MiUser } from '@/models/_.js';
@@ -134,7 +133,6 @@ export class SearchService {
 		this.loggerService.getLogger('SearchService').info(`-- Provider: ${this.provider}`);
 	}
 
-	@bindThis
 	public async indexNote(note: MiNote): Promise<void> {
 		if (!this.meilisearch) return;
 		if (note.text == null && note.cw == null) return;
@@ -169,7 +167,6 @@ export class SearchService {
 		});
 	}
 
-	@bindThis
 	public async unindexNote(note: MiNote): Promise<void> {
 		if (!this.meilisearch) return;
 		if (!['home', 'public'].includes(note.visibility)) return;
@@ -177,7 +174,6 @@ export class SearchService {
 		await this.meilisearchNoteIndex?.deleteDocument(note.id);
 	}
 
-	@bindThis
 	public async searchNote(
 		q: string,
 		me: MiUser | null,
@@ -201,7 +197,6 @@ export class SearchService {
 		}
 	}
 
-	@bindThis
 	private async searchNoteByLike(
 		q: string,
 		me: MiUser | null,
@@ -254,7 +249,6 @@ export class SearchService {
 		return query.limit(pagination.limit).getMany();
 	}
 
-	@bindThis
 	private async searchNoteByMeilisearch(
 		q: string,
 		me: MiUser | null,

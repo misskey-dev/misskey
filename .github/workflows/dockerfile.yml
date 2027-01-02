@@ -1,0 +1,93 @@
+---
+name: Check Dockerfile
+
+on:
+  push:
+    branches:
+      - master
+      - develop
+  pull_request:
+    branches-ignore:
+      - master
+    paths-ignore:
+      - 'docs/**/*.md'
+      - '**/AGENTS.md'
+      - '**/CLAUDE.md'
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'CHANGELOG.md'
+      - 'locales/README.md'
+      - '.claude/**'
+      - '.agents/**'
+      - '.devcontainer/**'
+      - '.vscode/**'
+      - 'packages/*/.vscode/**'
+
+jobs:
+  check-dockerfile:
+    runs-on: ubuntu-latest
+
+    env:
+      DOCKLE_VERSION: 0.4.15
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download and install dockle v${{ env.DOCKLE_VERSION }}
+        run: |
+          set -eux
+          curl -L -o dockle.deb "https://github.com/goodwithtech/dockle/releases/download/v${DOCKLE_VERSION}/dockle_${DOCKLE_VERSION}_Linux-64bit.deb"
+          sudo dpkg -i dockle.deb
+
+      - name: Build web image (docker build)
+        id: build
+        env:
+          DOCKER_CONTENT_TRUST: 1
+        run: |
+          set -eux
+          docker build -t misskey-web:ci --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+          docker image ls
+
+      - name: Mount tmpfs for Dockle tar
+        id: tmpfs
+        env:
+          TMPFS_SIZE: 8G
+        run: |
+          set -eux
+          sudo mkdir -p /mnt/dockle-tmp
+          sudo mount -t tmpfs -o size=${{ env.TMPFS_SIZE }} tmpfs /mnt/dockle-tmp
+          free -h
+          df -h
+
+      - name: Save image tar into tmpfs
+        run: |
+          set -eux
+          docker save misskey-web:ci -o /mnt/dockle-tmp/misskey-web.tar
+          ls -lh /mnt/dockle-tmp/misskey-web.tar
+
+      - name: Run Dockle Scan (tar input)
+        env:
+          DOCKER_CONTENT_TRUST: 1
+        run: |
+          set -eux
+          dockle --exit-code 1 --input /mnt/dockle-tmp/misskey-web.tar
+
+      - name: Unmount tmpfs before smoke test
+        if: ${{ always() && steps.tmpfs.outcome == 'success' }}
+        run: sudo umount /mnt/dockle-tmp
+
+      - name: Smoke test the built Misskey image
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          misskey_version=$(jq -er '.version' package.json)
+          node_version=$(sed -nE 's/^ARG NODE_VERSION=([0-9]+\.[0-9]+\.[0-9]+)-[a-z0-9-]+$/\1/p' Dockerfile)
+          if [[ -z "$node_version" ]]; then
+            echo "::error file=Dockerfile::Expected ARG NODE_VERSION=<major>.<minor>.<patch>-<variant>"
+            exit 1
+          fi
+
+          bash .github/misskey/docker-smoke.sh misskey-web:ci amd64 \
+            "$misskey_version" "$node_version" "$GITHUB_SHA"

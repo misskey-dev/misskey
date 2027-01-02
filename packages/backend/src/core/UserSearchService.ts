@@ -7,7 +7,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Brackets, SelectQueryBuilder } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import { type FollowingsRepository, MiUser, type MutingsRepository, type UserProfilesRepository, type UsersRepository } from '@/models/_.js';
-import { bindThis } from '@/decorators.js';
 import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
 import type { Config } from '@/config.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
@@ -66,7 +65,6 @@ export class UserSearchService {
 	 * @see {@link UserSearchService#buildSearchUserQueries}
 	 * @see {@link UserSearchService#buildSearchUserNoLoginQueries}
 	 */
-	@bindThis
 	public async searchByUsernameAndHost(
 		params: {
 			username?: string | null,
@@ -110,7 +108,6 @@ export class UserSearchService {
 	 * @param params
 	 * @private
 	 */
-	@bindThis
 	private buildSearchUserQueries(
 		me: MiUser,
 		params: {
@@ -159,7 +156,6 @@ export class UserSearchService {
 	 * @param params
 	 * @private
 	 */
-	@bindThis
 	private buildSearchUserNoLoginQueries(params: {
 		username?: string | null,
 		host?: string | null,
@@ -186,7 +182,6 @@ export class UserSearchService {
 	 * @param params
 	 * @private
 	 */
-	@bindThis
 	private generateUserQueryBuilder(params: {
 		username?: string | null,
 		host?: string | null,
@@ -212,7 +207,6 @@ export class UserSearchService {
 		return userQuery;
 	}
 
-	@bindThis
 	public async search(query: string, meId: MiUser['id'] | null, options: Partial<{
 		limit: number;
 		offset: number;

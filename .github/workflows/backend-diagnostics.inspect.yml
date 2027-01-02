@@ -11,6 +11,8 @@ on:
       - packages/misskey-js/**
       - packages-private/diagnostics-shared/**
       - packages-private/diagnostics-backend/**
+      - .github/misskey/configure-test.mjs
+      - .github/misskey/test.yml
       - .github/workflows/backend-diagnostics.inspect.yml
       - .github/workflows/backend-diagnostics.comment.yml
 
@@ -24,34 +26,39 @@ jobs:
       postgres:
         image: postgres:18
         ports:
-          - 54312:5432
+          - 5432
         env:
           POSTGRES_DB: test-misskey
           POSTGRES_HOST_AUTH_METHOD: trust
       redis:
         image: redis:8
         ports:
-          - 56312:6379
+          - 6379
 
     steps:
+    # head は PR をマージした結果 (github.sha = refs/pull/<番号>/merge のコミット)、
+    # base はその第1親を使う。両者を同じ merge commit から決めることで、
+    # チェックアウトの間に base ブランチや merge ref が動いても比較対象がずれない
     - name: Checkout base
       uses: actions/checkout@v7.0.1
       with:
-        ref: ${{ github.base_ref }}
+        fetch-depth: 2
         path: base
         submodules: true
+    - name: Switch base to the merge commit's first parent
+      working-directory: base
+      run: git checkout --detach HEAD^1
     - name: Checkout head
       uses: actions/checkout@v7.0.1
       with:
-        ref: refs/pull/${{ github.event.number }}/merge
         path: head
         submodules: true
     - name: Setup pnpm
-      uses: pnpm/action-setup@v6.0.10
+      uses: pnpm/action-setup@v6.1.1
       with:
         package_json_file: head/package.json
     - name: Use Node.js
-      uses: actions/setup-node@v7.0.0
+      uses: actions/setup-node@v7.1.0
       with:
         node-version-file: 'head/.node-version'
         cache: 'pnpm'
@@ -64,25 +71,19 @@ jobs:
     - name: Check base pnpm-lock.yaml
       working-directory: base
       run: git diff --exit-code pnpm-lock.yaml
-    - name: Configure base
-      working-directory: base
-      run: |
-        cp .github/misskey/test.yml .config/default.yml
-        pnpm compile-config
-    - name: Build base
-      working-directory: base
-      run: pnpm build
     - name: Install head dependencies
       working-directory: head
       run: pnpm i --frozen-lockfile
     - name: Check head pnpm-lock.yaml
       working-directory: head
       run: git diff --exit-code pnpm-lock.yaml
-    - name: Configure head
-      working-directory: head
-      run: |
-        cp .github/misskey/test.yml .config/default.yml
-        pnpm compile-config
+    - name: Configure test services
+      env:
+        JOB_SERVICES: ${{ toJSON(job.services) }}
+      run: node head/.github/misskey/configure-test.mjs base head
+    - name: Build base
+      working-directory: base
+      run: pnpm build
     - name: Build head
       working-directory: head
       run: pnpm build

@@ -8,11 +8,10 @@ import { Brackets, EntityNotFoundError, IsNull, Not } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { MiUser } from '@/models/User.js';
 import type { AnnouncementReadsRepository, AnnouncementsRepository, MiAnnouncement, MiAnnouncementRead, UsersRepository } from '@/models/_.js';
-import { bindThis } from '@/decorators.js';
 import { Packed } from '@/misc/json-schema.js';
 import { IdService } from '@/core/IdService.js';
 import { AnnouncementEntityService } from '@/core/entities/AnnouncementEntityService.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { GlobalEventPublishService } from '@/core/GlobalEventPublishService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { QueueService } from '@/core/QueueService.js';
 
@@ -29,16 +28,15 @@ export class AnnouncementService implements OnModuleInit {
 		private usersRepository: UsersRepository,
 
 		private idService: IdService,
-		private globalEventService: GlobalEventService,
+		private globalEventPublishService: GlobalEventPublishService,
 		private moderationLogService: ModerationLogService,
 		private announcementEntityService: AnnouncementEntityService,
 		private queueService: QueueService,
 	) {
 	}
 
-	@bindThis
 	public async onModuleInit(): Promise<void> {
-		// アップデート前に作成されたお知らせやRedisの再構築後にも予約を復元する
+		// Redisのデータ消失・再構築などでジョブが失われた場合にも予約を復元する
 		const announcements = await this.announcementsRepository.findBy({
 			isActive: true,
 			autoArchiveAt: Not(IsNull()),
@@ -49,14 +47,12 @@ export class AnnouncementService implements OnModuleInit {
 		));
 	}
 
-	@bindThis
 	public async getReads(userId: MiUser['id']): Promise<MiAnnouncementRead[]> {
 		return this.announcementReadsRepository.findBy({
 			userId: userId,
 		});
 	}
 
-	@bindThis
 	public async getUnreadAnnouncements(user: MiUser): Promise<MiAnnouncement[]> {
 		const now = new Date();
 		const readsQuery = this.announcementReadsRepository.createQueryBuilder('read')
@@ -85,7 +81,6 @@ export class AnnouncementService implements OnModuleInit {
 		return q.getMany();
 	}
 
-	@bindThis
 	public async create(values: Partial<MiAnnouncement>, moderator?: MiUser): Promise<{ raw: MiAnnouncement; packed: Packed<'Announcement'> }> {
 		const announcement = await this.announcementsRepository.insertOne({
 			id: this.idService.gen(),
@@ -112,7 +107,7 @@ export class AnnouncementService implements OnModuleInit {
 		// 作成処理中にautoArchiveAtを過ぎる可能性があるため、insert完了時点で非アクティブなお知らせはイベント配信しない
 		if (values.userId) {
 			if (announcement.isActive) {
-				this.globalEventService.publishMainStream(values.userId, 'announcementCreated', {
+				this.globalEventPublishService.publishMainStream(values.userId, 'announcementCreated', {
 					announcement: packed,
 				});
 			}
@@ -129,7 +124,7 @@ export class AnnouncementService implements OnModuleInit {
 			}
 		} else {
 			if (announcement.isActive) {
-				this.globalEventService.publishBroadcastStream('announcementCreated', {
+				this.globalEventPublishService.publishBroadcastStream('announcementCreated', {
 					announcement: packed,
 				});
 			}
@@ -148,24 +143,31 @@ export class AnnouncementService implements OnModuleInit {
 		};
 	}
 
-	@bindThis
 	public async update(announcement: MiAnnouncement, values: Partial<MiAnnouncement>, moderator?: MiUser): Promise<void> {
-		await this.announcementsRepository.update(announcement.id, {
-			updatedAt: new Date(),
-			title: values.title,
-			text: values.text,
-			/* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- 空の文字列の場合、nullを渡すようにするため */
-			imageUrl: values.imageUrl || null,
-			display: values.display,
-			icon: values.icon,
-			forExistingUsers: values.forExistingUsers,
-			silence: values.silence,
-			needConfirmationToRead: values.needConfirmationToRead,
-			isActive: values.isActive,
-			autoArchiveAt: values.autoArchiveAt,
-		});
+		// レプリカから古い値を読まないよう、更新後の値はRETURNINGで取得する
+		const after: MiAnnouncement | undefined = await this.announcementsRepository.createQueryBuilder().update()
+			.set({
+				updatedAt: new Date(),
+				title: values.title,
+				text: values.text,
+				/* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- 空の文字列の場合、nullを渡すようにするため */
+				imageUrl: values.imageUrl || null,
+				display: values.display,
+				icon: values.icon,
+				forExistingUsers: values.forExistingUsers,
+				silence: values.silence,
+				needConfirmationToRead: values.needConfirmationToRead,
+				isActive: values.isActive,
+				autoArchiveAt: values.autoArchiveAt,
+			})
+			.where('id = :id', { id: announcement.id })
+			.returning('*')
+			.execute()
+			.then((response) => response.raw[0]);
 
-		const after = await this.announcementsRepository.findOneByOrFail({ id: announcement.id });
+		if (after == null) {
+			throw new EntityNotFoundError(this.announcementsRepository.metadata.target, { id: announcement.id });
+		}
 
 		if (announcement.autoArchiveAt?.getTime() !== after.autoArchiveAt?.getTime() || announcement.isActive !== after.isActive) {
 			if (announcement.autoArchiveAt != null) {
@@ -198,7 +200,6 @@ export class AnnouncementService implements OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public async archiveAnnouncement(announcementId: MiAnnouncement['id'], autoArchiveAt: Date): Promise<boolean> {
 		const now = new Date();
 
@@ -218,7 +219,6 @@ export class AnnouncementService implements OnModuleInit {
 		return (result.affected ?? 0) > 0;
 	}
 
-	@bindThis
 	public async delete(announcement: MiAnnouncement, moderator?: MiUser): Promise<void> {
 		await this.announcementsRepository.delete(announcement.id);
 
@@ -245,7 +245,6 @@ export class AnnouncementService implements OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public async getAnnouncement(announcementId: MiAnnouncement['id'], me: MiUser | null): Promise<Packed<'Announcement'>> {
 		const announcement = await this.announcementsRepository.findOneByOrFail({ id: announcementId });
 
@@ -264,7 +263,6 @@ export class AnnouncementService implements OnModuleInit {
 		}
 	}
 
-	@bindThis
 	public async read(user: MiUser, announcementId: MiAnnouncement['id']): Promise<void> {
 		try {
 			await this.announcementReadsRepository.insert({
@@ -284,7 +282,7 @@ export class AnnouncementService implements OnModuleInit {
 		}
 
 		if ((await this.getUnreadAnnouncements(user)).length === 0) {
-			this.globalEventService.publishMainStream(user.id, 'readAllAnnouncements');
+			this.globalEventPublishService.publishMainStream(user.id, 'readAllAnnouncements');
 		}
 	}
 }

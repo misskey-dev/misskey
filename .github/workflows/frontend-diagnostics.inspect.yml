@@ -21,6 +21,7 @@ on:
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
       - .node-version
+      - .github/misskey/configure-test.mjs
       - .github/misskey/test.yml
       - packages-private/diagnostics-shared/**
       - packages-private/diagnostics-frontend/**
@@ -45,41 +46,47 @@ jobs:
       postgres:
         image: postgres:18
         ports:
-          - 54312:5432
+          - 5432
         env:
           POSTGRES_DB: test-misskey
           POSTGRES_HOST_AUTH_METHOD: trust
       redis:
         image: redis:8
         ports:
-          - 56312:6379
+          - 6379
 
     steps:
+      # head は PR をマージした結果 (github.sha = refs/pull/<番号>/merge のコミット)、
+      # base はその第1親を使う。PR ブランチが base に追従していなくても、PR 自身の差分だけを比較できる
       - name: Checkout base
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-          repository: ${{ github.event.pull_request.base.repo.full_name }}
-          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 2
           path: base
           submodules: true
+
+      - name: Switch base to the merge commit's first parent
+        id: base
+        working-directory: base
+        run: |
+          git checkout --detach HEAD^1
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Checkout head
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-          repository: ${{ github.event.pull_request.head.repo.full_name }}
-          ref: ${{ github.event.pull_request.head.sha }}
           path: head
           submodules: true
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.0.10
+        uses: pnpm/action-setup@v6.1.1
         with:
           package_json_file: head/package.json
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7.0.0
+        uses: actions/setup-node@v7.1.0
         with:
           node-version-file: head/.node-version
           cache: pnpm
@@ -95,9 +102,14 @@ jobs:
         working-directory: base
         run: pnpm i --frozen-lockfile
 
-      - name: Configure base
-        working-directory: base
-        run: cp .github/misskey/test.yml .config
+      - name: Install dependencies for head
+        working-directory: head
+        run: pnpm i --frozen-lockfile
+
+      - name: Configure test services
+        env:
+          JOB_SERVICES: ${{ toJSON(job.services) }}
+        run: node head/.github/misskey/configure-test.mjs base head
 
       - name: Build base
         working-directory: base
@@ -105,14 +117,6 @@ jobs:
           FRONTEND_BUNDLE_VISUALIZER: 'true'
           FRONTEND_BUNDLE_VISUALIZER_FILE: ${{ runner.temp }}/frontend-diagnostics/base-bundle-stats.json
         run: pnpm build
-
-      - name: Install dependencies for head
-        working-directory: head
-        run: pnpm i --frozen-lockfile
-
-      - name: Configure head
-        working-directory: head
-        run: cp .github/misskey/test.yml .config
 
       - name: Build head
         working-directory: head
@@ -195,7 +199,7 @@ jobs:
         shell: bash
         working-directory: head
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ steps.base.outputs.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           FRONTEND_BUNDLE_REPORT_ARTIFACT_URL: ${{ steps.upload-bundle-visualizer.outputs.artifact-url }}
