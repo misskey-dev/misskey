@@ -7,7 +7,9 @@
   - 正しくない設定を保存しようとした場合は、エラーが表示されるようになります。
 
 ### General
--
+- Enhance: 人気ユーザーの算出基準を変更できるように  
+  (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/653, https://github.com/MisskeyIO/misskey/pull/664, https://github.com/MisskeyIO/misskey/pull/728, https://github.com/MisskeyIO/misskey/pull/734, https://github.com/MisskeyIO/misskey/pull/737)
+- Enhance: 人気ユーザーを表示しないようにできるように
 
 ### Client
 - Fix: 2026.12.1でMisskey Webが起動できないことがある問題を修正
